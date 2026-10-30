@@ -1,0 +1,14 @@
+{
+  "$schema": "https://railway.com/railway.schema.json",
+  "build": {
+    "builder": "NIXPACKS",
+    "buildCommand": "pnpm install --frozen-lockfile && pnpm -F server build"
+  },
+  "deploy": {
+    "preDeployCommand": ["node apps/server/dist/db/migrate.js"],
+    "startCommand": "node apps/server/dist/index.js",
+    "healthcheckPath": "/health",
+    "healthcheckTimeout": 60,
+    "restartPolicyType": "ON_FAILURE"
+  }
+}

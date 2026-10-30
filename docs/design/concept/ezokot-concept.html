@@ -1,0 +1,371 @@
+<title>Эзокот</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,600;1,700&family=Manrope:wght@500;600;700;800&family=IBM+Plex+Mono:wght@500;600&display=swap">
+<style>
+/* Layout: phone-sized Mini App built around the mascot illustration; warm linen ground, plum ink type, ochre hairlines, dusty rose only as aura glow. Single committed muted light look on any host theme. */
+:root{
+  --night:#F3EDE3; --night-2:#EAE2D4; --glass:rgba(250,245,234,.9);
+  --paper:#F3EDE3; --cream:#3A2F3D;
+  --ink:#3A2F3D; --ink-soft:#7A6D78; --line:rgba(58,47,61,.28); --line-soft:rgba(58,47,61,.16);
+  --pink:#C98A9B; --pink-deep:#B46F82;
+  --lilac:#A99BC0; --sky:#9DB8C8; --grass:#9AAF7E; --gold:#9C7A3C;
+  --f-display:"Cormorant Garamond",Georgia,serif;
+  --f-body:"Manrope",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,"Courier New",monospace;
+  color-scheme:light;
+}
+html,body{height:100%}
+[hidden]{display:none!important}
+body{background:linear-gradient(180deg,#EFE8DC,#F6F1E8 60%,#ECE6D6);color:var(--ink);font-family:var(--f-body);font-size:15px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px;box-sizing:border-box}
+.wrap{display:flex;flex-direction:column;align-items:center;gap:14px}
+.tag{font-family:var(--f-mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#7A6D78;text-align:center;max-width:390px}
+
+.phone{position:relative;width:100%;max-width:390px;height:800px;max-height:calc(100vh - 80px);min-height:640px;border-radius:36px;overflow:hidden;isolation:isolate;
+  background:var(--night);box-shadow:0 30px 70px -26px #3A2F3D66,0 0 0 1px #A8823F40,0 0 60px -10px #D6A0AE33}
+.bg{position:absolute;inset:0;z-index:0;background:url(mascot.jpg) center top/cover}
+.bg-veil{position:absolute;inset:0;z-index:0;background:linear-gradient(180deg,#24324600 0%,#24324600 30%,#2432461f 70%,#24324633 100%);transition:background .4s}
+.phone.dim .bg-veil{background:linear-gradient(180deg,#24324699,#243246b3 50%,#24324680)}
+
+.grain{position:absolute;inset:0;z-index:40;pointer-events:none;opacity:.18;mix-blend-mode:multiply;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .23  0 0 0 0 .18  0 0 0 0 .24  0 0 0 .8 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>")}
+
+.tgbar{position:absolute;top:0;left:0;right:0;z-index:30;display:flex;align-items:center;gap:8px;padding:12px 14px}
+.chip{all:unset;cursor:pointer;font-family:var(--f-mono);font-size:11.5px;font-weight:600;letter-spacing:.06em;color:var(--cream);background:#FAF5EAE6;border:1px solid var(--line);border-radius:999px;padding:4px 10px;backdrop-filter:blur(8px)}
+.chip:focus-visible{outline:2px solid var(--pink-deep);outline-offset:2px}
+.sp{flex:1}
+
+.screen{position:absolute;inset:0;z-index:10;display:flex;flex-direction:column;padding:58px 18px 20px;gap:14px;overflow-y:auto;scrollbar-width:none}
+.screen::-webkit-scrollbar{display:none}
+
+/* onboarding hero: the illustration itself */
+#s-onb{padding:0 0 20px}
+.cover{position:relative;flex:none;height:440px}
+
+.cover h1{position:absolute;left:18px;bottom:6px;z-index:1}
+.onb-body{display:flex;flex-direction:column;gap:12px;padding:0 18px;flex:1}
+
+/* small portrait with aura rings */
+.portrait{height:300px;flex:none}
+
+
+
+
+
+
+
+@keyframes breathe{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+
+h1,h2{font-family:var(--f-display);font-style:italic;font-weight:700;margin:0;line-height:1;letter-spacing:-.01em;text-wrap:balance;color:#FBF6EC;text-shadow:0 2px 14px #1E2A3Acc,0 0 2px #1E2A3A99}
+h1{font-size:44px} h2{font-size:30px}
+p{margin:0;line-height:1.55}
+.mono{font-family:var(--f-mono);font-size:11px;font-weight:600;letter-spacing:.12em;text-transform:uppercase}
+
+/* paper cards: dashed ink + halftone */
+.card{position:relative;background-color:var(--glass);border:1px dashed var(--line-soft);border-radius:16px;padding:15px 16px;backdrop-filter:blur(10px);
+  background-image:radial-gradient(#9C7A3C1A 1px,transparent 1.2px);background-size:7px 7px}
+.card.solid{border-style:solid;border-color:var(--line)}
+.who{color:var(--gold);margin-bottom:6px}
+.field{display:flex;flex-direction:column;gap:6px}
+.field label{color:var(--ink-soft)}
+input,textarea{font:inherit;font-weight:700;color:var(--cream);background:#ffffff0d;border:1px solid var(--line);border-radius:12px;padding:11px 13px;outline:none;width:100%;box-sizing:border-box}
+input:focus,textarea:focus{border-color:var(--gold);box-shadow:0 0 0 3px #A8823F26}
+textarea{resize:none;min-height:70px}
+
+.btn{all:unset;box-sizing:border-box;cursor:pointer;text-align:center;font-family:var(--f-body);font-style:normal;font-weight:800;font-size:16px;padding:15px 18px;border-radius:999px;
+  background:var(--cream);color:var(--night);border:1px solid var(--cream);box-shadow:0 0 0 4px #3A2F3D0f,0 8px 36px -6px #D6A0AE66;transition:transform .1s,box-shadow .2s}
+.btn:active{transform:scale(.98)}
+.btn.alt{background:#FAF5EAE6;color:var(--ink);border-color:var(--line);box-shadow:none;backdrop-filter:blur(8px)}
+.btn.big{font-size:18px;padding:18px}
+.btn:focus-visible,.tile:focus-visible,.opt:focus-visible{outline:2px solid var(--pink-deep);outline-offset:3px}
+.row{display:flex;gap:10px}.row>*{flex:1;min-width:0}
+.row .btn{font-size:15px;white-space:nowrap;padding-inline:12px}
+.spacer{flex:1}
+.pill{display:inline-block;font-family:var(--f-mono);font-size:10.5px;font-weight:600;letter-spacing:.08em;background:transparent;color:var(--gold);border:1px solid var(--line);border-radius:7px;padding:2px 7px}
+.pill.pink{color:var(--pink);border-color:#D6A0AE55} .pill.lilac{color:var(--lilac);border-color:#A99BC055}
+.hint{font-family:var(--f-mono);font-size:10.5px;letter-spacing:.08em;color:#FBF6EC;text-align:center;text-shadow:0 1px 6px #1E2A3A}
+
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.stat{background:var(--glass);border:1px solid var(--line-soft);border-radius:14px;padding:9px 10px 11px}
+.stat .k{font-family:var(--f-mono);font-size:9.5px;letter-spacing:.14em;color:var(--ink-soft)}
+.stat .v{font-family:var(--f-display);font-style:italic;font-weight:700;font-size:30px;line-height:1;margin-top:4px;color:var(--gold)}
+
+.tile{appearance:none;font:inherit;color:inherit;text-align:left;margin:0;box-sizing:border-box;cursor:pointer;width:100%}
+.tile.card{display:grid;grid-template-columns:52px 1fr;gap:12px;align-items:center}
+.ico{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;font-size:20px;border:1px solid var(--line);background:radial-gradient(circle,#D6A0AE33,#F3EDE300 70%);color:var(--gold)}
+.tt{display:block;font-family:var(--f-display);font-style:italic;font-weight:700;font-size:25px;line-height:1}
+.ts{display:block;font-size:13px;color:var(--ink-soft);margin-top:3px}
+.tile .pill{position:absolute;top:11px;right:11px}
+
+.opt{appearance:none;font:inherit;color:inherit;text-align:left;margin:0;box-sizing:border-box;cursor:pointer;width:100%}
+.opt.card{display:grid;grid-template-columns:1fr auto;gap:4px 12px;align-items:center}
+.opt .tt{font-size:28px}
+.opt .ts{grid-column:1}
+.opt .price{grid-column:2;grid-row:1/3;font-family:var(--f-mono);font-weight:600;font-size:16px}
+.opt[aria-pressed="true"]{border-style:solid;border-color:var(--gold);box-shadow:0 0 0 3px #9C7A3C33;background-color:#FFF8EC}
+
+.list{display:flex;flex-direction:column;gap:12px}
+.item{display:grid;grid-template-columns:56px 1fr;gap:12px;align-items:center}
+.num{width:56px;height:56px;border-radius:50%;display:grid;place-items:center;font-family:var(--f-display);font-style:italic;font-weight:700;font-size:28px;
+  color:var(--gold);background:radial-gradient(circle,#FFFFFF,#F3EDE3 80%);border:1px solid var(--gold);box-shadow:0 0 0 4px var(--night),0 0 0 5px var(--line-soft),0 0 22px #D6A0AE55}
+
+/* daily */
+.dhead{text-align:center;margin-top:6px}
+.dhead .mono{color:#FBF6EC;text-shadow:0 1px 6px #1E2A3A;letter-spacing:.14em}
+.dcard{display:flex;justify-content:center;perspective:1100px;margin:4px 0 2px}
+.dcard .tc{width:min(210px,58%)}
+.dcard .front .nm{font-size:26px}
+.dcard .front .rn{font-size:11px}
+.dcard .front .cap{padding:9px 6px 11px}
+.dcard .back span{font-size:56px}
+.dsec{margin-top:12px}.dsec:first-of-type{margin-top:0}
+.dsec .mono{color:var(--gold);margin-bottom:3px}
+
+/* tarot */
+.spread{display:flex;justify-content:center;gap:10px;perspective:900px}
+.tc{width:102px;aspect-ratio:9/16;max-width:100%;position:relative;transform-style:preserve-3d;transition:transform .8s cubic-bezier(.3,1.35,.5,1)}
+.tc.on{transform:rotateY(180deg)}
+.face2{position:absolute;inset:0;border-radius:10px;backface-visibility:hidden;overflow:hidden;border:1px solid var(--gold);box-shadow:0 10px 30px -10px #000,0 0 24px -8px #D6A0AE66}
+.back{background:var(--night-2);display:grid;place-items:center;background-image:radial-gradient(#A8823F40 1px,transparent 1.3px),radial-gradient(circle,#FFFFFF,#F3EDE3 75%);background-size:9px 9px,100% 100%}
+.back span{font-family:var(--f-display);font-style:italic;font-weight:700;font-size:30px;color:var(--gold);text-shadow:0 0 14px #A8823F}
+.front{transform:rotateY(180deg);background:var(--night-2);display:flex;flex-direction:column}
+.front .art{flex:1;background:url(mascot.jpg) center 28%/cover;border-bottom:1px solid var(--line)}
+.front.rev .art{transform:rotate(180deg)}
+.front .cap{padding:5px 4px 6px;text-align:center}
+.front .rn{font-family:var(--f-mono);font-size:9px;font-weight:600;letter-spacing:.12em;color:var(--ink-soft)}
+.front .nm{font-family:var(--f-display);font-style:italic;font-weight:700;font-size:15px;line-height:1}
+.pos{text-align:center;margin-top:8px;color:#FBF6EC;text-shadow:0 1px 6px #1E2A3A}
+
+/* horary */
+.wheel{position:relative;display:block;flex:none;width:calc(100% + 24px);margin:0 -12px;aspect-ratio:1;height:auto;max-width:none;pointer-events:none;filter:drop-shadow(0 0 6px #E3C27A88) drop-shadow(0 0 22px #E3C27A44);animation:wheelIn 1.4s ease-out both}
+@keyframes wheelIn{from{opacity:0;transform:scale(.85) rotate(-20deg)}to{opacity:1;transform:none}}
+.wheel-space{height:330px;flex:none}
+.wheel text{font-family:"Noto Sans Symbols 2","Segoe UI Symbol","DejaVu Sans",sans-serif}
+.verdict{font-family:var(--f-display);font-style:italic;font-weight:700;font-size:46px;line-height:1;text-align:center}
+.tests{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.tests li{display:grid;grid-template-columns:24px 1fr;gap:8px;font-size:13.5px;line-height:1.45}
+.tests li span:first-child{font-size:16px;text-align:center}
+
+.sheet{position:absolute;inset:0;z-index:35;display:flex;flex-direction:column;justify-content:flex-end;background:#3A2F3DCC}
+.panel{background:var(--night-2);border-radius:26px 26px 0 0;border-top:1px solid var(--line);padding:16px 18px 22px;display:flex;flex-direction:column;gap:12px}
+.grab{width:44px;height:5px;border-radius:9px;background:#3A2F3D33;margin:0 auto}
+.amt{color:var(--gold);font-family:var(--f-display);font-style:italic;font-weight:700;font-size:52px;line-height:1;text-align:center}
+.small{font-size:12px;color:var(--ink-soft);text-align:center}
+.story{position:absolute;inset:0;z-index:36;background:#3A2F3DE6;display:grid;place-items:center;padding:20px}
+.storycard{width:min(250px,100%);aspect-ratio:9/16;border-radius:20px;overflow:hidden;position:relative;border:1px solid var(--gold);background:url(mascot.jpg) center/cover;display:flex;flex-direction:column;justify-content:space-between;align-items:center;padding:18px 14px;box-sizing:border-box}
+.storycard .h{font-family:var(--f-mono);font-size:10px;font-weight:600;letter-spacing:.16em;color:var(--cream);background:#F3EDE3B3;border-radius:999px;padding:3px 9px}
+.storycard .q{font-family:var(--f-display);font-style:italic;font-weight:700;font-size:23px;line-height:1.05;text-align:center;color:var(--cream);background:#F3EDE3CC;border:1px solid var(--line);border-radius:14px;padding:10px 12px;backdrop-filter:blur(6px)}
+.typing::after{content:"▍";color:var(--pink-deep);animation:blink .8s steps(2) infinite}
+@keyframes blink{50%{opacity:0}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+
+<div class="wrap">
+  <div class="tag">Эзокот · концепт Mini App v6 · тексты и цифры примерные</div>
+
+  <div class="phone" id="phone">
+    <div class="bg" aria-hidden="true"></div>
+    <div class="bg-veil" aria-hidden="true"></div>
+
+    <div class="tgbar">
+      <button class="chip" id="back" type="button" hidden>‹ назад</button>
+      <div class="sp"></div>
+      <div class="chip" id="bal" title="Баланс Telegram Stars">★ 120</div>
+    </div>
+
+    <!-- 1. onboarding -->
+    <section class="screen" id="s-onb">
+      <div class="cover" role="img" aria-label="Кот медитирует на лотосе в розовой ауре"><h1>эзокот</h1></div>
+      <div class="onb-body">
+        <div class="card"><div class="mono who">кот говорит</div><p>Я медитирую 900 лет и знаю про тебя больше, чем твоя бывшая подруга. Скажи, когда ты родилась, и я покажу твою энергию.</p></div>
+        <div class="card solid" style="display:flex;flex-direction:column;gap:11px">
+          <div class="field"><label class="mono" for="name">как тебя зовут</label><input id="name" value="Маша" autocomplete="off"></div>
+          <div class="field"><label class="mono" for="dob">дата рождения</label><input id="dob" type="date" value="2001-03-14"></div>
+        </div>
+        <button class="btn big" type="button" id="go-matrix">Узнать мою энергию ✦</button>
+        <div class="hint">бесплатно · время и город не нужны</div>
+      </div>
+    </section>
+
+    <!-- 2. matrix -->
+    <section class="screen" id="s-matrix" hidden>
+      <div class="portrait" data-portrait></div>
+      <h1 id="m-title" style="font-size:38px">твоя матрица</h1>
+      <div class="card solid list" id="m-list"></div>
+      <div class="card"><div class="mono who">кот говорит</div><p id="m-text"></p></div>
+      <div class="row">
+        <button class="btn alt" type="button" data-share>В сторис</button>
+        <button class="btn" type="button" id="go-home">Дальше</button>
+      </div>
+    </section>
+
+    <!-- 3. home -->
+    <section class="screen" id="s-home" hidden>
+      <div class="portrait" data-portrait></div>
+      <div class="stats">
+        <div class="stat"><div class="k">ВОПРОСОВ</div><div class="v" id="st-q">0</div></div>
+        <div class="stat"><div class="k">ДНЕЙ ПОДРЯД</div><div class="v">3</div></div>
+        <div class="stat"><div class="k">ТВОЙ АРКАН</div><div class="v" id="st-e">4</div></div>
+      </div>
+      <button class="btn big" type="button" id="ask">Задать вопрос коту ✦</button>
+      <button class="tile card" type="button" id="daily"><span class="ico">☀︎</span><span><span class="tt">Карта дня</span><span class="ts" id="daily-s">Тяни и узнай, чего ждать сегодня</span></span><span class="pill">FREE</span></button>
+      <button class="tile card" type="button" data-pay="Совместимость по матрице|75"><span class="ico">♡</span><span><span class="tt">Совместимость</span><span class="ts">Две даты и разбор вашей пары</span></span><span class="pill pink">75 ★</span></button>
+      <button class="tile card" type="button" data-pay="Полная матрица судьбы|99"><span class="ico">◉</span><span><span class="tt">Полная матрица</span><span class="ts">Деньги, любовь, кармический хвост</span></span><span class="pill lilac">99 ★</span></button>
+      <div class="hint">каждое утро в 9:00 кот присылает карту дня в чат</div>
+    </section>
+
+    <!-- 4. ask -->
+    <section class="screen" id="s-ask" hidden>
+      <div class="portrait" data-portrait></div>
+      <h1 style="font-size:38px">о чём спросим?</h1>
+      <div class="card solid field"><label class="mono" for="q">твой вопрос</label><textarea id="q">Он напишет мне на этой неделе?</textarea></div>
+      <button class="opt card" type="button" aria-pressed="true" data-mode="tarot"><span class="tt">Таро</span><span class="price">25 ★</span><span class="ts">Три карты: было, сейчас, будет. Быстро.</span></button>
+      <button class="opt card" type="button" aria-pressed="false" data-mode="horary"><span class="tt">Хорар <span class="pill" style="vertical-align:7px">ТОЧНО</span></span><span class="price">75 ★</span><span class="ts">Карта неба на минуту вопроса. Да, нет и когда.</span></button>
+      <div class="spacer"></div>
+      <button class="btn big" type="button" id="ask-go">Спросить за 25 ★</button>
+    </section>
+
+    <!-- 4b. daily card -->
+    <section class="screen" id="s-daily" hidden>
+      <div class="dhead"><div class="mono" id="d-date">карта дня</div><h2 style="margin-top:4px">Что кот вытянул тебе сегодня</h2></div>
+      <div class="dcard"><div class="tc" id="d-tc"><div class="face2 back"><span>✦</span></div><div class="face2 front"><div class="art"></div><div class="cap"><div class="rn" id="d-rn"></div><div class="nm" id="d-nm"></div></div></div></div></div>
+      <div class="card">
+        <div class="dsec"><div class="mono">энергия дня</div><p id="d-en"></p></div>
+        <div class="dsec"><div class="mono">совет кота</div><p id="d-adv"></p></div>
+        <div class="dsec"><div class="mono">чего избегать</div><p id="d-av"></p></div>
+      </div>
+      <div class="row">
+        <button class="btn alt" type="button" id="d-ask">Спросить кота</button>
+        <button class="btn" type="button" data-share>В сторис</button>
+      </div>
+      <div class="hint">одна карта в сутки · завтра будет новая</div>
+    </section>
+
+    <!-- 5a. tarot -->
+    <section class="screen" id="s-tarot" hidden>
+      <h2 id="t-q" style="margin-top:6px"></h2>
+      <div class="spread" id="spread"></div>
+      <div class="card"><div class="mono who">кот говорит</div><p id="t-text"></p></div>
+      <div class="row">
+        <button class="btn alt" type="button" data-pay="Уточнить у кота · 5 вопросов|20">Уточнить · 20 ★</button>
+        <button class="btn" type="button" data-share>В сторис</button>
+      </div>
+      <div class="hint">в продукте у каждого аркана свой арт с этим котом</div>
+    </section>
+
+    <!-- 5b. horary -->
+    <section class="screen" id="s-horary" hidden>
+      <h2 id="h-q" style="margin-top:6px"></h2>
+      <svg class="wheel" id="wheel" viewBox="-112 -112 224 224" role="img" aria-label="Хорарная карта на момент вопроса"></svg>
+      <div class="card solid" style="display:flex;flex-direction:column;gap:12px">
+        <div class="mono who" style="margin:0">ответ звёзд · 29 окт, 17:26, москва</div>
+        <div class="verdict">скорее да</div>
+        <ul class="tests">
+          <li><span>☽</span><span><b>Луна идёт к трину с Венерой</b>, до точного аспекта 3°. Скорее всего, напишет в ближайшие 3 дня.</span></li>
+          <li><span>♀</span><span><b>Венера в 7 доме</b>, в своём знаке. Интерес настоящий.</span></li>
+          <li><span>♄</span><span><b>Сатурн в квадрате</b>. Будет тянуть с первым сообщением, не дави.</span></li>
+        </ul>
+      </div>
+      <div class="hint">тот же вопрос в течение суток кот повторно не разбирает</div>
+      <button class="btn" type="button" data-share>В сторис</button>
+    </section>
+
+    <div class="sheet" id="pay" hidden>
+      <div class="panel" role="dialog" aria-labelledby="pay-what">
+        <div class="grab"></div>
+        <div class="mono" style="text-align:center;color:var(--ink-soft)">покупка в telegram stars</div>
+        <div class="amt" id="pay-amt">25 ★</div>
+        <p style="text-align:center;font-family:var(--f-display);font-style:italic;font-weight:700;font-size:24px" id="pay-what"></p>
+        <button class="btn" type="button" id="pay-ok">Оплатить</button>
+        <button class="btn alt" type="button" id="pay-no">Не сейчас</button>
+        <p class="small">В приложении здесь откроется нативное окно оплаты Telegram.</p>
+      </div>
+    </div>
+
+    <div class="story" id="story" hidden>
+      <div style="display:flex;flex-direction:column;gap:12px;align-items:center;width:100%">
+        <div class="storycard"><div class="h">✦ ЭЗОКОТ ✦</div><div class="q" id="story-q"></div><div class="h">t.me/ezokot_bot</div></div>
+        <button class="btn" type="button" id="story-close" style="width:min(250px,100%)">Опубликовать</button>
+      </div>
+    </div>
+
+    <div class="grain" aria-hidden="true"></div>
+  </div>
+
+  <div class="tag">вход → портрет по матрице → главная → вопрос → таро или хорар → оплата → сторис</div>
+</div>
+
+<script>
+
+
+const ARC=["","Маг","Жрица","Императрица","Император","Иерофант","Влюблённые","Колесница","Справедливость","Отшельник","Колесо Фортуны","Сила","Повешенный","Смерть","Умеренность","Дьявол","Башня","Звезда","Луна","Солнце","Суд","Мир","Шут"];
+const KEY=["","делаешь из ничего что-то","чувствуешь людей насквозь","притягиваешь красоту и деньги","держишь всё под контролем","любишь учить и объяснять","выбираешь сердцем","прёшь к цели без тормозов","не терпишь несправедливости","заряжаешься в одиночестве","ловишь удачу на поворотах","мягко, но непробиваемо сильная","видишь то, что другие пропускают","умеешь начинать с чистого листа","лечишь своим спокойствием","магнитишь и соблазняешь","ломаешь старое ради нового","светишь и вдохновляешь","живёшь интуицией и снами","тёплая, как июльское солнце","слышишь свой внутренний голос","везде своя и везде дома","живёшь легко и без правил"];
+const ADV=["","начни то, что откладывала: у тебя сегодня всё под рукой","не спорь, а наблюдай: ответы придут сами","побалуй себя и прими комплимент без «да ладно»","составь план и вычеркни из него лишнее","спроси совета у того, кому доверяешь","выбирай то, от чего теплеет в груди","назначь себе одну цель и иди к ней до вечера","верни долг или скажи правду, станет легче","побудь одна хотя бы час, без телефона","скажи «да» неожиданному предложению","действуй мягко: нежность сегодня сильнее напора","посмотри на ситуацию с другой стороны","отпусти то, что уже закончилось","не торопись, смешивай понемногу","признай, чего ты на самом деле хочешь","не держись за то, что трещит","загадай желание и сделай первый шаг к нему","доверься чутью, даже если логика спорит","выйди на солнце и позвони тому, кто радует","ответь себе честно на давний вопрос","закрой один хвост и отметь это","сделай что-то впервые просто ради интереса"];
+const AVOID=["","распыляться на десять дел сразу","говорить лишнее о своих планах","экономить на себе","контролировать каждого вокруг","слепо следовать чужим правилам","выбирать из чувства долга","гнать так, что перестаёшь видеть дорогу","судить сгоряча","закрываться от тех, кто рядом","цепляться за план, когда всё меняется","срываться на близких","жертвовать собой без причины","держаться за прошлое","крайностей и ночных решений","сладких ловушек и импульсивных трат","паники: это расчистка, а не конец","сравнивать себя с другими","верить слухам и чужим тревогам","скромничать и прятать свет","откладывать важный разговор","считать, что всё уже решено без тебя","прыгать без парашюта совсем"];
+const ROMAN=["0","I","II","III","IV","V","VI","VII","VIII","IX","X","XI","XII","XIII","XIV","XV","XVI","XVII","XVIII","XIX","XX","XXI","0"];
+const red=n=>{while(n>22)n=String(n).split('').reduce((a,b)=>a+ +b,0);return n||22};
+const dsum=n=>String(n).split('').reduce((a,b)=>a+ +b,0);
+const $=id=>document.getElementById(id);
+
+const hist=[];let cur='s-onb';
+function show(id,push=true){if(push)hist.push(cur);$(cur).hidden=true;cur=id;$(id).hidden=false;$(id).scrollTop=0;$('back').hidden=!hist.length;$('phone').classList.toggle('dim',id==='s-tarot'||id==='s-horary'||id==='s-daily')}
+$('back').onclick=()=>{if(hist.length)show(hist.pop(),false)};
+function typeIn(el,text){clearInterval(el._t);el.classList.add('typing');el.textContent='';let i=0;
+  if(matchMedia('(prefers-reduced-motion:reduce)').matches){el.textContent=text;el.classList.remove('typing');return}
+  el._t=setInterval(()=>{el.textContent=text.slice(0,i+=3);if(i>=text.length){clearInterval(el._t);el.classList.remove('typing')}},18)}
+
+let storyText='',asked=0;
+$('go-matrix').onclick=()=>{
+  const nm=$('name').value.trim()||'солнышко';const d=new Date($('dob').value||'2001-03-14');
+  const A=red(d.getDate()),B=red(d.getMonth()+1),C=red(dsum(d.getFullYear())),D=red(A+B+C),E=red(A+B+C+D);
+  $('m-title').textContent=`${nm.toLowerCase()}, твоя матрица`;$('st-e').textContent=E;
+  $('m-list').innerHTML=[[E,'твоя суть'],[A,'как тебя видят'],[B,'твой дар']].map(([n,l])=>
+    `<div class="item"><div class="num">${n}</div><div><div class="mono" style="color:var(--ink-soft)">${l}</div><div class="tt">${ARC[n]}</div><div class="ts">ты ${KEY[n]}</div></div></div>`).join('');
+  storyText=`моя суть: ${ARC[E].toLowerCase()} ✦`;show('s-matrix');
+  typeIn($('m-text'),`В центре твоей матрицы ${E} аркан, ${ARC[E]}. Это значит, что ты ${KEY[E]}, и люди это чувствуют, даже если ты молчишь. Снаружи тебя считывают через ${ARC[A]}: ты ${KEY[A]}. А твой дар это ${ARC[B]}. Полную матрицу с деньгами, отношениями и кармическим хвостом открою, когда захочешь.`)};
+$('go-home').onclick=()=>show('s-home');
+$('daily').onclick=()=>{const n=1+Math.floor(Math.random()*22);const d=new Date();
+  $('d-date').textContent=`карта дня · ${d.getDate()} ${['янв','фев','мар','апр','мая','июн','июл','авг','сен','окт','ноя','дек'][d.getMonth()]}`;
+  $('d-rn').textContent=ROMAN[n];$('d-nm').textContent=ARC[n];
+  $('daily-s').innerHTML=`<b>${ARC[n]}</b>: сегодня ты ${KEY[n]}.`;storyText=`карта дня: ${ARC[n].toLowerCase()} ✦`;
+  ['d-en','d-adv','d-av'].forEach(i=>{clearInterval($(i)._t);$(i).textContent=''});$('d-tc').classList.remove('on');show('s-daily');
+  setTimeout(()=>$('d-tc').classList.add('on'),450);
+  setTimeout(()=>{typeIn($('d-en'),`Сегодня с тобой ${ARC[n]}. Ты ${KEY[n]}, и день это подхватит.`);$('d-adv').textContent=ADV[n][0].toUpperCase()+ADV[n].slice(1)+'.';$('d-av').textContent=AVOID[n][0].toUpperCase()+AVOID[n].slice(1)+'.'},1200)};
+$('d-ask').onclick=()=>show('s-ask');
+
+let mode='tarot';
+$('ask').onclick=()=>show('s-ask');
+document.querySelectorAll('.opt').forEach(o=>o.onclick=()=>{document.querySelectorAll('.opt').forEach(x=>x.setAttribute('aria-pressed','false'));o.setAttribute('aria-pressed','true');mode=o.dataset.mode;$('ask-go').textContent=`Спросить за ${mode==='tarot'?25:75} ★`});
+
+let afterPay=null,bal=120;
+function pay(what,amt,cb){$('pay-what').textContent=what;$('pay-amt').textContent=`${amt} ★`;$('pay').dataset.amt=amt;afterPay=cb;$('pay').hidden=false}
+$('pay-no').onclick=()=>$('pay').hidden=true;
+$('pay-ok').onclick=()=>{$('pay').hidden=true;bal=Math.max(0,bal-(+$('pay').dataset.amt));$('bal').textContent=`★ ${bal}`;if(afterPay)afterPay()};
+document.querySelectorAll('[data-pay]').forEach(b=>b.onclick=()=>{const[w,a]=b.dataset.pay.split('|');pay(w,+a,null)});
+$('ask-go').onclick=()=>{const q=$('q').value.trim()||'Что меня ждёт?';asked++;$('st-q').textContent=asked;
+  if(mode==='tarot')pay('Расклад «три карты»',25,()=>tarot(q));else pay('Хорарный вопрос',75,()=>horary(q))};
+
+function tarot(q){$('t-q').textContent=`«${q}»`;show('s-tarot');
+  const picks=[];while(picks.length<3){const n=1+Math.floor(Math.random()*22);if(!picks.includes(n))picks.push(n)}const rev=picks.map(()=>Math.random()<.3);
+  $('spread').innerHTML=picks.map((n,i)=>`<div><div class="tc" id="c${i}"><div class="face2 back"><span>✦</span></div>
+    <div class="face2 front${rev[i]?' rev':''}"><div class="art"></div><div class="cap"><div class="rn">${ROMAN[n]}</div><div class="nm">${ARC[n]}${rev[i]?' ↺':''}</div></div></div></div><div class="mono pos">${['было','сейчас','будет'][i]}</div></div>`).join('');
+  picks.forEach((_,i)=>setTimeout(()=>$('c'+i).classList.add('on'),350+i*450));
+  storyText=`спросила у кота. ответ: ${ARC[picks[2]].toLowerCase()} ✦`;const el=$('t-text');el.textContent='';
+  setTimeout(()=>typeIn(el,`Смотри. Раньше было ${ARC[picks[0]]}${rev[0]?' в перевёрнутом виде':''}: ты ${KEY[picks[0]]}, и он это заметил. Сейчас ${ARC[picks[1]]}: у него в голове ты, но он ${rev[1]?'тормозит':'присматривается'}. Будет ${ARC[picks[2]]}: ${rev[2]?'не жди первого шага, сделай его сама':'скорее всего, первый шаг сделает он'}.`),1800)}
+
+function horary(q){$('h-q').textContent=`«${q}»`;show('s-horary');
+  const signs='♈♉♊♋♌♍♎♏♐♑♒♓';let h='<defs><radialGradient id="wg"><stop offset="0" stop-color="#FBF6EC" stop-opacity=".16"/><stop offset=".6" stop-color="#243246" stop-opacity=".25"/><stop offset="1" stop-color="#243246" stop-opacity=".45"/></radialGradient></defs><circle r="106" fill="url(#wg)" stroke="#E3C27A" stroke-width="1.8"/><circle r="84" fill="none" stroke="#E3C27A" stroke-width="1" stroke-dasharray="3 3"/><circle r="30" fill="#F0B6C4" opacity=".18" stroke="#E3C27A" stroke-width="1"/>';
+  for(let i=0;i<12;i++){const a=(i*30-90)*Math.PI/180,b=((i+.5)*30-90)*Math.PI/180;
+    h+=`<line x1="${30*Math.cos(a)}" y1="${30*Math.sin(a)}" x2="${106*Math.cos(a)}" y2="${106*Math.sin(a)}" stroke="#E3C27A55"/>`;
+    h+=`<text x="${95*Math.cos(b)}" y="${95*Math.sin(b)+4}" text-anchor="middle" font-size="12" fill="#FBF6EC">${signs[i]}\uFE0E</text>`;
+    h+=`<text x="${38*Math.cos(b)}" y="${38*Math.sin(b)+3}" text-anchor="middle" font-size="7.5" fill="#FBF6ECB0" font-family="IBM Plex Mono, monospace">${i+1}</text>`}
+  const pl=[['☽',200,'#FBF6EC'],['♀',165,'#F0B6C4'],['☉',140,'#F2CF74'],['♂',300,'#F0B6C4'],['♄',255,'#C9BCEB'],['☿',120,'#B4D493'],['♃',40,'#A6CDE6']];const pos={};let pts='';
+  pl.forEach(([g,deg,c])=>{const a=(deg-90)*Math.PI/180;pos[g]=[60*Math.cos(a),60*Math.sin(a)];
+    pts+=`<circle cx="${pos[g][0]}" cy="${pos[g][1]}" r="9.5" fill="#1E2A3ADD" stroke="${c}" stroke-width="1.6"/><text x="${pos[g][0]}" y="${pos[g][1]+4}" text-anchor="middle" font-size="11.5" fill="${c}">${g}\uFE0E</text>`});
+  h+=`<line x1="${pos['☽'][0]}" y1="${pos['☽'][1]}" x2="${pos['♀'][0]}" y2="${pos['♀'][1]}" stroke="#B4D493" stroke-width="2" stroke-dasharray="4 3"/><line x1="${pos['♄'][0]}" y1="${pos['♄'][1]}" x2="${pos['♀'][0]}" y2="${pos['♀'][1]}" stroke="#F0B6C4" stroke-width="1.5" stroke-dasharray="2 3"/>`+pts;
+  $('wheel').innerHTML=h;storyText='спросила у звёзд. ответ: скорее да ✦'}
+
+document.querySelectorAll('[data-share]').forEach(b=>b.onclick=()=>{$('story-q').textContent=storyText||'кот всё знает ✦';$('story').hidden=false});
+$('story-close').onclick=()=>$('story').hidden=true;
+</script>
