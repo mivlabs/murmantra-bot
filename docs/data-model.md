@@ -1,0 +1,186 @@
+# Схема данных (Postgres)
+
+Версия 1.0, 29.10.2026. Все времена `timestamptz` в UTC. Деньги в Stars (`int`), расходы LLM в долларах (`numeric(10,6)`).
+
+## Пользователи
+```sql
+users (
+  id              bigint primary key,        -- Telegram user id
+  first_name      text not null,
+  username        text,
+  language_code   text,
+  display_name    text,                      -- как к ней обращаться
+  birth_date      date,                      -- null до онбординга
+  city_id         int references cities(id), -- для хорара
+  tz              text not null default 'Europe/Moscow',
+  ref_code        text unique not null,      -- короткий код для ссылок
+  start_param     text,                      -- откуда пришла (первый вход)
+  push_enabled    boolean not null default true,
+  push_hour       smallint not null default 9,
+  last_push_on    date,
+  blocked_at      timestamptz,               -- заблокировала бота
+  is_admin        boolean not null default false,
+  created_at      timestamptz not null default now(),
+  onboarded_at    timestamptz,
+  deleted_at      timestamptz
+)
+```
+
+## Справочник городов (статичный сид)
+```sql
+cities (
+  id         int primary key,       -- geonameid
+  name_ru    text not null,
+  name_en    text not null,
+  country    char(2) not null,
+  lat        double precision not null,
+  lon        double precision not null,
+  tz         text not null,
+  population int not null
+)
+-- источник: GeoNames cities15000 (CC BY 4.0), фильтр по СНГ + столицы мира
+create index on cities using gin (name_ru gin_trgm_ops);
+```
+
+## Расклады и результаты
+```sql
+reading_kind: daily_card | yesno | tarot3 | tarot5 | tarot7 | followup
+            | matrix_portrait | matrix_full | compat_teaser | compat_full
+            | horary
+
+readings (
+  id               uuid primary key default gen_random_uuid(),
+  user_id          bigint not null references users(id),
+  pair_id          uuid references compat_pairs(id),  -- для совместимости
+  parent_id        uuid references readings(id),      -- уточнения к раскладу
+  kind             reading_kind not null,
+  source           text not null,          -- free | credit | referral | admin
+  status           text not null,          -- pending | generating | done | failed
+  idempotency_key  text,
+  question_id      uuid references questions(id),
+  input            jsonb not null,         -- карты / точки матрицы / карта неба + свидетельства
+  output           jsonb,                  -- {title, paragraphs[], advice, quote, verdict?}
+  is_fallback      boolean not null default false,
+  model            text,
+  tokens_in        int, tokens_out int,
+  cost_usd         numeric(10,6),
+  share_image_key  text,
+  created_at       timestamptz not null default now(),
+  completed_at     timestamptz,
+  unique (user_id, idempotency_key)
+)
+create unique index on readings(user_id) where kind = 'matrix_portrait';
+create unique index on readings(user_id) where kind = 'matrix_full';
+create index on readings(user_id, created_at desc);
+
+daily_cards (
+  user_id    bigint references users(id),
+  local_date date,
+  reading_id uuid not null references readings(id),
+  primary key (user_id, local_date)
+)
+-- yesno бесплатный лимит считаем по readings(kind=yesno, source=free) за local_date
+```
+
+## Совместимость и рефералы
+```sql
+compat_invites (
+  code        text primary key,
+  owner_id    bigint not null references users(id),
+  invitee_id  bigint references users(id),
+  pair_id     uuid references compat_pairs(id),
+  created_at  timestamptz not null default now(),
+  used_at     timestamptz
+)
+
+compat_pairs (
+  id            uuid primary key default gen_random_uuid(),
+  user_a        bigint not null references users(id),
+  user_b        bigint references users(id),   -- null, если дата введена вручную
+  partner_name  text,                          -- для ручного ввода
+  partner_birth date,                          -- для ручного ввода
+  created_at    timestamptz not null default now()
+)
+-- доступ к compat_full: user_a или user_b
+
+referrals (
+  inviter_id  bigint not null references users(id),
+  invitee_id  bigint primary key references users(id),
+  rewarded_at timestamptz
+)
+```
+
+## Деньги
+```sql
+orders (
+  id          uuid primary key default gen_random_uuid(),
+  user_id     bigint not null references users(id),
+  sku         text not null,
+  stars       int not null,
+  status      text not null,     -- created | paid | refunded | expired
+  created_at  timestamptz not null default now()
+)
+
+payments (
+  id                          uuid primary key default gen_random_uuid(),
+  order_id                    uuid not null unique references orders(id),
+  user_id                     bigint not null references users(id),
+  telegram_payment_charge_id  text not null unique,  -- идемпотентность
+  stars                       int not null,
+  status                      text not null,          -- paid | refunded
+  raw                         jsonb not null,
+  created_at                  timestamptz not null default now(),
+  refunded_at                 timestamptz
+)
+
+credit_ledger (                -- единственный источник правды о балансе
+  id          bigserial primary key,
+  user_id     bigint not null references users(id),
+  credit_kind text not null,   -- yesno | tarot3 | tarot5 | followup | matrix_full | compat | horary ...
+  delta       int not null,    -- +N покупка/награда, -1 списание, +1 возврат за failed
+  reason      text not null,   -- purchase | consume | refund_failed | referral | admin | payment_refund
+  payment_id  uuid references payments(id),
+  reading_id  uuid references readings(id),
+  created_at  timestamptz not null default now()
+)
+create index on credit_ledger(user_id, credit_kind);
+-- баланс = sum(delta); списание в транзакции с select ... for update на строку users
+```
+
+## Учёт и аналитика
+```sql
+llm_spend_daily (
+  day      date,
+  bucket   text,              -- free | paid | service
+  cost_usd numeric(12,6) not null default 0,
+  calls    int not null default 0,
+  primary key (day, bucket)
+)
+
+events (
+  id      bigserial primary key,
+  user_id bigint,
+  name    text not null,
+  props   jsonb not null default '{}',
+  ts      timestamptz not null default now()
+)
+create index on events(name, ts);
+```
+
+## Правила
+- Все изменения схемы только миграциями в репо (`db/migrations/NNNN_*.sql`).
+- Клиент никогда не ходит в БД напрямую, только сервер. БД: Railway Postgres 16, ORM Drizzle.
+- `/deleteme`: удалить `readings`, `events`, `daily_cards`, `compat_*` пользователя, обнулить персональные поля в `users`, `payments.raw` очистить от имени.
+
+## Вопросы (добавлено в v0.2)
+```sql
+questions (
+  id              uuid primary key default gen_random_uuid(),
+  user_id         bigint not null references users(id),
+  text            text not null,
+  normalized      text not null,
+  classification  jsonb not null,   -- {topic, house, quesited, is_yes_no, safety}
+  created_at      timestamptz not null default now()
+)
+create index on questions(user_id, normalized, created_at desc);
+```
