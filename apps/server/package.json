@@ -1,0 +1,16 @@
+{
+  "name": "@ezokot/server-app",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@ezokot/core": "workspace:*",
+    "@ezokot/contracts": "workspace:*"
+  }
+}
