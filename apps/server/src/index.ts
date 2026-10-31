@@ -11,7 +11,15 @@ const { db, close } = createDb(config.DATABASE_URL);
 
 // Из src/ и из dist/ путь до apps/web/dist один и тот же.
 const webDist = fileURLToPath(new URL('../../web/dist', import.meta.url));
-const app = createApp({ db, logger, webDist });
+const app = createApp({
+  db,
+  logger,
+  webDist,
+  auth: {
+    botToken: config.BOT_TOKEN,
+    devUserId: config.NODE_ENV === 'development' ? config.DEV_AUTH_USER_ID : undefined,
+  },
+});
 
 const server = serve({ fetch: app.fetch, port: config.PORT }, (info) => {
   logger.info({ port: info.port }, 'server started');

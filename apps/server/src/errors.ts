@@ -11,6 +11,7 @@ export type ErrorCode =
   | 'safety_refused'
   | 'not_found'
   | 'conflict'
+  | 'validation_error'
   | 'internal'
   | 'unavailable';
 
