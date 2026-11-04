@@ -12,6 +12,7 @@
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
+    "bot:setup": "tsx --env-file-if-exists=../../.env scripts/bot-setup.ts",
     "db:migrate": "tsx --env-file-if-exists=../../.env src/db/migrate.ts"
   },
   "dependencies": {
@@ -19,6 +20,7 @@
     "@ezokot/core": "workspace:*",
     "@hono/node-server": "^2.1.5",
     "drizzle-orm": "^0.45.4",
+    "grammy": "^1.46.0",
     "hono": "^4.13.14",
     "pino": "^10.4.0",
     "postgres": "^4.0.0",

@@ -1,3 +1,4 @@
+import { webhookCallback, type Bot } from 'grammy';
 import { Hono } from 'hono';
 import type { AuthConfig } from './auth/middleware';
 import type { Db } from './db/client';
@@ -16,9 +17,11 @@ export type AppDeps = {
   webDist?: string;
   /** BOT_TOKEN и dev-пользователь; без токена авторизация отдаёт 503. */
   auth?: AuthConfig;
+  /** Бот и secret_token вебхука; без них /bot/webhook отвечает 503. */
+  botWebhook?: { bot: Bot; secret?: string };
 };
 
-export function createApp({ db, logger, webDist, auth = {} }: AppDeps) {
+export function createApp({ db, logger, webDist, auth = {}, botWebhook }: AppDeps) {
   const app = new Hono<AppEnv>();
   app.use('*', requestMiddleware(logger));
   app.onError(onError);
@@ -26,6 +29,12 @@ export function createApp({ db, logger, webDist, auth = {} }: AppDeps) {
 
   app.route('/', healthRoutes(db));
   app.route('/api', apiRoutes({ db, auth }));
+  app.post(
+    '/bot/webhook',
+    botWebhook?.secret
+      ? webhookCallback(botWebhook.bot, 'hono', { secretToken: botWebhook.secret })
+      : async (c) => c.json({ error: { code: 'unavailable', message: 'Бот не настроен' } }, 503),
+  );
   if (webDist) app.route('/', staticRoutes(webDist));
   return app;
 }

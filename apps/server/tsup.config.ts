@@ -13,5 +13,6 @@ export default defineConfig({
   noExternal: [/^@ezokot\//],
   onSuccess: async () => {
     cpSync('src/db/migrations', 'dist/db/migrations', { recursive: true });
+    cpSync('src/bot/texts', 'dist/texts', { recursive: true });
   },
 });
