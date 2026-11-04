@@ -38,4 +38,22 @@ describe('parseConfig', () => {
   it('разрешает DEV_AUTH_USER_ID в development', () => {
     expect(parseConfig({ ...base, DEV_AUTH_USER_ID: '42' }).DEV_AUTH_USER_ID).toBe(42);
   });
+
+  it('BOT_MODE по умолчанию webhook, polling разрешён в development', () => {
+    expect(parseConfig(base).BOT_MODE).toBe('webhook');
+    expect(parseConfig({ ...base, BOT_MODE: 'polling' }).BOT_MODE).toBe('polling');
+  });
+
+  it('в production требует BOT_TOKEN и BOT_WEBHOOK_SECRET', () => {
+    const prod = { ...base, NODE_ENV: 'production' };
+    expect(() => parseConfig(prod)).toThrow(/BOT_TOKEN/);
+    expect(() => parseConfig({ ...prod, BOT_TOKEN: 't' })).toThrow(/BOT_WEBHOOK_SECRET/);
+    expect(parseConfig({ ...prod, BOT_TOKEN: 't', BOT_WEBHOOK_SECRET: 's' }).BOT_TOKEN).toBe('t');
+  });
+
+  it('в production polling запрещён', () => {
+    expect(() =>
+      parseConfig({ ...base, NODE_ENV: 'production', BOT_TOKEN: 't', BOT_MODE: 'polling' }),
+    ).toThrow(/BOT_MODE/);
+  });
 });

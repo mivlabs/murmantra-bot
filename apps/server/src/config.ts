@@ -11,7 +11,8 @@ const envSchema = z
     PORT: z.coerce.number().int().positive().default(3000),
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).optional(),
     PUBLIC_URL: z.string().url().default('http://localhost:3000'),
-    // Бот и LLM подключаются в срезах 04 и 08, там они станут обязательными в production.
+    // LLM подключается в срезе 08. Бот: токен обязателен в production, секрет вебхука тоже (в режиме webhook).
+    BOT_MODE: z.enum(['webhook', 'polling']).default('webhook'),
     BOT_TOKEN: optional(z.string().min(1)),
     BOT_WEBHOOK_SECRET: optional(z.string().min(1)),
     DATABASE_URL: z.string().min(1),
@@ -42,6 +43,21 @@ const envSchema = z
         path: ['DEV_AUTH_USER_ID'],
         message: 'нельзя задавать в production',
       });
+    }
+    if (env.NODE_ENV === 'production') {
+      if (!env.BOT_TOKEN) {
+        ctx.addIssue({ code: 'custom', path: ['BOT_TOKEN'], message: 'обязателен в production' });
+      }
+      if (env.BOT_MODE === 'webhook' && !env.BOT_WEBHOOK_SECRET) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['BOT_WEBHOOK_SECRET'],
+          message: 'обязателен в production для режима webhook',
+        });
+      }
+      if (env.BOT_MODE === 'polling') {
+        ctx.addIssue({ code: 'custom', path: ['BOT_MODE'], message: 'polling только для dev' });
+      }
     }
   });
 
