@@ -29,7 +29,7 @@ function isUniqueViolation(err: unknown, constraintPart: string): boolean {
 
 /**
  * Находит или создаёт пользователя по Telegram ID. Профиль из Telegram обновляется при каждом
- * входе, start_param пишется только при создании.
+ * входе, start_param пишется только при создании (или при возвращении после /deleteme).
  */
 export async function upsertUser(
   db: Db,
@@ -55,6 +55,11 @@ export async function upsertUser(
             firstName: tg.first_name,
             username: tg.username ?? null,
             languageCode: tg.language_code ?? null,
+            // Вернувшийся после /deleteme пользователь начинает с чистого листа.
+            refCode: sql`case when ${users.deletedAt} is not null then excluded.ref_code else ${users.refCode} end`,
+            startParam: sql`case when ${users.deletedAt} is not null then excluded.start_param else ${users.startParam} end`,
+            createdAt: sql`case when ${users.deletedAt} is not null then now() else ${users.createdAt} end`,
+            deletedAt: null,
           },
         })
         .returning();
