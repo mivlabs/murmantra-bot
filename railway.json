@@ -2,7 +2,7 @@
   "$schema": "https://railway.com/railway.schema.json",
   "build": {
     "builder": "NIXPACKS",
-    "buildCommand": "pnpm install --frozen-lockfile && pnpm -F server build"
+    "buildCommand": "pnpm install --frozen-lockfile && pnpm -F @ezokot/web-app build && pnpm -F server build"
   },
   "deploy": {
     "preDeployCommand": ["node apps/server/dist/db/migrate.js"],
