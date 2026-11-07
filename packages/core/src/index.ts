@@ -1,1 +1,4 @@
+// Временная заглушка: на неё ссылается smoke-тест импорта в apps/server. Убрать вместе с ним.
 export const placeholder = 'core';
+
+export * from './tarot';
