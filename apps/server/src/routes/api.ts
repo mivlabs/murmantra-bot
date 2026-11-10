@@ -1,9 +1,9 @@
 import { OnboardingRequest, PatchMeRequest } from '@ezokot/contracts';
 import { Hono } from 'hono';
-import type { z } from 'zod';
 import { authMiddleware, readInitData, type AuthConfig } from '../auth/middleware';
 import type { Db } from '../db/client';
 import { AppError } from '../errors';
+import { getMeFull } from '../modules/users/me';
 import {
   completeOnboarding,
   patchUser,
@@ -11,17 +11,9 @@ import {
   upsertUser,
 } from '../modules/users/users';
 import type { AppEnv } from '../types';
+import { parseBody } from './parse';
 
 export type ApiDeps = { db: Db; auth: AuthConfig };
-
-async function parseBody<T extends z.ZodType>(req: Request, schema: T): Promise<z.infer<T>> {
-  const body: unknown = await req.json().catch(() => undefined);
-  const parsed = schema.safeParse(body);
-  if (!parsed.success) {
-    throw new AppError('validation_error', parsed.error.issues[0]?.message ?? 'Неверные данные', 400);
-  }
-  return parsed.data;
-}
 
 export function apiRoutes({ db, auth }: ApiDeps) {
   const api = new Hono<AppEnv>();
@@ -41,7 +33,8 @@ export function apiRoutes({ db, auth }: ApiDeps) {
   api.use('/me', authMiddleware(db, auth));
   api.use('/me/*', authMiddleware(db, auth));
 
-  api.get('/me', (c) => c.json(toMe(c.var.user)));
+  // Профиль с балансами и бесплатными лимитами на сегодня.
+  api.get('/me', async (c) => c.json(await getMeFull(db, c.var.user)));
 
   api.post('/me/onboarding', async (c) => {
     const req = await parseBody(c.req.raw, OnboardingRequest);

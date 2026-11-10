@@ -7,7 +7,9 @@ import type { Logger } from './logger';
 import { requestMiddleware } from './middleware/request';
 import { apiRoutes } from './routes/api';
 import { healthRoutes } from './routes/health';
+import { readingRoutes } from './routes/readings';
 import { staticRoutes } from './routes/static';
+import { createServices, type AppServices } from './services';
 import type { AppEnv } from './types';
 
 export type AppDeps = {
@@ -19,9 +21,12 @@ export type AppDeps = {
   auth?: AuthConfig;
   /** Бот и secret_token вебхука; без них /bot/webhook отвечает 503. */
   botWebhook?: { bot: Bot; secret?: string };
+  /** LLM, шина, runner. Без них: LLM не настроен (платное падает с возвратом, бесплатное на шаблонах). */
+  services?: AppServices;
 };
 
-export function createApp({ db, logger, webDist, auth = {}, botWebhook }: AppDeps) {
+export function createApp({ db, logger, webDist, auth = {}, botWebhook, services }: AppDeps) {
+  const svc = services ?? createServices({ db, logger });
   const app = new Hono<AppEnv>();
   app.use('*', requestMiddleware(logger));
   app.onError(onError);
@@ -29,6 +34,26 @@ export function createApp({ db, logger, webDist, auth = {}, botWebhook }: AppDep
 
   app.route('/', healthRoutes(db));
   app.route('/api', apiRoutes({ db, auth }));
+  app.route(
+    '/api',
+    readingRoutes({
+      auth,
+      readings: {
+        db,
+        runner: svc.runner,
+        deck: svc.deck,
+        ...(svc.rng ? { rng: svc.rng } : {}),
+        ...(svc.invoiceUrl ? { invoiceUrl: svc.invoiceUrl } : {}),
+      },
+      questions: {
+        db,
+        llm: svc.llm,
+        overrides: svc.overrides,
+        ...(svc.alert ? { alert: svc.alert } : {}),
+      },
+      stream: { db, bus: svc.bus },
+    }),
+  );
   app.post(
     '/bot/webhook',
     botWebhook?.secret
