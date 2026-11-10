@@ -7,6 +7,7 @@ import type { Logger } from './logger';
 import { requestMiddleware } from './middleware/request';
 import { apiRoutes } from './routes/api';
 import { compatRoutes } from './routes/compat';
+import { eventRoutes } from './routes/events';
 import { healthRoutes } from './routes/health';
 import { orderRoutes } from './routes/orders';
 import { readingRoutes } from './routes/readings';
@@ -70,6 +71,7 @@ export function createApp({ db, logger, webDist, auth = {}, botWebhook, services
       ...(svc.share ? { share: svc.share } : {}),
     }),
   );
+  app.route('/api', eventRoutes({ db, auth, rateLimit: svc.eventsRateLimit }));
   app.route('/api', orderRoutes({ db, auth, ...(svc.payments ? { payments: svc.payments } : {}) }));
   app.route(
     '/api',

@@ -38,6 +38,8 @@ export interface RateLimiterOptions {
   limit: number;
   windowMs: number;
   now?: () => number;
+  /** Текст ошибки 429. */
+  message?: string;
 }
 
 /** Скользящее окно на ключ (id пользовательницы). `take` бросает 429, если лимит исчерпан. */
@@ -45,19 +47,20 @@ export function createRateLimiter(opts: RateLimiterOptions) {
   const now = opts.now ?? Date.now;
   const hits = new Map<number, number[]>();
   return {
-    take(key: number): void {
+    /** Забирает `n` единиц лимита (по умолчанию одну): либо все, либо 429 и ничего. */
+    take(key: number, n = 1): void {
       const t = now();
       const from = t - opts.windowMs;
       const list = (hits.get(key) ?? []).filter((x) => x > from);
-      if (list.length >= opts.limit) {
+      if (list.length + n > opts.limit) {
         hits.set(key, list);
         throw new AppError(
           'limit_reached',
-          'Слишком много картинок подряд, попробуй чуть позже',
+          opts.message ?? 'Слишком много картинок подряд, попробуй чуть позже',
           429,
         );
       }
-      list.push(t);
+      for (let i = 0; i < n; i++) list.push(t);
       hits.set(key, list);
       // Изредка чистим ключи без свежих попаданий, чтобы Map не рос.
       if (hits.size > 10_000) {

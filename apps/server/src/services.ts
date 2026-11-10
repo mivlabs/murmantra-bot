@@ -5,6 +5,7 @@ import type { ModelOverrides } from './llm/products';
 import type { AlertOptions } from './llm/spend';
 import type { LlmClient } from './llm/types';
 import type { Logger } from './logger';
+import { EVENTS_RATE } from './modules/analytics/events';
 import type { PaymentsApi } from './modules/payments/api';
 import { notifyPairFullOpened } from './modules/compat/notify';
 import { DEFAULT_MINI_APP_LINK } from './modules/notify/links';
@@ -43,6 +44,8 @@ export interface AppServices {
   /** `POST /api/share`: лимит на пользовательницу и кэш prepared-сообщений (в памяти процесса). */
   shareRateLimit: RateLimiter;
   preparedCache: PreparedCache;
+  /** `POST /api/events`: лимит событий на пользовательницу (в памяти процесса). */
+  eventsRateLimit: RateLimiter;
 }
 
 export interface ServicesOptions {
@@ -121,6 +124,7 @@ export function createServices(opts: ServicesOptions): AppServices {
     storage: opts.storage ?? memoryStorage(),
     shareRateLimit: createRateLimiter(SHARE_RATE),
     preparedCache: createPreparedCache(),
+    eventsRateLimit: createRateLimiter(EVENTS_RATE),
     ...(opts.share ? { share: opts.share } : {}),
     deck: opts.deck ?? 'majors',
     ...(alert ? { alert } : {}),
