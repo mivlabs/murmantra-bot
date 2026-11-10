@@ -5,7 +5,7 @@ import { createBot } from './bot';
 import { loadConfig } from './config';
 import { createDb } from './db/client';
 import { startCron } from './cron';
-import { sweeperJob } from './cron/jobs';
+import { expireOrdersJob, sweeperJob } from './cron/jobs';
 import { createLlmClient } from './llm/client';
 import { modelOverridesFromConfig } from './llm/products';
 import { createLogger } from './logger';
@@ -30,14 +30,14 @@ const services = createServices({
   db,
   logger,
   llm: createLlmClient(config),
-  ...(botHandle ? { notify: botHandle.notify } : {}),
+  ...(botHandle ? { notify: botHandle.notify, payments: botHandle.payments } : {}),
   freeCapUsd: config.LLM_FREE_DAILY_CAP_USD,
   alertUsd: config.LLM_TOTAL_DAILY_ALERT_USD,
   overrides: modelOverridesFromConfig(config),
   deck: config.DECK,
 });
 const cron = startCron(
-  [sweeperJob({ db, bus: services.bus, notify: services.notify })],
+  [sweeperJob({ db, bus: services.bus, notify: services.notify }), expireOrdersJob({ db, logger })],
   logger,
 );
 const app = createApp({

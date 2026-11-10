@@ -3,8 +3,10 @@ import { SkuId } from '@ezokot/contracts';
 import type { SuccessfulPayment } from 'grammy/types';
 import { Api } from 'grammy';
 import { eq } from 'drizzle-orm';
+import pino from 'pino';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { creditLedger, events, orders, payments, readings } from '../../db/schema';
+import { expireOrdersJob } from '../../cron/jobs';
 import { setupTestDb } from '../../test/db';
 import { FakePaymentsApi } from '../../test/payments';
 import { consume, getBalance } from '../credits/credits';
@@ -337,5 +339,15 @@ describe('expireOrders', () => {
     expect(await expireOrders(t.db)).toBe(1);
     const statuses = (await t.db.select().from(orders)).map((o) => o.status).sort();
     expect(statuses).toEqual(['created', 'expired', 'paid']);
+  });
+
+  it('cron-задача помечает просроченные под advisory-lock', async () => {
+    const old = new Date(Date.now() - ORDER_TTL_MS - 60_000);
+    await t.db
+      .insert(orders)
+      .values({ userId: USER, sku: 'tarot3', stars: 25, status: 'created', createdAt: old });
+    await expireOrdersJob({ db: t.db, logger: pino({ level: 'silent' }) }).run();
+    const [o] = await t.db.select().from(orders);
+    expect(o?.status).toBe('expired');
   });
 });
