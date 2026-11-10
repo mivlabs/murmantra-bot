@@ -4,7 +4,12 @@ import { createApp } from './app';
 import { createBot } from './bot';
 import { loadConfig } from './config';
 import { createDb } from './db/client';
+import { startCron } from './cron';
+import { sweeperJob } from './cron/jobs';
+import { createLlmClient } from './llm/client';
+import { modelOverridesFromConfig } from './llm/products';
 import { createLogger } from './logger';
+import { createServices } from './services';
 
 const config = loadConfig();
 const logger = createLogger(config);
@@ -21,10 +26,25 @@ const botHandle = config.BOT_TOKEN
       adminIds: config.ADMIN_TELEGRAM_IDS,
     })
   : null;
+const services = createServices({
+  db,
+  logger,
+  llm: createLlmClient(config),
+  ...(botHandle ? { notify: botHandle.notify } : {}),
+  freeCapUsd: config.LLM_FREE_DAILY_CAP_USD,
+  alertUsd: config.LLM_TOTAL_DAILY_ALERT_USD,
+  overrides: modelOverridesFromConfig(config),
+  deck: config.DECK,
+});
+const cron = startCron(
+  [sweeperJob({ db, bus: services.bus, notify: services.notify })],
+  logger,
+);
 const app = createApp({
   db,
   logger,
   webDist,
+  services,
   botWebhook: botHandle ? { bot: botHandle.bot, secret: config.BOT_WEBHOOK_SECRET } : undefined,
   auth: {
     botToken: config.BOT_TOKEN,
@@ -52,8 +72,13 @@ function shutdown(signal: string) {
   stopping = true;
   logger.info({ signal }, 'shutting down');
   if (botHandle && config.BOT_MODE === 'polling') void botHandle.bot.stop();
+  void cron.stop();
   server.close(() => {
-    close().finally(() => process.exit(0));
+    // Даём доработать начатым генерациям (их ограничивает дедлайн стрима LLM), затем закрываем БД.
+    services.runner
+      .idle()
+      .then(() => close())
+      .finally(() => process.exit(0));
   });
   setTimeout(() => process.exit(1), 10_000).unref();
 }
