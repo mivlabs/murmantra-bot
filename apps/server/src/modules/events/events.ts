@@ -6,7 +6,14 @@ import { events } from '../../db/schema';
  * В props только id, виды и коды: никаких текстов вопросов, имён и дат (CLAUDE.md, правило 4).
  */
 export type ServerEventName =
-  'reading_created' | 'reading_failed' | 'safety_refusal' | 'safety_crisis' | 'llm_fallback';
+  | 'reading_created'
+  | 'reading_failed'
+  | 'safety_refusal'
+  | 'safety_crisis'
+  | 'llm_fallback'
+  | 'payment_succeeded'
+  | 'payment_refunded'
+  | 'admin_grant';
 
 export async function recordEvent(
   db: DbOrTx,

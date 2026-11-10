@@ -146,3 +146,77 @@ export async function refundForFailed(tx: Tx, readingId: string): Promise<number
   }
   return refunded;
 }
+
+/**
+ * Сколько кредитов одного начисления ещё не потрачено. Тратится сначала старое (FIFO), поэтому
+ * текущий баланс «держат» самые новые начисления: идём от нового к старому и раздаём баланс.
+ * `grants` — положительные начисления этого вида за вычетом уже сделанных по ним возвратов.
+ * Чистая функция, баланс не уходит в минус.
+ */
+export function unusedOfGrant(
+  grants: readonly { id: number; amount: number }[],
+  balance: number,
+  targetId: number,
+): number {
+  let remaining = Math.max(balance, 0);
+  for (const g of [...grants].sort((a, b) => b.id - a.id)) {
+    const take = Math.min(Math.max(g.amount, 0), remaining);
+    if (g.id === targetId) return take;
+    remaining -= take;
+  }
+  return 0;
+}
+
+/**
+ * Возврат покупки: списывает неиспользованный остаток кредитов этого платежа (`payment_refund`).
+ * Только в транзакции: блокирует пользователя, баланс не уходит в минус. Возвращает, сколько списано.
+ */
+export async function debitForPaymentRefund(
+  tx: Tx,
+  args: { userId: number; creditKind: CreditKind; paymentId: string },
+): Promise<number> {
+  await lockUser(tx, args.userId);
+  const rows = await tx
+    .select({
+      id: creditLedger.id,
+      delta: creditLedger.delta,
+      reason: creditLedger.reason,
+      paymentId: creditLedger.paymentId,
+    })
+    .from(creditLedger)
+    .where(
+      and(
+        eq(creditLedger.userId, args.userId),
+        eq(creditLedger.creditKind, args.creditKind),
+        inArray(creditLedger.reason, ['purchase', 'referral', 'admin', 'payment_refund']),
+      ),
+    );
+  // Начисления: строки без платежа по одной, строки платежа (покупка и уже сделанные возвраты)
+  // сворачиваем в одно начисление на платёж.
+  const grants: { id: number; amount: number }[] = [];
+  const byPayment = new Map<string, { id: number; amount: number }>();
+  for (const r of rows) {
+    if (r.paymentId) {
+      const g = byPayment.get(r.paymentId) ?? { id: 0, amount: 0 };
+      if (r.reason !== 'payment_refund') g.id = Math.max(g.id, r.id);
+      g.amount += r.delta;
+      byPayment.set(r.paymentId, g);
+    } else if (r.reason !== 'payment_refund' && r.delta > 0) {
+      grants.push({ id: r.id, amount: r.delta });
+    }
+  }
+  grants.push(...byPayment.values());
+  const target = byPayment.get(args.paymentId);
+  if (!target) return 0;
+  const balance = await getBalance(tx, args.userId, args.creditKind);
+  const total = unusedOfGrant(grants, balance, target.id);
+  if (total <= 0) return 0;
+  await tx.insert(creditLedger).values({
+    userId: args.userId,
+    creditKind: args.creditKind,
+    delta: -total,
+    reason: 'payment_refund',
+    paymentId: args.paymentId,
+  });
+  return total;
+}
