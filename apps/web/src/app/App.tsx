@@ -4,7 +4,7 @@ import { lazy, Suspense } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router';
 import { ApiRequestError } from '../api/client';
 import { ToastProvider } from '../components/Toast';
-import { Ask } from '../screens/Ask';
+import { Ask } from '../screens/ask/Ask';
 import { Daily } from '../screens/daily/Daily';
 import { History } from '../screens/history/History';
 import { Home } from '../screens/Home';
