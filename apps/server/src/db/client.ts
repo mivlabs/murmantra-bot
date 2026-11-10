@@ -8,8 +8,17 @@ export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 /** Функциям, которым всё равно, в транзакции они или нет. */
 export type DbOrTx = Db | Tx;
 
-export function createDb(url: string) {
-  const sql = postgres(url, { max: 10, onnotice: () => {} });
+export interface DbOptions {
+  /** search_path соединения. Нужен тестам: у каждого воркера Vitest своя схема. */
+  searchPath?: string;
+}
+
+export function createDb(url: string, opts: DbOptions = {}) {
+  const sql = postgres(url, {
+    max: 10,
+    onnotice: () => {},
+    ...(opts.searchPath ? { connection: { search_path: opts.searchPath } } : {}),
+  });
   const db = drizzle(sql, { schema });
   return { db, sql, close: () => sql.end({ timeout: 5 }) };
 }

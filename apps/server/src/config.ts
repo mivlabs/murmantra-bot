@@ -17,6 +17,8 @@ const envSchema = z
     BOT_WEBHOOK_SECRET: optional(z.string().min(1)),
     DATABASE_URL: z.string().min(1),
     DATABASE_URL_TEST: optional(z.string().min(1)),
+    // Номер воркера Vitest (1..N): у каждого своя схема в тестовой БД (src/test/schemas.ts).
+    VITEST_POOL_ID: optional(z.coerce.number().int().positive()),
     ANTHROPIC_API_KEY: optional(z.string().min(1)),
     ADMIN_TELEGRAM_IDS: z.preprocess(
       (v) =>

@@ -28,7 +28,7 @@ const insertUser = () =>
 describe('миграция', () => {
   it('создаёт все таблицы из data-model.md и расширения', async () => {
     const tables = await t.db.execute<{ tablename: string }>(
-      sql`select tablename from pg_tables where schemaname = 'public' order by 1`,
+      sql`select tablename from pg_tables where schemaname = ${t.schema} order by 1`,
     );
     expect(tables.map((r) => r.tablename)).toEqual(EXPECTED_TABLES);
     const ext = await t.db.execute<{ extname: string }>(

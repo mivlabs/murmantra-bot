@@ -1,30 +1,31 @@
 import { sql } from 'drizzle-orm';
-import { loadConfig } from '../config';
 import { createDb } from '../db/client';
-import { runMigrations } from '../db/migrate';
+import { currentSchema, testDbUrl } from './schemas';
 
 /**
- * Тестовая БД (DATABASE_URL_TEST): применяет миграции и даёт reset() для очистки таблиц.
+ * Тестовая БД (DATABASE_URL_TEST), схема текущего воркера Vitest. Миграции применяет
+ * global-setup.ts один раз на прогон. reset() очищает все таблицы схемы одним запросом.
  * Использование: const t = await setupTestDb(); beforeEach(t.reset); afterAll(t.close).
  */
 export async function setupTestDb() {
-  const config = loadConfig();
-  const url = config.DATABASE_URL_TEST;
-  if (!url) throw new Error('DATABASE_URL_TEST не задан: интеграционным тестам нужна отдельная БД');
-  if (url === config.DATABASE_URL) {
-    throw new Error('DATABASE_URL_TEST совпадает с DATABASE_URL: тесты очищают таблицы');
+  const url = testDbUrl();
+  const schema = currentSchema();
+  const handle = createDb(url, { searchPath: `${schema}, public` });
+
+  const rows = await handle.db.execute<{ tablename: string }>(
+    sql`select tablename from pg_tables where schemaname = ${schema} order by 1`,
+  );
+  if (rows.length === 0) {
+    throw new Error(`В схеме ${schema} нет таблиц: global-setup не применил миграции`);
   }
-  await runMigrations(url);
-  const handle = createDb(url);
+  // Список таблиц не меняется за прогон: считаем один раз, reset() остаётся одним round-trip.
+  const truncate = sql.raw(
+    `truncate table ${rows.map((r) => `"${schema}"."${r.tablename}"`).join(', ')} restart identity cascade`,
+  );
 
   async function reset() {
-    const rows = await handle.db.execute<{ tablename: string }>(
-      sql`select tablename from pg_tables where schemaname = 'public'`,
-    );
-    if (rows.length === 0) return;
-    const names = rows.map((r) => `"${r.tablename}"`).join(', ');
-    await handle.db.execute(sql.raw(`truncate table ${names} restart identity cascade`));
+    await handle.db.execute(truncate);
   }
 
-  return { ...handle, url, reset };
+  return { ...handle, url, schema, reset };
 }
