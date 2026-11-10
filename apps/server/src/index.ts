@@ -24,13 +24,23 @@ const botHandle = config.BOT_TOKEN
       token: config.BOT_TOKEN,
       publicUrl: config.PUBLIC_URL,
       adminIds: config.ADMIN_TELEGRAM_IDS,
+      // services создаются ниже; к моменту первого апдейта они уже есть.
+      runner: { start: (id: string) => services.runner.start(id) },
     })
   : null;
 const services = createServices({
   db,
   logger,
   llm: createLlmClient(config),
-  ...(botHandle ? { notify: botHandle.notify, payments: botHandle.payments } : {}),
+  ...(botHandle
+    ? {
+        notify: botHandle.notify,
+        payments: botHandle.payments,
+        messenger: botHandle.messenger,
+        share: botHandle.share,
+      }
+    : {}),
+  miniAppLink: config.MINI_APP_LINK,
   freeCapUsd: config.LLM_FREE_DAILY_CAP_USD,
   alertUsd: config.LLM_TOTAL_DAILY_ALERT_USD,
   overrides: modelOverridesFromConfig(config),

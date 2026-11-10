@@ -6,6 +6,9 @@ import type { AlertOptions } from './llm/spend';
 import type { LlmClient } from './llm/types';
 import type { Logger } from './logger';
 import type { PaymentsApi } from './modules/payments/api';
+import { notifyPairFullOpened } from './modules/compat/notify';
+import { DEFAULT_MINI_APP_LINK } from './modules/notify/links';
+import { logOnlyMessenger, type ShareApi, type UserMessenger } from './modules/notify/messenger';
 import { createOrder } from './modules/payments/payments';
 import { ReadingBus } from './modules/readings/bus';
 import { createRunner, type Runner } from './modules/readings/runner';
@@ -26,6 +29,12 @@ export interface AppServices {
   invoiceUrl?: (userId: number, sku: SkuId) => Promise<string | null>;
   /** Часы для создания reading (момент хорарной карты, сутки лимитов). Тесты подменяют. */
   now?: () => Date;
+  /** Сообщения пользовательницам от бота; без бота только лог. */
+  messenger: UserMessenger;
+  /** `MINI_APP_LINK`: база ссылок-приглашений. */
+  miniAppLink: string;
+  /** Prepared-сообщения для `shareMessage`; без бота клиент шарит обычной ссылкой. */
+  share?: ShareApi;
 }
 
 export interface ServicesOptions {
@@ -44,6 +53,9 @@ export interface ServicesOptions {
   /** По умолчанию строится из `payments` через createOrder. */
   invoiceUrl?: (userId: number, sku: SkuId) => Promise<string | null>;
   now?: () => Date;
+  messenger?: UserMessenger;
+  miniAppLink?: string;
+  share?: ShareApi;
 }
 
 export function createServices(opts: ServicesOptions): AppServices {
@@ -58,6 +70,7 @@ export function createServices(opts: ServicesOptions): AppServices {
   const alert: AlertOptions | undefined =
     opts.alertUsd && opts.alertUsd > 0 ? { thresholdUsd: opts.alertUsd, notify } : undefined;
   const overrides = opts.overrides ?? {};
+  const messenger = opts.messenger ?? logOnlyMessenger(opts.logger);
   const runner = createRunner({
     db: opts.db,
     llm,
@@ -67,6 +80,7 @@ export function createServices(opts: ServicesOptions): AppServices {
     freeCapUsd: opts.freeCapUsd ?? 2,
     notify,
     ...(alert ? { alert } : {}),
+    onDone: (row) => notifyPairFullOpened({ db: opts.db, messenger }, row),
   });
   const payments = opts.payments;
   const invoiceUrl =
@@ -93,6 +107,9 @@ export function createServices(opts: ServicesOptions): AppServices {
     runner,
     notify,
     overrides,
+    messenger,
+    miniAppLink: opts.miniAppLink ?? DEFAULT_MINI_APP_LINK,
+    ...(opts.share ? { share: opts.share } : {}),
     deck: opts.deck ?? 'majors',
     ...(alert ? { alert } : {}),
     ...(opts.rng ? { rng: opts.rng } : {}),

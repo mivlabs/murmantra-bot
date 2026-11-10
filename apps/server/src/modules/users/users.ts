@@ -1,11 +1,12 @@
 import type { Me, OnboardingRequest, PatchMeRequest } from '@ezokot/contracts';
 import { BIRTH_DATE_MIN } from '@ezokot/contracts';
 import { randomInt } from 'node:crypto';
-import { eq, sql } from 'drizzle-orm';
-import type { Db } from '../../db/client';
+import { eq, getTableColumns, sql } from 'drizzle-orm';
+import type { Db, Tx } from '../../db/client';
 import { cities, users } from '../../db/schema';
 import { AppError } from '../../errors';
 import type { TgUser } from '../../auth/initData';
+import { recordReferralForNewUser } from '../referrals/referrals';
 
 export type User = typeof users.$inferSelect;
 
@@ -30,6 +31,8 @@ function isUniqueViolation(err: unknown, constraintPart: string): boolean {
 /**
  * Находит или создаёт пользователя по Telegram ID. Профиль из Telegram обновляется при каждом
  * входе, start_param пишется только при создании (или при возвращении после /deleteme).
+ * Только при настоящем создании (первый вход в бот) `ref_<code>` записывает приглашение:
+ * существующая и вернувшаяся после /deleteme пользовательница реферальной награды не даёт.
  */
 export async function upsertUser(
   db: Db,
@@ -62,8 +65,13 @@ export async function upsertUser(
             deletedAt: null,
           },
         })
-        .returning();
-      if (row) return row;
+        // xmax = 0 только у строки, которую вставили, а не обновили по конфликту.
+        .returning({ ...getTableColumns(users), inserted: sql<boolean>`(xmax = 0)` });
+      if (row) {
+        const { inserted, ...user } = row;
+        if (inserted && startParam) await recordReferralForNewUser(db, user.id, startParam);
+        return user;
+      }
     } catch (err) {
       if (!isUniqueViolation(err, 'ref_code')) throw err;
     }
@@ -112,14 +120,24 @@ export function validateBirthDate(s: string, now: Date): void {
   if (s > maxBirthDate(now)) throw bad('Дата рождения выглядит неправдоподобно, проверь год');
 }
 
-export async function completeOnboarding(
-  db: Db,
+/**
+ * Онбординг в транзакции: блокирует строку пользователя и сообщает, первый ли это онбординг
+ * (`first`: до него `onboarded_at` был пуст). Повторный вызов меняет имя и дату, но не `first`.
+ */
+export async function completeOnboardingTx(
+  tx: Tx,
   userId: number,
   req: OnboardingRequest,
   now: Date = new Date(),
-): Promise<User> {
+): Promise<{ user: User; first: boolean }> {
   validateBirthDate(req.birth_date, now);
-  const [row] = await db
+  const [before] = await tx
+    .select({ onboardedAt: users.onboardedAt })
+    .from(users)
+    .where(eq(users.id, userId))
+    .for('update');
+  if (!before) throw new AppError('not_found', 'Пользователь не найден', 404);
+  const [row] = await tx
     .update(users)
     .set({
       displayName: req.display_name,
@@ -129,7 +147,17 @@ export async function completeOnboarding(
     .where(eq(users.id, userId))
     .returning();
   if (!row) throw new AppError('not_found', 'Пользователь не найден', 404);
-  return row;
+  return { user: row, first: before.onboardedAt === null };
+}
+
+/** Онбординг без побочных эффектов (рефералка, пары): для тестов и простых вызовов. */
+export async function completeOnboarding(
+  db: Db,
+  userId: number,
+  req: OnboardingRequest,
+  now: Date = new Date(),
+): Promise<User> {
+  return db.transaction(async (tx) => (await completeOnboardingTx(tx, userId, req, now)).user);
 }
 
 const IANA_ZONES = new Set<string>([...Intl.supportedValuesOf('timeZone'), 'UTC']);

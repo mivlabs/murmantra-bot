@@ -13,7 +13,11 @@ export type ServerEventName =
   | 'llm_fallback'
   | 'payment_succeeded'
   | 'payment_refunded'
-  | 'admin_grant';
+  | 'admin_grant'
+  | 'onboarding_completed'
+  | 'referral_rewarded'
+  | 'compat_invite_created'
+  | 'compat_paired';
 
 export async function recordEvent(
   db: DbOrTx,

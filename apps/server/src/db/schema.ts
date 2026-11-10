@@ -98,14 +98,21 @@ export const questions = pgTable(
   (t) => [index('questions_user_normalized_idx').on(t.userId, t.normalized, t.createdAt.desc())],
 );
 
-export const compatPairs = pgTable('compat_pairs', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  userA: userRef('user_a').notNull(),
-  userB: userRef('user_b'), // null, если дата введена вручную
-  partnerName: text('partner_name'),
-  partnerBirth: date('partner_birth', { mode: 'string' }),
-  createdAt: tstz('created_at').notNull().defaultNow(),
-});
+export const compatPairs = pgTable(
+  'compat_pairs',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userA: userRef('user_a').notNull(),
+    userB: userRef('user_b'), // null, если дата введена вручную
+    partnerName: text('partner_name'),
+    partnerBirth: date('partner_birth', { mode: 'string' }),
+    createdAt: tstz('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    index('compat_pairs_user_a_idx').on(t.userA),
+    index('compat_pairs_user_b_idx').on(t.userB),
+  ],
+);
 
 export const readings = pgTable(
   'readings',
@@ -140,6 +147,13 @@ export const readings = pgTable(
     uniqueIndex('readings_matrix_full_unique')
       .on(t.userId)
       .where(sql`${t.kind} = 'matrix_full'`),
+    // Тизер и полный разбор совместимости: по одному на пару (reading принадлежит паре).
+    uniqueIndex('readings_compat_teaser_unique')
+      .on(t.pairId)
+      .where(sql`${t.kind} = 'compat_teaser'`),
+    uniqueIndex('readings_compat_full_unique')
+      .on(t.pairId)
+      .where(sql`${t.kind} = 'compat_full'`),
     index('readings_user_created_idx').on(t.userId, t.createdAt.desc()),
   ],
 );
@@ -156,22 +170,35 @@ export const dailyCards = pgTable(
   (t) => [primaryKey({ columns: [t.userId, t.localDate] })],
 );
 
-export const compatInvites = pgTable('compat_invites', {
-  code: text('code').primaryKey(),
-  ownerId: userRef('owner_id').notNull(),
-  inviteeId: userRef('invitee_id'),
-  pairId: uuid('pair_id').references(() => compatPairs.id),
-  createdAt: tstz('created_at').notNull().defaultNow(),
-  usedAt: tstz('used_at'),
-});
+export const compatInvites = pgTable(
+  'compat_invites',
+  {
+    code: text('code').primaryKey(),
+    ownerId: userRef('owner_id').notNull(),
+    // Кто открыл ссылку (занимает invite атомарно); pair_id появляется, когда у обеих есть дата.
+    inviteeId: userRef('invitee_id'),
+    pairId: uuid('pair_id').references(() => compatPairs.id),
+    createdAt: tstz('created_at').notNull().defaultNow(),
+    usedAt: tstz('used_at'),
+  },
+  (t) => [
+    index('compat_invites_owner_idx').on(t.ownerId, t.createdAt.desc()),
+    index('compat_invites_invitee_idx').on(t.inviteeId),
+  ],
+);
 
-export const referrals = pgTable('referrals', {
-  inviterId: userRef('inviter_id').notNull(),
-  inviteeId: bigint('invitee_id', { mode: 'number' })
-    .primaryKey()
-    .references(() => users.id),
-  rewardedAt: tstz('rewarded_at'),
-});
+export const referrals = pgTable(
+  'referrals',
+  {
+    inviterId: userRef('inviter_id').notNull(),
+    inviteeId: bigint('invitee_id', { mode: 'number' })
+      .primaryKey()
+      .references(() => users.id),
+    // Награда выдана (обеим или только приглашённой, если у пригласившей исчерпан лимит).
+    rewardedAt: tstz('rewarded_at'),
+  },
+  (t) => [index('referrals_inviter_rewarded_idx').on(t.inviterId, t.rewardedAt)],
+);
 
 export const orders = pgTable('orders', {
   id: uuid('id').primaryKey().defaultRandom(),

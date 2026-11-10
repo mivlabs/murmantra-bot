@@ -9,7 +9,6 @@ import {
   payments,
   questions,
   readings,
-  referrals,
   users,
 } from '../../db/schema';
 
@@ -48,7 +47,8 @@ export async function deleteAccount(db: Db, userId: number, now: Date = new Date
       .where(eq(compatPairs.userA, userId));
     await tx.update(compatPairs).set({ userB: null }).where(eq(compatPairs.userB, userId));
 
-    await tx.delete(referrals).where(eq(referrals.inviteeId, userId));
+    // referrals не удаляем: там только id, а запись держит «одна приглашённая = одна награда»
+    // (иначе /deleteme и повторный вход по ссылке давали бы пригласившей новую награду).
     await tx.delete(events).where(eq(events.userId, userId));
     await tx.delete(questions).where(eq(questions.userId, userId));
 

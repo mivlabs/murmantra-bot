@@ -29,6 +29,13 @@
       "when": 1794306013340,
       "tag": "0003_cities_admin1",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1794309962896,
+      "tag": "0004_compat_referrals",
+      "breakpoints": true
     }
   ]
 }

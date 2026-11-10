@@ -3,6 +3,8 @@ import type { UserFromGetMe } from 'grammy/types';
 import type { Db } from '../db/client';
 import type { Logger } from '../logger';
 import { deleteAccount } from '../modules/account/account';
+import { acceptCompatStart } from '../modules/compat/compat';
+import type { ShareApi, UserMessenger } from '../modules/notify/messenger';
 import { upsertUser } from '../modules/users/users';
 import { telegramPaymentsApi, type PaymentsApi } from '../modules/payments/api';
 import { notifyAdmins, type AdminDeps } from './admin';
@@ -33,6 +35,8 @@ export type BotDeps = {
   payments?: PaymentsApi;
   /** Для тестов: таймаут проверки pre_checkout. */
   preCheckoutTimeoutMs?: number;
+  /** Запуск генерации тизера, если `/start compat_<code>` сразу создал пару. */
+  runner?: { start(readingId: string): void };
 };
 
 // Допустимый startapp-параметр Telegram: A-Z a-z 0-9 _ -, до 512 символов.
@@ -71,6 +75,54 @@ export function createBot(deps: BotDeps) {
     );
   });
 
+  const messenger: UserMessenger = {
+    async send(userId, text, button) {
+      try {
+        await bot.api.sendMessage(
+          userId,
+          text,
+          button
+            ? { reply_markup: openAppKeyboard(webAppUrl(publicUrl, button.startParam)) }
+            : undefined,
+        );
+        return true;
+      } catch (err) {
+        // Бот заблокирован или чат не начат: не страшно, сообщение необязательное.
+        logger.warn(
+          { userId, err: err instanceof Error ? err.name : 'unknown' },
+          'user message not delivered',
+        );
+        return false;
+      }
+    },
+  };
+
+  const share: ShareApi = {
+    async prepare(userId, msg) {
+      try {
+        const res = await bot.api.savePreparedInlineMessage(
+          userId,
+          {
+            type: 'article',
+            id: msg.id,
+            title: msg.title,
+            description: msg.text.slice(0, 120),
+            input_message_content: { message_text: msg.text },
+            reply_markup: { inline_keyboard: [[{ text: msg.buttonText, url: msg.url }]] },
+          },
+          { allow_user_chats: true, allow_group_chats: true },
+        );
+        return res.id;
+      } catch (err) {
+        logger.warn(
+          { userId, err: err instanceof Error ? err.name : 'unknown' },
+          'prepared share message failed',
+        );
+        return null;
+      }
+    },
+  };
+
   const priv = bot.chatType('private');
 
   priv.command('start', async (ctx) => {
@@ -78,7 +130,7 @@ export function createBot(deps: BotDeps) {
     if (!from) return;
     const payload = ctx.match.trim();
     const validPayload = START_PAYLOAD.test(payload) ? payload : undefined;
-    await upsertUser(
+    const user = await upsertUser(
       db,
       {
         id: from.id,
@@ -88,6 +140,14 @@ export function createBot(deps: BotDeps) {
       },
       validPayload ?? null,
     );
+    // `t.me/<bot>?start=compat_<code>`: закрепляем invite так же, как при входе в Mini App.
+    if (!user.deletedAt) {
+      await acceptCompatStart(
+        { db, runner: deps.runner ?? { start: () => {} } },
+        user,
+        validPayload,
+      );
+    }
     await ctx.reply(WELCOME(from.first_name), {
       reply_markup: openAppKeyboard(webAppUrl(publicUrl, validPayload)),
     });
@@ -147,7 +207,7 @@ export function createBot(deps: BotDeps) {
   });
   registerAdminCommands(bot, { db, logger, adminIds: deps.adminIds, api: payments });
 
-  return { bot, notify, payments };
+  return { bot, notify, payments, messenger, share };
 }
 
 export type EzokotBot = ReturnType<typeof createBot>;

@@ -53,17 +53,11 @@ describe('POST /api/orders', () => {
     expect(await t.db.select().from(orders)).toHaveLength(0);
   });
 
-  it('SKU не в продаже (совместимость): 400, order не создаётся', async () => {
-    const app = build();
-    for (const sku of ['compat_full']) {
-      const res = await post(app, '/api/orders', { sku });
-      expect(res.status).toBe(400);
-      expect(((await res.json()) as { error: { code: string } }).error.code).toBe(
-        'validation_error',
-      );
-    }
-    expect(await t.db.select().from(orders)).toHaveLength(0);
-    expect(api.invoices).toHaveLength(0);
+  it('совместимость в продаже (кусок 19): order на 75 звёзд', async () => {
+    const res = await post(build(), '/api/orders', { sku: 'compat_full' });
+    expect(res.status).toBe(201);
+    const [o] = await t.db.select().from(orders);
+    expect(o).toMatchObject({ sku: 'compat_full', stars: 75, status: 'created' });
   });
 
   it('повторный POST /orders на тот же SKU отдаёт тот же order', async () => {
@@ -101,11 +95,10 @@ describe('402 из POST /api/readings', () => {
     expect(body.invoice_url).toContain(o!.id);
   });
 
-  it('402-хук не создаёт order для SKU не в продаже', async () => {
+  it('402-хук создаёт order и для совместимости', async () => {
     const svc = createServices({ db: t.db, logger, payments: api });
-    expect(await svc.invoiceUrl!(USER, 'compat_full')).toBeNull();
-    expect(await t.db.select().from(orders)).toHaveLength(0);
-    expect(api.invoices).toHaveLength(0);
+    expect(await svc.invoiceUrl!(USER, 'compat_full')).toContain('invoice');
+    expect(await t.db.select().from(orders)).toHaveLength(1);
   });
 
   it('повторный 402 на тот же SKU не плодит orders', async () => {

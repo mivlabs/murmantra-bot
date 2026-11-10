@@ -28,6 +28,11 @@ export interface RunnerDeps {
   alert?: AlertOptions;
   /** Сообщение админам об упавшей платной генерации (notifyAdmins). */
   notify: (text: string) => Promise<number>;
+  /**
+   * После сохранения готового reading (не вызывается, если его закрыл sweeper). Ошибка хука не
+   * влияет на reading: например, сообщение второй участнице пары о полном разборе.
+   */
+  onDone?: (row: ReadingRow) => Promise<void>;
 }
 
 export interface Runner {
@@ -143,8 +148,18 @@ async function saveDone(
     })
     .where(and(eq(readings.id, row.id), eq(readings.status, 'generating')))
     .returning();
-  if (saved) deps.bus.done(row.id, toReadingView(saved));
-  // Иначе reading закрыл sweeper (и сам разбудил подписчиков), канал уберёт discard.
+  if (!saved) return; // reading закрыл sweeper (и сам разбудил подписчиков), канал уберёт discard
+  deps.bus.done(row.id, toReadingView(saved));
+  if (deps.onDone) {
+    try {
+      await deps.onDone(saved);
+    } catch (err) {
+      deps.logger.warn(
+        { readingId: row.id, err: err instanceof Error ? err.name : 'unknown' },
+        'onDone hook failed',
+      );
+    }
+  }
 }
 
 async function finishWithFallback(

@@ -21,7 +21,8 @@ export function readInitData(header: string | undefined, cfg: AuthConfig): InitD
   try {
     return validateInitData(header.slice(4), cfg.botToken);
   } catch (err) {
-    if (err instanceof InitDataError) throw unauthorized('Сессия не подошла, открой приложение заново');
+    if (err instanceof InitDataError)
+      throw unauthorized('Сессия не подошла, открой приложение заново');
     throw err;
   }
 }
@@ -34,15 +35,19 @@ function assertActive(user: User): User {
 export function authMiddleware(db: Db, cfg: AuthConfig): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
     let user: User | null;
+    let startParam: string | null = null;
     if (cfg.devUserId !== undefined) {
       user =
         (await getUser(db, cfg.devUserId)) ??
         (await upsertUser(db, { id: cfg.devUserId, first_name: 'Dev' }, null));
     } else {
       const init = readInitData(c.req.header('authorization'), cfg);
-      user = (await getUser(db, init.user.id)) ?? (await upsertUser(db, init.user, init.startParam));
+      startParam = init.startParam;
+      user =
+        (await getUser(db, init.user.id)) ?? (await upsertUser(db, init.user, init.startParam));
     }
     c.set('user', assertActive(user));
+    c.set('startParam', startParam);
     c.set('log', c.var.log.child({ userId: user.id }));
     await next();
   };

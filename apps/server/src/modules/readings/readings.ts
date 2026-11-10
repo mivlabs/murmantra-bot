@@ -17,14 +17,21 @@ import {
 } from '@ezokot/core';
 import { and, desc, eq, gt, lt, ne, or, sql } from 'drizzle-orm';
 import type { Db, DbOrTx, Tx } from '../../db/client';
-import { dailyCards, questions, readings } from '../../db/schema';
+import { compatPairs, dailyCards, questions, readings } from '../../db/schema';
 import { AppError } from '../../errors';
 import { getCity } from '../cities/cities';
+import { getMemberPair, pairBirthDates } from '../compat/compat';
 import { consume, lockUser } from '../credits/credits';
 import { recordEvent } from '../events/events';
 import { allowedKindsFor, type StoredClassification } from '../questions/kinds';
 import type { User } from '../users/users';
-import { computeMatrix, drawTarot, followupInputSchema, tarotInputSchema } from './compute';
+import {
+  computeCompatInput,
+  computeMatrix,
+  drawTarot,
+  followupInputSchema,
+  tarotInputSchema,
+} from './compute';
 import {
   canonicalQuestion,
   computeHorary,
@@ -133,6 +140,8 @@ export async function freeUsageToday(db: DbOrTx, user: User, now: Date): Promise
         ne(readings.status, 'failed'),
         // Хорар без списания (нерадикальная карта) идёт без LLM и бесплатных лимитов не тратит.
         ne(readings.kind, 'horary'),
+        // Тизер пары создаётся и когда ссылку открыла вторая участница: лимиты автора не трогает.
+        ne(readings.kind, 'compat_teaser'),
         sql`(${readings.createdAt} at time zone ${user.tz})::date = ${day}::date`,
       ),
     );
@@ -159,11 +168,20 @@ const overFreeCap = (u: FreeUsage) => u.total >= FREE_LIMITS.freeGenerationsPerD
 
 // ---------- чтение ----------
 
+/**
+ * Доступ к reading: свой или reading пары, где она участница (тизер и полный разбор
+ * совместимости принадлежат паре, строку держит автор пары или купившая).
+ */
+function accessible(userId: number) {
+  const myPairs = sql`(select ${compatPairs.id} from ${compatPairs} where ${compatPairs.userA} = ${userId} or ${compatPairs.userB} = ${userId})`;
+  return or(eq(readings.userId, userId), sql`${readings.pairId} in ${myPairs}`);
+}
+
 export async function getOwnReading(db: DbOrTx, userId: number, id: string): Promise<ReadingRow> {
   const [row] = await db
     .select()
     .from(readings)
-    .where(and(eq(readings.id, id), eq(readings.userId, userId)));
+    .where(and(eq(readings.id, id), accessible(userId)));
   // Чужой reading отдаёт тот же 404, что и несуществующий: не подтверждаем наличие id.
   if (!row) throw new AppError('not_found', 'Не нашла такой расклад', 404);
   return row;
@@ -175,7 +193,7 @@ export async function getOwnReadingView(db: DbOrTx, userId: number, id: string):
     .select({ r: readings, question: questions.normalized })
     .from(readings)
     .leftJoin(questions, eq(questions.id, readings.questionId))
-    .where(and(eq(readings.id, id), eq(readings.userId, userId)));
+    .where(and(eq(readings.id, id), accessible(userId)));
   if (!row) throw new AppError('not_found', 'Не нашла такой расклад', 404);
   return toReadingView(row.r, row.question);
 }
@@ -200,7 +218,8 @@ export async function listReadings(
   userId: number,
   q: ReadingsQuery,
 ): Promise<ReadingsPage> {
-  const conds = [eq(readings.userId, userId)];
+  const own = accessible(userId);
+  const conds = own ? [own] : [eq(readings.userId, userId)];
   if (q.kind) conds.push(eq(readings.kind, q.kind));
   if (q.exclude_kind) conds.push(ne(readings.kind, q.exclude_kind));
   if (q.parent_id) conds.push(eq(readings.parentId, q.parent_id));
@@ -270,6 +289,8 @@ interface Prepared {
   parentId: string | null;
   /** Только хорар: исход расчёта и нормализованный вопрос для дедупа. */
   horary?: { computed: HoraryComputation; normalized: string; text: string };
+  /** Только compat_full: пара, где она участница. */
+  pairId?: string;
 }
 
 async function loadQuestion(db: DbOrTx, userId: number, id: string) {
@@ -343,6 +364,7 @@ async function prepare(
   const bad = (m: string) => new AppError('validation_error', m, 400);
 
   if (req.kind !== 'followup' && req.parent_id) throw bad('parent_id нужен только для уточнения');
+  if (req.kind !== 'compat_full' && req.pair_id) throw bad('pair_id нужен только совместимости');
 
   switch (req.kind) {
     case 'yesno':
@@ -382,6 +404,21 @@ async function prepare(
       if (!user.birthDate)
         throw new AppError('not_onboarded', 'Сначала расскажи немного о себе', 403);
       return { input: computeMatrix(user.birthDate), questionId: null, parentId: null };
+    }
+    case 'compat_full': {
+      if (!req.pair_id) throw bad('Для совместимости нужна пара: pair_id');
+      if (req.question_id) throw bad('Совместимости вопрос не нужен');
+      const pair = await getMemberPair(deps.db, user.id, req.pair_id);
+      const dates = await pairBirthDates(deps.db, pair);
+      if (!dates) {
+        throw new AppError('conflict', 'Второй человек удалил свои данные, разбор недоступен', 409);
+      }
+      return {
+        input: computeCompatInput(dates.a, dates.b),
+        questionId: null,
+        parentId: null,
+        pairId: pair.id,
+      };
     }
     case 'horary': {
       if (!req.question_id) throw bad('Хорару нужен вопрос: сначала /questions');
@@ -468,6 +505,26 @@ export async function createReading(
         }
       }
 
+      // Полный разбор пары один на пару: кто бы ни купил первой, вторая получает его без списания.
+      // Блокировка строки пары выстраивает в очередь покупки обеих участниц.
+      if (req.kind === 'compat_full' && prepared.pairId) {
+        await tx
+          .select({ id: compatPairs.id })
+          .from(compatPairs)
+          .where(eq(compatPairs.id, prepared.pairId))
+          .for('update');
+        const [existing] = await tx
+          .select()
+          .from(readings)
+          .where(and(eq(readings.pairId, prepared.pairId), eq(readings.kind, 'compat_full')));
+        if (existing) {
+          if (existing.status !== 'failed') return { row: existing, created: false, start: false };
+          const row = await resetForRetry(tx, existing, user, now);
+          await consume(tx, user.id, 'compat', row.id);
+          return { row, created: false, start: true };
+        }
+      }
+
       if (prepared.horary) {
         const dup = await findHoraryDuplicate(tx, user.id, prepared.horary, now);
         // Дедуп отдаёт reading с другим ключом: вид тот же, sameKey ниже пропустит.
@@ -538,6 +595,7 @@ export async function createReading(
           idempotencyKey: req.idempotency_key,
           questionId: prepared.questionId,
           parentId: prepared.parentId,
+          pairId: prepared.pairId ?? null,
           input: prepared.input,
           isFallback: source === 'free' && overFreeCap(usage),
           // Хорар: момент карты совпадает с created_at.

@@ -6,6 +6,7 @@ import { errorBody, onError, onNotFound } from './errors';
 import type { Logger } from './logger';
 import { requestMiddleware } from './middleware/request';
 import { apiRoutes } from './routes/api';
+import { compatRoutes } from './routes/compat';
 import { healthRoutes } from './routes/health';
 import { orderRoutes } from './routes/orders';
 import { readingRoutes } from './routes/readings';
@@ -34,7 +35,27 @@ export function createApp({ db, logger, webDist, auth = {}, botWebhook, services
   app.notFound(onNotFound);
 
   app.route('/', healthRoutes(db));
-  app.route('/api', apiRoutes({ db, auth }));
+  app.route(
+    '/api',
+    apiRoutes({
+      db,
+      auth,
+      runner: svc.runner,
+      messenger: svc.messenger,
+      ...(svc.now ? { now: svc.now } : {}),
+    }),
+  );
+  app.route(
+    '/api',
+    compatRoutes({
+      db,
+      auth,
+      runner: svc.runner,
+      miniAppLink: svc.miniAppLink,
+      ...(svc.share ? { share: svc.share } : {}),
+      ...(svc.now ? { now: svc.now } : {}),
+    }),
+  );
   app.route('/api', orderRoutes({ db, auth, ...(svc.payments ? { payments: svc.payments } : {}) }));
   app.route(
     '/api',

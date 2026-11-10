@@ -10,14 +10,25 @@ import { authMiddleware, readInitData, type AuthConfig } from '../auth/middlewar
 import type { Db } from '../db/client';
 import { AppError } from '../errors';
 import { nearestCity, searchCities } from '../modules/cities/cities';
+import { acceptCompatStart } from '../modules/compat/compat';
+import type { UserMessenger } from '../modules/notify/messenger';
 import { getMeFull } from '../modules/users/me';
-import { completeOnboarding, patchUser, toMe, upsertUser } from '../modules/users/users';
+import { onboard } from '../modules/users/onboarding';
+import { patchUser, toMe, upsertUser } from '../modules/users/users';
 import type { AppEnv } from '../types';
 import { parseBody } from './parse';
 
-export type ApiDeps = { db: Db; auth: AuthConfig };
+export type ApiDeps = {
+  db: Db;
+  auth: AuthConfig;
+  /** Запуск генерации тизера пары после входа по ссылке совместимости. */
+  runner: { start(readingId: string): void };
+  messenger?: UserMessenger;
+  now?: () => Date;
+};
 
-export function apiRoutes({ db, auth }: ApiDeps) {
+export function apiRoutes({ db, auth, runner, messenger, now }: ApiDeps) {
+  const flow = { db, runner, ...(messenger ? { messenger } : {}), ...(now ? { now } : {}) };
   const api = new Hono<AppEnv>();
 
   // Проверка initData + upsert; сюда клиент приходит первым.
@@ -30,7 +41,9 @@ export function apiRoutes({ db, auth }: ApiDeps) {
     const user = await upsertUser(db, init.user, init.startParam);
     if (user.deletedAt)
       throw new AppError('unauthorized', 'Нужно открыть приложение из Telegram', 401);
-    return c.json(toMe(user));
+    // Ссылка совместимости из этого запуска: закрепить за ней invite (и сразу пара, если дата есть).
+    const start = await acceptCompatStart(flow, user, init.startParam);
+    return c.json({ ...toMe(user), ...(start ? { start } : {}) });
   });
 
   api.use('/me', authMiddleware(db, auth));
@@ -41,8 +54,7 @@ export function apiRoutes({ db, auth }: ApiDeps) {
 
   api.post('/me/onboarding', async (c) => {
     const req = await parseBody(c.req.raw, OnboardingRequest);
-    const user = await completeOnboarding(db, c.var.user.id, req);
-    return c.json(toMe(user));
+    return c.json(await onboard(flow, c.var.user, req, c.var.startParam));
   });
 
   api.patch('/me', async (c) => {

@@ -1,6 +1,8 @@
 import {
   buildPortrait,
+  calcCompat,
   calcMatrix,
+  compatFromPoints,
   draw,
   getSpread,
   POINT_IDS,
@@ -67,6 +69,16 @@ export function computeMatrix(birthDate: string): MatrixStoredInput {
   return { matrix: calcMatrix({ y: y ?? 0, m: m ?? 0, d: d ?? 0 }) };
 }
 
+/**
+ * Матрица пары по двум датам `YYYY-MM-DD` (docs/matrix-method.md, раздел 4). В input только
+ * точки пары: ни одной из дат рождения там нет, и по сумме точек их не восстановить однозначно.
+ */
+export function computeCompatInput(birthA: string, birthB: string): MatrixStoredInput {
+  const a = computeMatrix(birthA).matrix;
+  const b = computeMatrix(birthB).matrix;
+  return { matrix: calcCompat(a, b).points };
+}
+
 function parseMatrix(raw: unknown): Matrix {
   const { matrix } = matrixInputSchema.parse(raw);
   for (const id of POINT_IDS) {
@@ -126,6 +138,9 @@ export function toProductInput(
       return { portrait: buildPortrait(parseMatrix(raw)) };
     case 'matrix_full':
       return { matrix: parseMatrix(raw) };
+    case 'compat_teaser':
+    case 'compat_full':
+      return { compat: compatFromPoints(parseMatrix(raw)) };
     case 'horary': {
       const question = texts.normalizedQuestion ?? texts.question;
       if (!question) throw new Error('input horary: нет вопроса');

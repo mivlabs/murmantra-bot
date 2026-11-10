@@ -11,6 +11,9 @@ const envSchema = z
     PORT: z.coerce.number().int().positive().default(3000),
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).optional(),
     PUBLIC_URL: z.string().url().default('http://localhost:3000'),
+    // Прямая ссылка на Mini App (BotFather → /newapp): из неё строятся ссылки-приглашения
+    // `?startapp=compat_<code>` и `?startapp=ref_<code>`.
+    MINI_APP_LINK: z.string().url().default('https://t.me/ezokot_bot/app'),
     // Бот: токен обязателен в production, секрет вебхука тоже (в режиме webhook).
     BOT_MODE: z.enum(['webhook', 'polling']).default('webhook'),
     BOT_TOKEN: optional(z.string().min(1)),
@@ -47,10 +50,7 @@ const envSchema = z
     // Активная колода таро (docs/architecture.md 7а): в MVP только старшие арканы.
     DECK: z.preprocess(emptyToUndefined, z.enum(['majors', 'full']).default('majors')),
     STORAGE_DIR: z.string().min(1).default('./.data'),
-    DEV_AUTH_USER_ID: z.preprocess(
-      emptyToUndefined,
-      z.coerce.number().int().positive().optional(),
-    ),
+    DEV_AUTH_USER_ID: z.preprocess(emptyToUndefined, z.coerce.number().int().positive().optional()),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === 'production' && env.DEV_AUTH_USER_ID !== undefined) {
