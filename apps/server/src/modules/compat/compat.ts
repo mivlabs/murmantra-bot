@@ -398,6 +398,20 @@ async function displayNames(db: DbOrTx, ids: number[]): Promise<Map<number, stri
   return new Map(rows.map((r) => [r.id, r.deletedAt ? null : r.displayName]));
 }
 
+/**
+ * Имена пары для карточки сторис: автор пары и вторая участница (или имя из ручного ввода).
+ * Порядок не зависит от того, кто делится: картинка у reading пары одна на двоих.
+ */
+export async function pairDisplayNames(
+  db: DbOrTx,
+  pairId: string,
+): Promise<[string | null, string | null]> {
+  const [pair] = await db.select().from(compatPairs).where(eq(compatPairs.id, pairId));
+  if (!pair) return [null, null];
+  const names = await displayNames(db, [pair.userA, ...(pair.userB !== null ? [pair.userB] : [])]);
+  return [names.get(pair.userA) ?? null, partnerNameFor(pair, pair.userA, names)];
+}
+
 function partnerNameFor(pair: PairRow, userId: number, names: Map<number, string | null>) {
   if (pair.userB === null) return pair.partnerName;
   const other = pair.userA === userId ? pair.userB : pair.userA;

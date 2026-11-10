@@ -552,3 +552,22 @@ export type ReferralsResponse = z.infer<typeof ReferralsResponse>;
 /** `POST /referrals/share`: prepared-сообщение со ссылкой для `shareMessage` (или null). */
 export const ReferralShareResponse = z.object({ prepared_message_id: z.string().nullable() });
 export type ReferralShareResponse = z.infer<typeof ReferralShareResponse>;
+
+// ---------- Шеринг (срез 20) ----------
+
+/**
+ * `POST /share/:reading_id`: картинка 1080×1920 для сторис (рендер при первом вызове, дальше из
+ * кэша) и всё, что нужно для `shareToStory` и `shareMessage`. Доступно владелице reading и
+ * участницам пары; чужой reading отвечает 404, ещё не готовый 409.
+ */
+export const ShareResponse = z.object({
+  /** Публичная ссылка на PNG (`/share/<key>.png`, кэш на год). */
+  image_url: z.string(),
+  /** Подпись к сторис, до 200 символов («карта дня · Звезда»). */
+  text: z.string(),
+  /** Виджет-ссылка в сторис (Telegram показывает её только у Premium): реферальная ссылка. */
+  widget_link: z.object({ url: z.string(), name: z.string() }),
+  /** id prepared-сообщения с картинкой для `shareMessage`; null: бот не настроен или отказал. */
+  prepared_message_id: z.string().nullable(),
+});
+export type ShareResponse = z.infer<typeof ShareResponse>;

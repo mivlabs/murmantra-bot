@@ -107,7 +107,18 @@ export function createBot(deps: BotDeps) {
             id: msg.id,
             title: msg.title,
             description: msg.text.slice(0, 120),
-            input_message_content: { message_text: msg.text },
+            // Фото в inline-результате Telegram принимает только JPEG, а карточка PNG:
+            // картинку показываем крупным превью ссылки над текстом.
+            input_message_content: msg.previewUrl
+              ? {
+                  message_text: msg.text,
+                  link_preview_options: {
+                    url: msg.previewUrl,
+                    prefer_large_media: true,
+                    show_above_text: true,
+                  },
+                }
+              : { message_text: msg.text },
             reply_markup: { inline_keyboard: [[{ text: msg.buttonText, url: msg.url }]] },
           },
           { allow_user_chats: true, allow_group_chats: true },

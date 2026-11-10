@@ -46,6 +46,14 @@ export async function sendAll(
 export interface ShareApi {
   prepare(
     userId: number,
-    msg: { id: string; title: string; text: string; buttonText: string; url: string },
+    msg: {
+      id: string;
+      title: string;
+      text: string;
+      buttonText: string;
+      url: string;
+      /** Картинка крупным превью над текстом (карточка сторис, PNG по публичной ссылке). */
+      previewUrl?: string;
+    },
   ): Promise<string | null>;
 }

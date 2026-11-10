@@ -10,6 +10,7 @@ import { compatRoutes } from './routes/compat';
 import { healthRoutes } from './routes/health';
 import { orderRoutes } from './routes/orders';
 import { readingRoutes } from './routes/readings';
+import { shareApiRoutes, sharePublicRoutes } from './routes/share';
 import { staticRoutes } from './routes/static';
 import { createServices, type AppServices } from './services';
 import type { AppEnv } from './types';
@@ -35,6 +36,7 @@ export function createApp({ db, logger, webDist, auth = {}, botWebhook, services
   app.notFound(onNotFound);
 
   app.route('/', healthRoutes(db));
+  app.route('/', sharePublicRoutes(svc.storage));
   app.route(
     '/api',
     apiRoutes({
@@ -54,6 +56,16 @@ export function createApp({ db, logger, webDist, auth = {}, botWebhook, services
       miniAppLink: svc.miniAppLink,
       ...(svc.share ? { share: svc.share } : {}),
       ...(svc.now ? { now: svc.now } : {}),
+    }),
+  );
+  app.route(
+    '/api',
+    shareApiRoutes({
+      db,
+      auth,
+      storage: svc.storage,
+      miniAppLink: svc.miniAppLink,
+      ...(svc.share ? { share: svc.share } : {}),
     }),
   );
   app.route('/api', orderRoutes({ db, auth, ...(svc.payments ? { payments: svc.payments } : {}) }));

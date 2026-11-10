@@ -12,6 +12,7 @@ import { logOnlyMessenger, type ShareApi, type UserMessenger } from './modules/n
 import { createOrder } from './modules/payments/payments';
 import { ReadingBus } from './modules/readings/bus';
 import { createRunner, type Runner } from './modules/readings/runner';
+import { memoryStorage, type Storage } from './modules/storage/storage';
 
 /** Зависимости генерации, общие для роутов, runner и cron. */
 export interface AppServices {
@@ -35,6 +36,8 @@ export interface AppServices {
   miniAppLink: string;
   /** Prepared-сообщения для `shareMessage`; без бота клиент шарит обычной ссылкой. */
   share?: ShareApi;
+  /** Картинки для сторис (`STORAGE_DIR`); без явного хранилища в памяти процесса. */
+  storage: Storage;
 }
 
 export interface ServicesOptions {
@@ -56,6 +59,7 @@ export interface ServicesOptions {
   messenger?: UserMessenger;
   miniAppLink?: string;
   share?: ShareApi;
+  storage?: Storage;
 }
 
 export function createServices(opts: ServicesOptions): AppServices {
@@ -109,6 +113,7 @@ export function createServices(opts: ServicesOptions): AppServices {
     overrides,
     messenger,
     miniAppLink: opts.miniAppLink ?? DEFAULT_MINI_APP_LINK,
+    storage: opts.storage ?? memoryStorage(),
     ...(opts.share ? { share: opts.share } : {}),
     deck: opts.deck ?? 'majors',
     ...(alert ? { alert } : {}),

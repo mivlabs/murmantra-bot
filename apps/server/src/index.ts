@@ -9,6 +9,7 @@ import { expireOrdersJob, sweeperJob } from './cron/jobs';
 import { createLlmClient } from './llm/client';
 import { modelOverridesFromConfig } from './llm/products';
 import { createLogger } from './logger';
+import { localStorage } from './modules/storage/storage';
 import { createServices } from './services';
 
 const config = loadConfig();
@@ -41,6 +42,7 @@ const services = createServices({
       }
     : {}),
   miniAppLink: config.MINI_APP_LINK,
+  storage: localStorage(config.STORAGE_DIR, config.PUBLIC_URL),
   freeCapUsd: config.LLM_FREE_DAILY_CAP_USD,
   alertUsd: config.LLM_TOTAL_DAILY_ALERT_USD,
   overrides: modelOverridesFromConfig(config),
