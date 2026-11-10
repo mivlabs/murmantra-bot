@@ -9,7 +9,9 @@ export type ClientEventName =
   | 'free_result_viewed'
   | 'paywall_shown'
   | 'invoice_opened'
-  | 'paywall_cancelled';
+  | 'paywall_cancelled'
+  | 'compat_invite_shared'
+  | 'referral_link_shared';
 
 export type EventProps = Readonly<Record<string, string | number | boolean>>;
 

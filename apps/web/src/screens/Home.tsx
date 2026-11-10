@@ -9,7 +9,7 @@ import { PaywallSheet } from '../components/PaywallSheet';
 import { PriceTag } from '../components/PriceTag';
 import { Screen } from '../components/Screen';
 import { Pill, Tile } from '../components/Tile';
-import { useToast } from '../components/Toast';
+import { COMPAT_PATH, INVITE_PATH } from '../lib/compat';
 import { dayLabel, greeting, zonedParts } from '../lib/day';
 import { dailyTile, yesNoTile } from '../lib/home';
 import { balanceItems } from '../lib/readings';
@@ -30,7 +30,6 @@ export function Home() {
   const session = useSession();
   const me = useMe();
   const navigate = useNavigate();
-  const toast = useToast();
   const fullMatrix = useFullMatrix();
 
   const profile = me.data ?? session.data;
@@ -105,7 +104,7 @@ export function Home() {
           title="Совместимость"
           subtitle="Две даты и разбор вашей пары"
           pill={<PriceTag stars={COMPAT_STARS} tone="rose" />}
-          onClick={() => toast.show('Совместимость откроется совсем скоро')}
+          onClick={() => void navigate(COMPAT_PATH)}
         />
         <Tile
           icon="◉"
@@ -120,6 +119,13 @@ export function Home() {
           }
           busy={fullMatrix.busy}
           onClick={() => void fullMatrix.start()}
+        />
+        <Tile
+          icon="❀"
+          title="Пригласи подругу"
+          subtitle="Расклад «Три карты» в подарок вам обеим"
+          pill={<Pill tone="rose">подарок</Pill>}
+          onClick={() => void navigate(INVITE_PATH)}
         />
         <Tile
           icon="✦"

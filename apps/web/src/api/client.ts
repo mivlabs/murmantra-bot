@@ -1,5 +1,14 @@
 import type {
+  AuthResponse,
   CitiesResponse,
+  CompatInviteResponse,
+  CompatManualRequest,
+  CompatManualResponse,
+  CompatPair,
+  CompatPairsResponse,
+  OnboardingResponse,
+  ReferralShareResponse,
+  ReferralsResponse,
   CreateOrderResponse,
   CreateReadingRequest,
   DailyResponse,
@@ -128,9 +137,10 @@ export function createApiClient(opts: ApiClientOptions = {}) {
       request<T>('PATCH', path, body, signal),
 
     /** Первый запрос приложения: проверка initData и upsert пользователя. */
-    auth: () => request<Me>('POST', '/auth', {}),
+    auth: () => request<AuthResponse>('POST', '/auth', {}),
     me: (signal?: AbortSignal) => request<Me>('GET', '/me', undefined, signal),
-    onboarding: (body: OnboardingRequest) => request<Me>('POST', '/me/onboarding', body),
+    onboarding: (body: OnboardingRequest) =>
+      request<OnboardingResponse>('POST', '/me/onboarding', body),
     createReading: (body: CreateReadingRequest) =>
       request<ReadingResponse>('POST', '/readings', body),
     listReadings: (
@@ -159,6 +169,16 @@ export function createApiClient(opts: ApiClientOptions = {}) {
     daily: (signal?: AbortSignal) => request<DailyResponse>('GET', '/daily', undefined, signal),
     /** Заказ на SKU: сервер считает цену по каталогу и отдаёт ссылку на инвойс. */
     createOrder: (sku: SkuId) => request<CreateOrderResponse>('POST', '/orders', { sku }),
+    createInvite: () => request<CompatInviteResponse>('POST', '/compat/invites', {}),
+    createManualPair: (body: CompatManualRequest) =>
+      request<CompatManualResponse>('POST', '/compat/manual', body),
+    compatPair: (pairId: string, signal?: AbortSignal) =>
+      request<CompatPair>('GET', `/compat/${encodeURIComponent(pairId)}`, undefined, signal),
+    compatPairs: (signal?: AbortSignal) =>
+      request<CompatPairsResponse>('GET', '/compat', undefined, signal),
+    referrals: (signal?: AbortSignal) =>
+      request<ReferralsResponse>('GET', '/referrals', undefined, signal),
+    prepareReferralShare: () => request<ReferralShareResponse>('POST', '/referrals/share', {}),
     /** Вопрос: классификация и safety. Кредит не тратится. */
     ask: (text: string) => request<QuestionResponse>('POST', '/questions', { text }),
     /** Профиль: город (таймзона ставится по городу), пуши. */

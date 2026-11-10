@@ -6,6 +6,7 @@ import { ApiRequestError } from '../api/client';
 import { LoadingOrb } from '../components/LoadingOrb';
 import { Screen } from '../components/Screen';
 import { ToastProvider } from '../components/Toast';
+import { COMPAT_PATH, INVITE_PATH, PAIR_PATH } from '../lib/compat';
 import { Home } from '../screens/Home';
 import { NotFound } from '../screens/NotFound';
 import {
@@ -38,6 +39,10 @@ const Settings = lazy(() =>
 const ReadingScreen = lazy(() =>
   import('../screens/reading/ReadingScreen').then((m) => ({ default: m.ReadingScreen })),
 );
+
+const Compat = lazy(() => import('../screens/compat/Compat').then((m) => ({ default: m.Compat })));
+const Pair = lazy(() => import('../screens/compat/Pair').then((m) => ({ default: m.Pair })));
+const Invite = lazy(() => import('../screens/invite/Invite').then((m) => ({ default: m.Invite })));
 
 // /dev/kit только в dev: в продовой сборке импорт вырезается вместе с веткой.
 const DevKit = import.meta.env.DEV ? lazy(() => import('../screens/DevKit')) : null;
@@ -74,6 +79,9 @@ export function App() {
                   <Route path={HISTORY_PATH} element={<History />} />
                   <Route path={READING_PATH} element={<ReadingScreen />} />
                   <Route path={SETTINGS_PATH} element={<Settings />} />
+                  <Route path={COMPAT_PATH} element={<Compat />} />
+                  <Route path={PAIR_PATH} element={<Pair />} />
+                  <Route path={INVITE_PATH} element={<Invite />} />
                 </Route>
                 <Route path="*" element={<NotFound />} />
               </Routes>

@@ -33,7 +33,9 @@ export const INTENT_TTL_MS = 24 * 60 * 60 * 1000;
 export const PAID_GRACE_MS = 15 * 60 * 1000;
 
 export function intentId(i: ReadingIntent): string {
-  return `${i.kind}:${i.question_id ?? '-'}:${i.parent_id ?? '-'}`;
+  const base = `${i.kind}:${i.question_id ?? '-'}:${i.parent_id ?? '-'}`;
+  // Совместимость: намерение на конкретную пару (у старых видов ключ прежний).
+  return i.pair_id ? `${base}:${i.pair_id}` : base;
 }
 
 function parse(raw: string | null): Stored | null {

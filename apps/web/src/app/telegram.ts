@@ -7,6 +7,8 @@ import {
   locationManager,
   miniApp,
   retrieveRawInitData,
+  shareMessage,
+  shareURL,
   swipeBehavior,
   viewport,
 } from '@telegram-apps/sdk-react';
@@ -165,4 +167,55 @@ export function openLocationSettings(): boolean {
   if (!inTelegram || !locationManager.openSettings.isAvailable()) return false;
   locationManager.openSettings();
   return true;
+}
+
+/** Итог «Поделиться». `copied`: вне Telegram ссылку скопировали в буфер. */
+export type ShareResult = 'shared' | 'opened' | 'cancelled' | 'copied' | 'unsupported';
+
+export interface ShareInput {
+  /** id prepared-сообщения от сервера (`savePreparedInlineMessage`), если бот его подготовил. */
+  preparedId: string | null;
+  link: string;
+  text: string;
+}
+
+type ShareMock = (input: ShareInput) => unknown;
+
+/**
+ * Поделиться ссылкой-приглашением. Сначала `shareMessage` (Mini Apps 8.0): карточка от бота с
+ * кнопкой, пересылается в любой чат одним выбором. Если сообщения нет или клиент старый, обычный
+ * диалог Telegram «Поделиться» (`shareURL` → `t.me/share/url`). `switchInlineQuery` не берём:
+ * он требует inline-режим бота и обработчик inline-запросов, а выбор результата лишний шаг.
+ * В dev-сборке можно подменить `window.__EZOKOT_SHARE__` (моки Playwright).
+ */
+export async function shareInvite(input: ShareInput): Promise<ShareResult> {
+  if (import.meta.env.DEV) {
+    const mock = (window as { __EZOKOT_SHARE__?: ShareMock }).__EZOKOT_SHARE__;
+    if (typeof mock === 'function') {
+      const r = await mock(input);
+      return r === 'cancelled' ? 'cancelled' : 'shared';
+    }
+  }
+  if (inTelegram) {
+    if (input.preparedId && shareMessage.isAvailable()) {
+      try {
+        await shareMessage(input.preparedId);
+        return 'shared';
+      } catch {
+        // SDK не отличает закрытие диалога от сбоя: считаем отменой, ссылка останется на экране.
+        return 'cancelled';
+      }
+    }
+    if (shareURL.isAvailable()) {
+      shareURL(input.link, input.text);
+      return 'opened';
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(`${input.text}
+${input.link}`);
+    return 'copied';
+  } catch {
+    return 'unsupported';
+  }
 }

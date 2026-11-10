@@ -93,8 +93,12 @@ export function historyTitle(r: Pick<Reading, 'status' | 'output' | 'kind'>): st
 }
 
 /** Виды, которые можно открыть отдельным экраном из истории. */
-export function readingPath(r: Pick<Reading, 'id' | 'kind'>): string {
+export function readingPath(r: Pick<Reading, 'id' | 'kind' | 'pair_id'>): string {
   if (r.kind === 'matrix_portrait') return '/portrait';
+  // Тизер и полный разбор пары открываются на экране пары (там и кнопка полного разбора).
+  if ((r.kind === 'compat_teaser' || r.kind === 'compat_full') && r.pair_id) {
+    return `/compat/${encodeURIComponent(r.pair_id)}`;
+  }
   return `/readings/${r.id}`;
 }
 
