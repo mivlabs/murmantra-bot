@@ -261,12 +261,15 @@ async function findByKey(db: DbOrTx, userId: number, key: string): Promise<Readi
  * Упавший reading снова в очередь (бесплатный портрет/карта дня, оплаченная заново матрица).
  * `created_at` не трогаем (история и дневные лимиты), отсчёт для sweeper идёт от `started_at`.
  * `is_fallback` для бесплатного пересчитываем по предохранителю на сегодня.
+ * `buyer`: полный разбор пары перезапустила (и заплатила) другая участница: reading переходит к
+ * ней вместе с ключом запроса, чтобы сообщение «разбор открыт» ушло второй относительно неё.
  */
 async function resetForRetry(
   tx: Tx,
   existing: ReadingRow,
   user: User,
   now: Date,
+  buyer?: { idempotencyKey: string },
 ): Promise<ReadingRow> {
   const isFallback = existing.source === 'free' && overFreeCap(await freeUsageToday(tx, user, now));
   const [row] = await tx
@@ -277,6 +280,7 @@ async function resetForRetry(
       isFallback,
       completedAt: null,
       startedAt: sql`now()`,
+      ...(buyer ? { userId: user.id, idempotencyKey: buyer.idempotencyKey } : {}),
     })
     .where(and(eq(readings.id, existing.id), eq(readings.status, 'failed')))
     .returning();
@@ -520,7 +524,9 @@ export async function createReading(
           .where(and(eq(readings.pairId, prepared.pairId), eq(readings.kind, 'compat_full')));
         if (existing) {
           if (existing.status !== 'failed') return { row: existing, created: false, start: false };
-          const row = await resetForRetry(tx, existing, user, now);
+          const row = await resetForRetry(tx, existing, user, now, {
+            idempotencyKey: req.idempotency_key,
+          });
           await consume(tx, user.id, 'compat', row.id);
           return { row, created: false, start: true };
         }

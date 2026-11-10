@@ -390,6 +390,50 @@ describe('полный разбор пары', () => {
     );
   });
 
+  it('повтор упавшего: reading переходит к купившей заново, сообщение получает первая', async () => {
+    const pairId = await linkedPair();
+    await grant(t.db, { userId: A, creditKind: 'compat', amount: 1, reason: 'admin' });
+    await grant(t.db, { userId: B, creditKind: 'compat', amount: 1, reason: 'admin' });
+
+    llm.set({ text: READING_TEXT, failAfterChunks: 2 });
+    const first = await call(A, 'POST', '/readings', {
+      kind: 'compat_full',
+      pair_id: pairId,
+      idempotency_key: 'full-a-fails',
+    });
+    expect(first.status).toBe(201);
+    const id = ((await first.json()) as { reading: { id: string } }).reading.id;
+    await services.runner.idle();
+    expect((await pairOf(B, pairId)).body).toMatchObject({ full_open: false });
+    expect(await getBalance(t.db, A, 'compat')).toBe(1); // возврат за упавший
+    expect(sent).toEqual([]);
+
+    llm.set({ text: READING_TEXT });
+    const retry = await call(B, 'POST', '/readings', {
+      kind: 'compat_full',
+      pair_id: pairId,
+      idempotency_key: 'full-b-retry',
+    });
+    expect(retry.status).toBe(200);
+    expect(((await retry.json()) as { reading: { id: string } }).reading.id).toBe(id);
+    await services.runner.idle();
+
+    const [row] = await t.db.select().from(readings).where(eq(readings.id, id));
+    expect(row).toMatchObject({ userId: B, idempotencyKey: 'full-b-retry', status: 'done' });
+    expect(await getBalance(t.db, B, 'compat')).toBe(0);
+    expect(await getBalance(t.db, A, 'compat')).toBe(1);
+    // «Разбор открыт» уходит той, что не платила за удачную попытку.
+    expect(sent).toEqual([expect.objectContaining({ userId: A, startParam: `pair_${pairId}` })]);
+    // Повтор того же запроса B идемпотентен.
+    const again = await call(B, 'POST', '/readings', {
+      kind: 'compat_full',
+      pair_id: pairId,
+      idempotency_key: 'full-b-retry',
+    });
+    expect(again.status).toBe(200);
+    expect(await getBalance(t.db, B, 'compat')).toBe(0);
+  });
+
   it('/deleteme автора пары: пара остаётся у купившей, вернувшаяся автор её не видит', async () => {
     const pairId = await linkedPair();
     await grant(t.db, { userId: B, creditKind: 'compat', amount: 1, reason: 'admin' });
