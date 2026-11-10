@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildShareModel, HORARY_BACKGROUND } from './model';
+import { buildShareModel, HORARY_BACKGROUND, NEUTRAL_QUOTE } from './model';
 import { QUOTE_MAX } from './text';
 import { LONG_NAMES, SOURCES } from './test-support';
 
@@ -17,6 +17,20 @@ describe('buildShareModel', () => {
       link,
     });
     expect(Array.from(m?.quote ?? '').length).toBeLessThanOrEqual(QUOTE_MAX);
+  });
+
+  it('цитата: quote, иначе advice, иначе нейтральная фраза, но не первый абзац', () => {
+    const out = SOURCES.daily.output as Record<string, unknown>;
+    const withOutput = (o: Record<string, unknown>) =>
+      buildShareModel({ ...SOURCES.daily, output: { ...out, ...o } }, { link })?.quote;
+    const para = 'Первый абзац с личными подробностями вопроса.';
+    expect(withOutput({ quote: 'Шаг за шагом', advice: 'Отдохни', paragraphs: [para] })).toBe(
+      'Шаг за шагом',
+    );
+    expect(withOutput({ quote: undefined, advice: 'Отдохни', paragraphs: [para] })).toBe('Отдохни');
+    expect(withOutput({ quote: undefined, advice: undefined, paragraphs: [para] })).toBe(
+      NEUTRAL_QUOTE,
+    );
   });
 
   it('да/нет: вердикт крупно, карта в подписи', () => {

@@ -68,8 +68,14 @@ const cardName = (id: string) => {
   }
 };
 
+/**
+ * Фраза, если в ответе нет ни цитаты, ни совета. Первый абзац не берём: в нём бывает личное
+ * (пересказ вопроса, обстоятельства), а карточка уходит в публичную сторис.
+ */
+export const NEUTRAL_QUOTE = 'Доверься себе: ответ уже рядом';
+
 function quoteOf(output: ReadingOutput): string {
-  return quoteText(output.quote || output.advice || output.paragraphs[0] || '');
+  return quoteText(output.quote || output.advice || '') || NEUTRAL_QUOTE;
 }
 
 /** Модель карточки; null: reading ещё не готов или вид не шарится. */
