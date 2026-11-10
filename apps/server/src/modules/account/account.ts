@@ -43,11 +43,23 @@ export async function deleteAccount(
       .from(compatPairs)
       .where(or(eq(compatPairs.userA, userId), eq(compatPairs.userB, userId)));
     // Карточки пар, где есть её имя: обнуляем кэш (перерисуются без неё), файлы удалим после коммита.
+    // RETURNING после SET отдал бы уже null: ключи читаем до обнуления.
     const pairCards = await tx
-      .update(readings)
-      .set({ shareImageKey: null })
+      .select({ id: readings.id, key: readings.shareImageKey })
+      .from(readings)
       .where(and(inArray(readings.pairId, myPairs), isNotNull(readings.shareImageKey)))
-      .returning({ key: readings.shareImageKey });
+      .for('update');
+    if (pairCards.length > 0) {
+      await tx
+        .update(readings)
+        .set({ shareImageKey: null })
+        .where(
+          inArray(
+            readings.id,
+            pairCards.map((r) => r.id),
+          ),
+        );
+    }
 
     await tx.delete(dailyCards).where(eq(dailyCards.userId, userId));
     // Ссылки учёта на удаляемые readings (и её собственные, и чужие: повтор упавшего разбора пары
