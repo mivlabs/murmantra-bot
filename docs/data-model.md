@@ -33,14 +33,17 @@ cities (
   name_ru    text not null,
   name_en    text not null,
   country    char(2) not null,
+  admin1_ru  text,                  -- регион по-русски («Мурманская область»): различает тёзок; null во временном сиде
   lat        double precision not null,
   lon        double precision not null,
   tz         text not null,
   population int not null,
   search     text not null default ''  -- name_ru + алиасы («питер», «спб»), нормализовано
 )
--- источник: GeoNames cities15000 + alternateNames (CC BY 4.0), фильтр: СНГ + столицы мира
+-- источник: GeoNames cities15000 + admin1CodesASCII + alternateNames (CC BY 4.0), фильтр: СНГ + столицы мира
 -- + города > 500 тыс. Сид apps/server/src/db/seed/cities.json.gz, грузится в db:migrate.
+-- Сид меньше 50% строк таблицы считается усечённым: db:migrate падает и ничего не удаляет.
+-- GET /cities отдаёт id, name_ru, name_en, country, admin1_ru, tz, population (без координат).
 create index on cities using gin (name_ru gin_trgm_ops);
 create index on cities using gin (search gin_trgm_ops);
 ```
@@ -177,6 +180,14 @@ create index on events(name, ts);
 
 ## Правила
 - Все изменения схемы только миграциями в репо (`db/migrations/NNNN_*.sql`).
+- Drizzle генерирует только прямые миграции, down-миграций нет. Откат вручную SQL-ом (и удалить
+  строку миграции из `drizzle.__drizzle_migrations`, если её надо применить заново):
+
+  | Миграция | Что делает | Ручной откат |
+  |---|---|---|
+  | `0001_readings_started_at` | `readings.started_at` | `alter table readings drop column started_at;` |
+  | `0002_cities_search` | `cities.search` + gin-индекс по триграммам | `drop index cities_search_trgm_idx; alter table cities drop column search;` (поиск `GET /cities` перестанет работать, нужен откат кода) |
+  | `0003_cities_admin1` | `cities.admin1_ru` (регион) | `alter table cities drop column admin1_ru;` (нужен откат кода: загрузчик сида и `GET /cities` пишут и читают колонку) |
 - Клиент никогда не ходит в БД напрямую, только сервер. БД: Railway Postgres 16, ORM Drizzle.
 - `/deleteme`: удалить `readings`, `events`, `daily_cards`, `compat_*` пользователя, обнулить персональные поля в `users`, `payments.raw` очистить от имени.
 
