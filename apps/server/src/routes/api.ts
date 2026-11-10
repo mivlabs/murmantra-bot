@@ -1,8 +1,9 @@
-import { OnboardingRequest, PatchMeRequest } from '@ezokot/contracts';
+import { CitiesQuery, OnboardingRequest, PatchMeRequest } from '@ezokot/contracts';
 import { Hono } from 'hono';
 import { authMiddleware, readInitData, type AuthConfig } from '../auth/middleware';
 import type { Db } from '../db/client';
 import { AppError } from '../errors';
+import { searchCities } from '../modules/cities/cities';
 import { getMeFull } from '../modules/users/me';
 import {
   completeOnboarding,
@@ -46,6 +47,16 @@ export function apiRoutes({ db, auth }: ApiDeps) {
     const req = await parseBody(c.req.raw, PatchMeRequest);
     const user = await patchUser(db, c.var.user.id, req);
     return c.json(toMe(user));
+  });
+
+  // Поиск города для хорара (справочник GeoNames в БД), топ-10.
+  api.use('/cities', authMiddleware(db, auth));
+  api.get('/cities', async (c) => {
+    const q = CitiesQuery.safeParse(c.req.query());
+    if (!q.success) {
+      throw new AppError('validation_error', q.error.issues[0]?.message ?? 'Неверный запрос', 400);
+    }
+    return c.json({ items: await searchCities(db, q.data.q) });
   });
 
   return api;

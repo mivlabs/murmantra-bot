@@ -1,0 +1,105 @@
+import { eq } from 'drizzle-orm';
+import pino from 'pino';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createApp } from '../app';
+import { cities, users } from '../db/schema';
+import { loadCitiesSeed, readCitiesSeed } from '../modules/cities/cities';
+import type { CitySeedRow } from '../modules/cities/geonames';
+import { upsertUser } from '../modules/users/users';
+import { setupTestDb } from '../test/db';
+
+vi.setConfig({ testTimeout: 120_000 });
+const USER = 300;
+const t = await setupTestDb();
+afterAll(t.close);
+const app = createApp({ db: t.db, logger: pino({ level: 'silent' }), auth: { devUserId: USER } });
+let seed: CitySeedRow[];
+
+beforeAll(async () => {
+  seed = await readCitiesSeed();
+});
+
+beforeEach(async () => {
+  await t.reset();
+  await upsertUser(t.db, { id: USER, first_name: 'Маша' }, null);
+});
+
+type CitiesJson = { items: { id: number; name_ru: string; country: string; tz: string }[] };
+const search = async (q: string) => {
+  const res = await app.request(`/api/cities?q=${encodeURIComponent(q)}`);
+  expect(res.status).toBe(200);
+  return ((await res.json()) as CitiesJson).items;
+};
+
+describe('GET /api/cities', () => {
+  it('«моск», «питер» (алиас), «алма» находят нужные города; топ-10 по населению', async () => {
+    await loadCitiesSeed(t.db, seed);
+    expect((await search('моск'))[0]?.name_ru).toBe('Москва');
+    expect((await search('питер'))[0]?.name_ru).toBe('Санкт-Петербург');
+    expect((await search('Питер'))[0]?.name_ru).toBe('Санкт-Петербург');
+    expect((await search('алма'))[0]?.name_ru).toBe('Алматы');
+    expect((await search('алма-ата'))[0]?.name_ru).toBe('Алматы');
+    expect((await search('екб'))[0]?.name_ru).toBe('Екатеринбург');
+    expect((await search('орел'))[0]?.name_ru).toBe('Орёл');
+    // опечатка: триграммы
+    expect((await search('новосибрск'))[0]?.name_ru).toBe('Новосибирск');
+    const many = await search('а');
+    expect(many).toHaveLength(10);
+    // в ответе без координат
+    expect(many[0]).not.toHaveProperty('lat');
+    expect(await search('%_')).toEqual([]);
+  });
+
+  it('пустой запрос: 400', async () => {
+    expect((await app.request('/api/cities?q=')).status).toBe(400);
+    expect((await app.request('/api/cities')).status).toBe(400);
+  });
+});
+
+describe('PATCH /api/me {city_id}', () => {
+  it('таймзона берётся из города, если не задана явно', async () => {
+    await loadCitiesSeed(t.db, seed);
+    const nsk = seed.find((c) => c.name_ru === 'Новосибирск')!;
+    const patch = (body: unknown) =>
+      app.request('/api/me', {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    let res = await patch({ city_id: nsk.id });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ city_id: nsk.id, tz: 'Asia/Novosibirsk' });
+
+    res = await patch({ city_id: nsk.id, tz: 'Europe/Moscow' });
+    expect(await res.json()).toMatchObject({ city_id: nsk.id, tz: 'Europe/Moscow' });
+
+    expect((await patch({ city_id: 1 })).status).toBe(400);
+  });
+});
+
+describe('loadCitiesSeed', () => {
+  const row = (id: number, name: string): CitySeedRow => ({
+    id,
+    name_ru: name,
+    name_en: name,
+    country: 'RU',
+    lat: 55,
+    lon: 37,
+    tz: 'Europe/Moscow',
+    population: 1000,
+    aliases: [],
+  });
+
+  it('идемпотентно; устаревшие удаляет, пользователей переносит на тот же город', async () => {
+    await loadCitiesSeed(t.db, [row(900000001, 'Москва'), row(900000002, 'Тверь')]);
+    await t.db.update(users).set({ cityId: 900000001 }).where(eq(users.id, USER));
+    // настоящий импорт GeoNames: другие id
+    const res = await loadCitiesSeed(t.db, [row(524901, 'Москва'), row(480060, 'Тверь')]);
+    expect(res).toEqual({ upserted: 2, remapped: 1, deleted: 2, kept: [] });
+    const [u] = await t.db.select().from(users).where(eq(users.id, USER));
+    expect(u?.cityId).toBe(524901);
+    expect((await t.db.select().from(cities)).map((c) => c.id).sort()).toEqual([480060, 524901]);
+    const again = await loadCitiesSeed(t.db, [row(524901, 'Москва'), row(480060, 'Тверь')]);
+    expect(again).toEqual({ upserted: 2, remapped: 0, deleted: 0, kept: [] });
+  });
+});

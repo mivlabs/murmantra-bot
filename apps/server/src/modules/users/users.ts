@@ -134,6 +134,17 @@ export async function completeOnboarding(
 
 const IANA_ZONES = new Set<string>([...Intl.supportedValuesOf('timeZone'), 'UTC']);
 
+/** Таймзона, которую понимает Intl (в т. ч. алиасы вроде Europe/Kyiv, которых нет в списке ICU). */
+function isUsableZone(tz: string): boolean {
+  if (IANA_ZONES.has(tz)) return true;
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function patchUser(db: Db, userId: number, req: PatchMeRequest): Promise<User> {
   const set: Partial<typeof users.$inferInsert> = {};
   if (req.tz !== undefined) {
@@ -141,9 +152,14 @@ export async function patchUser(db: Db, userId: number, req: PatchMeRequest): Pr
     set.tz = req.tz;
   }
   if (req.city_id !== undefined) {
-    const [city] = await db.select({ id: cities.id }).from(cities).where(eq(cities.id, req.city_id));
+    const [city] = await db
+      .select({ id: cities.id, tz: cities.tz })
+      .from(cities)
+      .where(eq(cities.id, req.city_id));
     if (!city) throw bad('Такого города нет в списке');
     set.cityId = req.city_id;
+    // Таймзона по городу, если в том же запросе её не задали явно (сутки лимитов, пуши).
+    if (req.tz === undefined && isUsableZone(city.tz)) set.tz = city.tz;
   }
   if (req.push_enabled !== undefined) set.pushEnabled = req.push_enabled;
   if (req.push_hour !== undefined) set.pushHour = req.push_hour;
