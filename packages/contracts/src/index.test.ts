@@ -52,7 +52,8 @@ describe('CreateReadingRequest', () => {
   const ok = (body: unknown) => CreateReadingRequest.safeParse(body).success;
   it('принимает только виды MVP', () => {
     expect(ok({ kind: 'tarot3', idempotency_key: key })).toBe(true);
-    expect(ok({ kind: 'horary', idempotency_key: key })).toBe(false);
+    expect(ok({ kind: 'horary', idempotency_key: key })).toBe(true);
+    expect(ok({ kind: 'compat_full', idempotency_key: key })).toBe(false);
     expect(ok({ kind: 'daily_card', idempotency_key: key })).toBe(false);
   });
   it('idempotency_key обязателен и проверяется', () => {
