@@ -65,6 +65,8 @@ export function createApp({ db, logger, webDist, auth = {}, botWebhook, services
       auth,
       storage: svc.storage,
       miniAppLink: svc.miniAppLink,
+      rateLimit: svc.shareRateLimit,
+      preparedCache: svc.preparedCache,
       ...(svc.share ? { share: svc.share } : {}),
     }),
   );

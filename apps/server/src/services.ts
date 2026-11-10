@@ -12,6 +12,8 @@ import { logOnlyMessenger, type ShareApi, type UserMessenger } from './modules/n
 import { createOrder } from './modules/payments/payments';
 import { ReadingBus } from './modules/readings/bus';
 import { createRunner, type Runner } from './modules/readings/runner';
+import { createRateLimiter, SHARE_RATE, type RateLimiter } from './modules/share/limits';
+import { createPreparedCache, type PreparedCache } from './modules/share/share';
 import { memoryStorage, type Storage } from './modules/storage/storage';
 
 /** Зависимости генерации, общие для роутов, runner и cron. */
@@ -38,6 +40,9 @@ export interface AppServices {
   share?: ShareApi;
   /** Картинки для сторис (`STORAGE_DIR`); без явного хранилища в памяти процесса. */
   storage: Storage;
+  /** `POST /api/share`: лимит на пользовательницу и кэш prepared-сообщений (в памяти процесса). */
+  shareRateLimit: RateLimiter;
+  preparedCache: PreparedCache;
 }
 
 export interface ServicesOptions {
@@ -114,6 +119,8 @@ export function createServices(opts: ServicesOptions): AppServices {
     messenger,
     miniAppLink: opts.miniAppLink ?? DEFAULT_MINI_APP_LINK,
     storage: opts.storage ?? memoryStorage(),
+    shareRateLimit: createRateLimiter(SHARE_RATE),
+    preparedCache: createPreparedCache(),
     ...(opts.share ? { share: opts.share } : {}),
     deck: opts.deck ?? 'majors',
     ...(alert ? { alert } : {}),

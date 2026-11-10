@@ -119,6 +119,8 @@ describe('POST /api/share/:reading_id', () => {
     const again = (await (await share(A, r.id)).json()) as { image_url: string };
     expect(again.image_url).toBe(body.image_url);
     expect(rendered).toHaveLength(1);
+    // prepared-сообщение берётся из кэша, Bot API второй раз не зовём.
+    expect(prepared).toHaveLength(1);
 
     const img = await app.request(`/share/${key}`);
     expect(img.status).toBe(200);
@@ -161,6 +163,17 @@ describe('POST /api/share/:reading_id', () => {
     const second = (await (await share(A, r.id)).json()) as { image_url: string };
     expect(second.image_url).not.toBe(first.image_url);
     expect(rendered).toHaveLength(2);
+  });
+
+  it('лимит запросов на пользовательницу: 21-й за час 429', async () => {
+    const r = await insertReading(A, SOURCES.daily);
+    for (let i = 0; i < 20; i++) expect((await share(A, r.id)).status).toBe(200);
+    const res = await share(A, r.id);
+    expect(res.status).toBe(429);
+    expect(await res.json()).toMatchObject({ error: { code: 'limit_reached' } });
+    // У другой лимит свой.
+    const own = await insertReading(B, SOURCES.daily);
+    expect((await share(B, own.id)).status).toBe(200);
   });
 
   it('параллельные запросы рисуют один раз', async () => {

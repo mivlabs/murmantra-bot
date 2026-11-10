@@ -10,6 +10,7 @@ import type { ShareApi } from '../notify/messenger';
 import { getOwnReading, type ReadingRow } from '../readings/readings';
 import { randomKey, type Storage } from '../storage/storage';
 import type { User } from '../users/users';
+import { createSemaphore, RENDER_CONCURRENCY, type RateLimiter, type Semaphore } from './limits';
 import { buildShareModel, type ShareCardModel } from './model';
 import { renderShareCard, type RenderResult } from './render';
 import { clamp, displayLink } from './text';
@@ -23,7 +24,43 @@ export interface ShareDeps {
   /** Подмена рендера в тестах (по умолчанию satori + resvg). */
   render?: (m: ShareCardModel) => Promise<RenderResult>;
   logger?: Pick<Logger, 'info' | 'warn'>;
+  /** Лимит `POST /api/share` на пользовательницу (429). Без него не ограничено. */
+  rateLimit?: RateLimiter;
+  /** Кэш prepared-сообщений: `savePreparedInlineMessage` не на каждый запрос. */
+  preparedCache?: PreparedCache;
+  /** Одновременные рендеры; по умолчанию общий на процесс семафор на RENDER_CONCURRENCY. */
+  renderSlots?: Semaphore;
 }
+
+/** Общий на процесс: рендер грузит CPU, параллельные запросы ждут в очереди. */
+const defaultRenderSlots = createSemaphore(RENDER_CONCURRENCY);
+
+/**
+ * Prepared-сообщения Telegram живут ограниченное время (`expiration_date`), держим их меньше.
+ * Ключ: пользовательница + картинка (текст и ссылка у неё для этой картинки те же).
+ */
+export const PREPARED_TTL_MS = 60 * 60 * 1000;
+
+export function createPreparedCache(ttlMs = PREPARED_TTL_MS, now: () => number = Date.now) {
+  const items = new Map<string, { id: string; until: number }>();
+  return {
+    get(key: string): string | null {
+      const hit = items.get(key);
+      if (!hit) return null;
+      if (hit.until <= now()) {
+        items.delete(key);
+        return null;
+      }
+      return hit.id;
+    },
+    set(key: string, id: string): void {
+      const t = now();
+      if (items.size > 10_000) for (const [k, v] of items) if (v.until <= t) items.delete(k);
+      items.set(key, { id, until: t + ttlMs });
+    },
+  };
+}
+export type PreparedCache = ReturnType<typeof createPreparedCache>;
 
 /** Подпись виджета-ссылки в сторис (до 48 символов). Кот не рассказчик: без «спроси кота». */
 export const WIDGET_NAME = 'Задать вопрос';
@@ -36,7 +73,8 @@ async function renderAndStore(
   row: ReadingRow,
   model: ShareCardModel,
 ): Promise<string> {
-  const { png, ms } = await (deps.render ?? renderShareCard)(model);
+  const render = deps.render ?? renderShareCard;
+  const { png, ms } = await (deps.renderSlots ?? defaultRenderSlots).run(() => render(model));
   deps.logger?.info(
     { readingId: row.id, kind: row.kind, ms, bytes: png.length },
     'share card rendered',
@@ -111,23 +149,24 @@ export async function shareReading(
   user: User,
   readingId: string,
 ): Promise<ShareResponse> {
+  deps.rateLimit?.take(user.id);
   const { key, model } = await getShareCard(deps, user, readingId);
   const text = storyText(model.label, model.title);
   const imageUrl = deps.storage.publicUrl(key);
   const link = refLink(deps.miniAppLink, user.refCode);
-  const prepared = deps.share
-    ? await deps.share.prepare(user.id, {
-        id: `share_${Date.now().toString(36)}`,
-        title: text,
-        text: model.quote
-          ? `${text}
-«${model.quote}»`
-          : text,
-        buttonText: 'Открыть мурмантру',
-        url: link,
-        previewUrl: imageUrl,
-      })
-    : null;
+  const cacheKey = `${user.id}:${key}`;
+  let prepared = deps.preparedCache?.get(cacheKey) ?? null;
+  if (!prepared && deps.share) {
+    prepared = await deps.share.prepare(user.id, {
+      id: `share_${Date.now().toString(36)}`,
+      title: text,
+      text: model.quote ? `${text}\n«${model.quote}»` : text,
+      buttonText: 'Открыть мурмантру',
+      url: link,
+      previewUrl: imageUrl,
+    });
+    if (prepared) deps.preparedCache?.set(cacheKey, prepared);
+  }
   return {
     image_url: imageUrl,
     text,
