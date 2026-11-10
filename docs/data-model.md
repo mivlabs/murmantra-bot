@@ -56,7 +56,7 @@ readings (
   kind             reading_kind not null,
   source           text not null,          -- free | credit | referral | admin
   status           text not null,          -- pending | generating | done | failed
-  idempotency_key  text,
+  idempotency_key  text,                  -- от клиента; карта дня: daily:<local_date> (с «:» клиент прислать не может)
   question_id      uuid references questions(id),
   input            jsonb not null,         -- карты / точки матрицы / карта неба + свидетельства
   output           jsonb,                  -- {title, paragraphs[], advice, quote, verdict?}
@@ -66,6 +66,7 @@ readings (
   cost_usd         numeric(10,6),
   share_image_key  text,
   created_at       timestamptz not null default now(),
+  started_at       timestamptz,            -- начало повторной попытки (retry); sweeper считает от coalesce(started_at, created_at)
   completed_at     timestamptz,
   unique (user_id, idempotency_key)
 )

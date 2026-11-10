@@ -179,19 +179,28 @@ async function findByKey(db: DbOrTx, userId: number, key: string): Promise<Readi
   return row ?? null;
 }
 
-/** Упавший reading снова в очередь (бесплатный портрет/карта дня, оплаченная заново матрица). */
-async function resetForRetry(tx: Tx, id: string): Promise<ReadingRow> {
+/**
+ * Упавший reading снова в очередь (бесплатный портрет/карта дня, оплаченная заново матрица).
+ * `created_at` не трогаем (история и дневные лимиты), отсчёт для sweeper идёт от `started_at`.
+ * `is_fallback` для бесплатного пересчитываем по предохранителю на сегодня.
+ */
+async function resetForRetry(
+  tx: Tx,
+  existing: ReadingRow,
+  user: User,
+  now: Date,
+): Promise<ReadingRow> {
+  const isFallback = existing.source === 'free' && overFreeCap(await freeUsageToday(tx, user, now));
   const [row] = await tx
     .update(readings)
     .set({
       status: 'pending',
       output: null,
-      isFallback: false,
+      isFallback,
       completedAt: null,
-      // sweeper считает «зависание» от created_at, поэтому отсчёт начинаем заново
-      createdAt: sql`now()`,
+      startedAt: sql`now()`,
     })
-    .where(and(eq(readings.id, id), eq(readings.status, 'failed')))
+    .where(and(eq(readings.id, existing.id), eq(readings.status, 'failed')))
     .returning();
   if (!row) throw new AppError('conflict', 'Расклад уже обновляется', 409);
   return row;
@@ -315,7 +324,7 @@ export async function createReading(
           .where(and(eq(readings.userId, user.id), eq(readings.kind, req.kind)));
         if (existing) {
           if (existing.status !== 'failed') return { row: existing, created: false, start: false };
-          const row = await resetForRetry(tx, existing.id);
+          const row = await resetForRetry(tx, existing, user, now);
           if (req.kind === 'matrix_full') await consume(tx, user.id, 'matrix_full', row.id);
           return { row, created: false, start: true };
         }
@@ -423,7 +432,7 @@ export async function getOrCreateDaily(deps: ReadingsDeps, user: User): Promise<
     const again = await findDaily(tx, user.id, day);
     if (again) {
       if (again.status !== 'failed') return { row: again, start: false };
-      return { row: await resetForRetry(tx, again.id), start: true };
+      return { row: await resetForRetry(tx, again, user, now), start: true };
     }
     const usage = await freeUsageToday(tx, user, now);
     const input = {
@@ -437,7 +446,9 @@ export async function getOrCreateDaily(deps: ReadingsDeps, user: User): Promise<
         kind: 'daily_card',
         source: 'free',
         status: 'pending',
-        idempotencyKey: `daily_${day}`,
+        // Двоеточие запрещено в клиентском idempotency_key (контракт), так что POST /readings
+        // не может занять ключ карты дня.
+        idempotencyKey: `daily:${day}`,
         input,
         isFallback: overFreeCap(usage),
       })

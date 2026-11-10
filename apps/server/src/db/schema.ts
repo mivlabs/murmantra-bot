@@ -119,6 +119,8 @@ export const readings = pgTable(
     costUsd: numeric('cost_usd', { precision: 10, scale: 6 }),
     shareImageKey: text('share_image_key'),
     createdAt: tstz('created_at').notNull().defaultNow(),
+    // Начало текущей попытки генерации после retry; null: попытка первая, отсчёт от created_at.
+    startedAt: tstz('started_at'),
     completedAt: tstz('completed_at'),
   },
   (t) => [
@@ -219,7 +221,9 @@ export const events = pgTable(
     id: bigserial('id', { mode: 'number' }).primaryKey(),
     userId: bigint('user_id', { mode: 'number' }),
     name: text('name').notNull(),
-    props: jsonb('props').notNull().default(sql`'{}'::jsonb`),
+    props: jsonb('props')
+      .notNull()
+      .default(sql`'{}'::jsonb`),
     ts: tstz('ts').notNull().defaultNow(),
   },
   (t) => [index('events_name_ts_idx').on(t.name, t.ts)],
