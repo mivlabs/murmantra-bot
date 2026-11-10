@@ -109,6 +109,8 @@ compat_pairs (
   created_at    timestamptz not null default now()
 )
 -- доступ к compat_full: user_a или user_b
+create unique index compat_pairs_link_unique on compat_pairs
+  (least(user_a, user_b), greatest(user_a, user_b)) where user_b is not null;
 
 referrals (
   inviter_id  bigint not null references users(id),
@@ -188,9 +190,11 @@ create index on events(name, ts);
   | `0001_readings_started_at` | `readings.started_at` | `alter table readings drop column started_at;` |
   | `0002_cities_search` | `cities.search` + gin-индекс по триграммам | `drop index cities_search_trgm_idx; alter table cities drop column search;` (поиск `GET /cities` перестанет работать, нужен откат кода) |
   | `0003_cities_admin1` | `cities.admin1_ru` (регион) | `alter table cities drop column admin1_ru;` (нужен откат кода: загрузчик сида и `GET /cities` пишут и читают колонку) |
-  | `0004_compat_referrals` | индексы пар/приглашений/рефералов, уникальные `readings(pair_id)` для `compat_teaser` и `compat_full` | `drop index compat_invites_owner_idx, compat_invites_invitee_idx, compat_pairs_user_a_idx, compat_pairs_user_b_idx, readings_compat_teaser_unique, readings_compat_full_unique, referrals_inviter_rewarded_idx;` (без уникальных индексов полный разбор пары держит только блокировка строки пары) |
+  | `0004_compat_referrals` | индексы пар/приглашений/рефералов, уникальные `readings(pair_id)` для `compat_teaser` и `compat_full` | down-миграции нет. `drop index compat_invites_owner_idx, compat_invites_invitee_idx, compat_pairs_user_a_idx, compat_pairs_user_b_idx, readings_compat_teaser_unique, readings_compat_full_unique, referrals_inviter_rewarded_idx;` (без уникальных индексов полный разбор пары держит только блокировка строки пары) |
+  | `0005_compat_pairs_link_unique` | уникальный индекс `compat_pairs (least(user_a,user_b), greatest(user_a,user_b)) where user_b is not null`: одна пара по ссылке на двоих | down-миграции нет. `drop index compat_pairs_link_unique;`. Если в базе уже есть дубли пар по ссылке, миграция упадёт: дубли надо слить руками (перенести `readings.pair_id` и `compat_invites.pair_id` на старшую пару) |
 - Клиент никогда не ходит в БД напрямую, только сервер. БД: Railway Postgres 16, ORM Drizzle.
-- `/deleteme`: удалить `readings`, `events`, `daily_cards`, `compat_*` пользователя, обнулить персональные поля в `users`, `payments.raw` очистить от имени. `referrals` остаются (только id): иначе удаление и повторный вход по ссылке давали бы пригласившей вторую награду.
+- `/deleteme`: удалить `readings`, `events`, `daily_cards`, `compat_*` пользователя, обнулить персональные поля в `users`, `payments.raw` очистить от имени. `referrals` остаются (только id): иначе удаление и повторный вход по ссылке давали бы пригласившей вторую награду. Пара по ссылке, которую держит полный разбор второй участницы, переходит к той (`user_a := user_b`, `user_b := null`). Картинки сторис её readings и readings её пар (там её имя) удаляются из хранилища после коммита, `share_image_key` у оставшихся обнуляется.
+- Повтор упавшего `compat_full` другой участницей переносит reading к ней (`user_id` и `idempotency_key` новой покупки): «разбор открыт» уходит той, что не платила за удачную попытку.
 - Совместимость: reading пары (`compat_teaser`, `compat_full`) один на пару, строку держит автор пары (тизер) или купившая (полный), доступ у `user_a` и `user_b`. Invite занимается атомарно (`invitee_id is null and used_at is null`), `used_at` остаётся и после /deleteme приглашённой.
 - Рефералка: `referrals` пишется только при настоящем создании пользователя (первый вход), награда в транзакции первого онбординга, лимит пригласившей 20 за 30 дней (`REFERRAL_REWARD` в core catalog); приглашённая получает подарок всегда.
 
