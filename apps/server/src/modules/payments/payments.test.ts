@@ -109,8 +109,9 @@ describe('createOrder', () => {
     expect(res.invoiceUrl).toContain(res.orderId);
   });
 
-  it('SKU не в продаже: 400, order не создаётся', async () => {
-    for (const sku of ['compat_full'] as const) {
+  it('SKU не в продаже (позиция v2): 400, order не создаётся', async () => {
+    // С куска 19 в продаже все SKU MVP; не в продаже только позиции вне каталога (v2).
+    for (const sku of ['week_unlimited' as SkuId]) {
       await expect(createOrder({ db: t.db, api }, USER, sku)).rejects.toMatchObject({
         code: 'validation_error',
         status: 400,
@@ -205,9 +206,9 @@ describe('validatePreCheckout', () => {
   it('order на SKU не в продаже (создан до выключения): ok=false', async () => {
     const [o] = await t.db
       .insert(orders)
-      .values({ userId: USER, sku: 'compat_full', stars: 75, status: 'created' })
+      .values({ userId: USER, sku: 'week_unlimited', stars: 199, status: 'created' })
       .returning();
-    expect(await validatePreCheckout(t.db, q(o!.id, { totalAmount: 75 }))).toEqual({
+    expect(await validatePreCheckout(t.db, q(o!.id, { totalAmount: 199 }))).toEqual({
       ok: false,
       message: PRE_CHECKOUT_ERRORS.notOnSale,
     });
