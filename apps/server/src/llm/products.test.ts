@@ -1,3 +1,4 @@
+import { getSpread } from '@ezokot/core';
 import { describe, expect, it } from 'vitest';
 import { parseConfig } from '../config';
 import { readingKind } from '../db/schema';
@@ -35,6 +36,12 @@ describe('products', () => {
     const req = buildReadingRequest('tarot3', SAMPLES.tarot3);
     expect(req.system).not.toContain('Что с моей работой?\n</question>');
     expect(req.user).toContain('<question>Что с моей работой?</question>');
+  });
+
+  it('followup называет расклад по-русски, а не id', () => {
+    const req = buildReadingRequest('followup', SAMPLES.followup);
+    expect(req.user).toContain(`Расклад: ${getSpread(SAMPLES.followup.spread).title_ru}\n`);
+    expect(req.user).not.toContain(`Расклад: ${SAMPLES.followup.spread}\n`);
   });
 
   it('текст пользователя не может закрыть тег и вставить свой', () => {

@@ -1,3 +1,4 @@
+import { getSpread } from '@ezokot/core';
 import type { FollowupInput } from '../inputs';
 import { buildSystem } from './common';
 import { describeCards, tag, type ProductPrompt } from './format';
@@ -28,7 +29,7 @@ export const followupPrompt: ProductPrompt<FollowupInput> = {
   system: buildSystem(INSTRUCTIONS, EXAMPLES),
   buildUser: (input) =>
     [
-      `Расклад: ${input.spread}`,
+      `Расклад: ${getSpread(input.spread).title_ru}`,
       input.question ? `Вопрос: ${tag('question', input.question)}` : null,
       input.previousTitle ? `Прошлый ответ: «${input.previousTitle.replace(/[<>]/g, ' ')}»` : null,
       'Карты:',
