@@ -1,0 +1,65 @@
+/*
+ * Токены дизайна. Источник: docs/design-direction.md, раздел «ЗАФИКСИРОВАНО 29.10» (дневная тема v6)
+ * и :root концепта docs/design/concept/ezokot-concept.html. Значения продублированы в src/styles/theme.ts
+ * (для шапки Telegram и проверки контраста), тест theme.test.ts следит, чтобы они не разъехались.
+ */
+:root {
+  --paper: #f3ede3; /* фон под артом, шторки */
+  --paper-2: #eae2d4;
+  --glass: rgb(250 245 234 / 0.9); /* тёплая бумага карточек */
+  --ink: #3a2f3d; /* слива: основной текст, главная кнопка */
+  --ink-soft: #7a6d78; /* вторичный из палитры: только для декора и крупного текста */
+  --ink-soft-text: #6a5d68; /* вторичный для мелкого текста: держит 4.5:1 на бумаге */
+  --line: rgb(58 47 61 / 0.28);
+  --line-soft: rgb(58 47 61 / 0.16);
+  --gold: #9c7a3c; /* охра: рамки, крупные цифры */
+  --gold-text: #7a5e2c; /* охра для мелких подписей: держит 4.5:1 */
+  --rose: #c98a9b; /* пыльная роза: свечение, аура */
+  --rose-deep: #b46f82;
+  --rose-text: #8c4d5e; /* роза для мелкого текста */
+  --lilac: #a99bc0;
+  --lilac-text: #5e5480; /* лиловый для мелкого текста */
+  --sky: #9db8c8;
+  --grass: #9aaf7e;
+  --cream: #fbf6ec; /* заголовки поверх арта */
+  --veil: #243246; /* синяя вуаль поверх арта */
+  --shadow-ink: #1e2a3a;
+  --f-display: 'Cormorant Garamond', Georgia, serif;
+  --f-body: 'Manrope', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --f-mono: 'IBM Plex Mono', ui-monospace, 'Courier New', monospace;
+  --safe-top: max(var(--tg-viewport-safe-area-inset-top, 0px), env(safe-area-inset-top, 0px));
+  --safe-bottom: max(
+    var(--tg-viewport-safe-area-inset-bottom, 0px),
+    env(safe-area-inset-bottom, 0px)
+  );
+  --content-top: var(--tg-viewport-content-safe-area-inset-top, 0px);
+  --content-bottom: var(--tg-viewport-content-safe-area-inset-bottom, 0px);
+}
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-paper-2: var(--paper-2);
+  --color-glass: var(--glass);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft-text);
+  --color-line: var(--line);
+  --color-line-soft: var(--line-soft);
+  --color-gold: var(--gold);
+  --color-gold-text: var(--gold-text);
+  --color-rose: var(--rose);
+  --color-rose-deep: var(--rose-deep);
+  --color-rose-text: var(--rose-text);
+  --color-lilac: var(--lilac);
+  --color-lilac-text: var(--lilac-text);
+  --color-sky: var(--sky);
+  --color-grass: var(--grass);
+  --color-cream: var(--cream);
+  --color-veil: var(--veil);
+
+  --font-display: var(--f-display);
+  --font-body: var(--f-body);
+  --font-mono: var(--f-mono);
+
+  --shadow-glow: 0 0 0 4px rgb(58 47 61 / 0.06), 0 8px 36px -6px rgb(214 160 174 / 0.4);
+  --shadow-card-art: 0 18px 40px -14px rgb(30 42 58 / 0.6);
+}
