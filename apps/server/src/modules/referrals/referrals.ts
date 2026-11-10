@@ -4,7 +4,7 @@ import { and, eq, gt, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 import type { DbOrTx, Tx } from '../../db/client';
 import { referrals, users } from '../../db/schema';
 import { grant, lockUser } from '../credits/credits';
-import { recordEvent } from '../events/events';
+import { track } from '../analytics/events';
 import { refLink } from '../notify/links';
 
 /**
@@ -101,7 +101,7 @@ export async function rewardReferral(
     await grant(tx, { userId: ref.inviterId, creditKind, amount, reason: 'referral' });
   }
   await tx.update(referrals).set({ rewardedAt: now }).where(eq(referrals.inviteeId, inviteeId));
-  await recordEvent(tx, inviteeId, 'referral_rewarded', {
+  await track(tx, inviteeId, 'referral_rewarded', {
     inviter_id: ref.inviterId,
     inviter_rewarded: inviterRewarded,
   });

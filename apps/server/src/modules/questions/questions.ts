@@ -13,7 +13,7 @@ import { costUsd, recordSpend, type AlertOptions } from '../../llm/spend';
 import type { LlmClient } from '../../llm/types';
 import type { Logger } from '../../logger';
 import { getBalances } from '../credits/credits';
-import { recordEvent } from '../events/events';
+import { track } from '../analytics/events';
 import { freeLimitsView, freeUsageToday } from '../readings/readings';
 import type { User } from '../users/users';
 import { allowedKindsFor, type StoredClassification } from './kinds';
@@ -60,9 +60,9 @@ export async function askQuestion(
   const refusal = safetyResponseFor(c);
   if (refusal) {
     // Текст вопроса не сохраняем и не пишем в событие.
-    if (c.safety === 'crisis') await recordEvent(deps.db, user.id, 'safety_crisis');
+    if (c.safety === 'crisis') await track(deps.db, user.id, 'safety_crisis');
     else
-      await recordEvent(deps.db, user.id, 'safety_refusal', {
+      await track(deps.db, user.id, 'safety_refusal', {
         topic: c.forbidden_topic ?? 'unknown',
       });
     throw new AppError('safety_refused', SAFETY_MESSAGE, 422, {

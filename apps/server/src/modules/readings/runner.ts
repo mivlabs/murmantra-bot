@@ -10,7 +10,7 @@ import { canSpendFree, costUsd, recordSpend, type AlertOptions } from '../../llm
 import { LlmError, type LlmClient } from '../../llm/types';
 import type { Logger } from '../../logger';
 import { refundForFailed } from '../credits/credits';
-import { recordEvent } from '../events/events';
+import { track } from '../analytics/events';
 import type { ReadingBus } from './bus';
 import { tarotInputSchema, toProductInput, type ReadingTexts } from './compute';
 import { horaryInputSchema, horaryVerdictFields } from './horary';
@@ -171,7 +171,7 @@ async function finishWithFallback(
 ): Promise<void> {
   const text = fallbackReading(kind, input);
   await saveDone(deps, row, withVerdict(row, text), { isFallback: true });
-  await recordEvent(deps.db, row.userId, 'llm_fallback', { kind, reason });
+  await track(deps.db, row.userId, 'llm_fallback', { kind, reason });
 }
 
 /**
@@ -194,7 +194,7 @@ export async function failReading(
   });
   if (!failed) return false;
   deps.bus.fail(row.id, row.source);
-  await recordEvent(deps.db, row.userId, 'reading_failed', { kind: row.kind, code });
+  await track(deps.db, row.userId, 'reading_failed', { kind: row.kind, code });
   deps.logger.warn({ readingId: row.id, kind: row.kind, code }, 'reading failed');
   try {
     await deps.notify(

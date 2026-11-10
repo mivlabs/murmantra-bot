@@ -22,7 +22,7 @@ import { AppError } from '../../errors';
 import { getCity } from '../cities/cities';
 import { getMemberPair, pairBirthDates } from '../compat/compat';
 import { consume, lockUser } from '../credits/credits';
-import { recordEvent } from '../events/events';
+import { track } from '../analytics/events';
 import { allowedKindsFor, type StoredClassification } from '../questions/kinds';
 import type { User } from '../users/users';
 import {
@@ -557,7 +557,7 @@ export async function createReading(
             })
             .returning();
           if (!row) throw new Error('insert reading returned nothing');
-          await recordEvent(tx, user.id, 'reading_created', {
+          await track(tx, user.id, 'reading_created', {
             kind: 'horary',
             source: 'free',
             outcome: done ? 'not_radical' : 'unsupported_latitude',
@@ -615,7 +615,7 @@ export async function createReading(
         if (!creditKind) throw new Error(`no credit kind for ${req.kind}`);
         await consume(tx, user.id, creditKind, row.id);
       }
-      await recordEvent(tx, user.id, 'reading_created', { kind: req.kind, source });
+      await track(tx, user.id, 'reading_created', { kind: req.kind, source });
       return { row, created: true, start: true };
     });
   } catch (err) {
@@ -696,7 +696,7 @@ export async function getOrCreateDaily(deps: ReadingsDeps, user: User): Promise<
       .returning();
     if (!inserted) throw new Error('insert daily reading returned nothing');
     await tx.insert(dailyCards).values({ userId: user.id, localDate: day, readingId: inserted.id });
-    await recordEvent(tx, user.id, 'reading_created', { kind: 'daily_card', source: 'free' });
+    await track(tx, user.id, 'reading_created', { kind: 'daily_card', source: 'free' });
     return { row: inserted, start: true };
   });
   if (start) deps.runner.start(row.id);

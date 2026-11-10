@@ -6,7 +6,7 @@ import type { Db, DbOrTx } from '../../db/client';
 import { orders, payments } from '../../db/schema';
 import { AppError } from '../../errors';
 import { debitForPaymentRefund, grant } from '../credits/credits';
-import { recordEvent } from '../events/events';
+import { track } from '../analytics/events';
 import { STARS_CURRENCY, type PaymentsApi } from './api';
 
 /**
@@ -214,7 +214,7 @@ export async function fulfill(db: Db, input: SuccessfulPaymentInput): Promise<Fu
       reason: 'purchase',
       paymentId: payment.id,
     });
-    await recordEvent(tx, order.userId, 'payment_succeeded', { sku: sku.id, stars: order.stars });
+    await track(tx, order.userId, 'payment_succeeded', { sku: sku.id, stars: order.stars });
     return {
       status: 'paid',
       orderId: order.id,
@@ -282,7 +282,7 @@ export async function refund(
           paymentId: row.payment.id,
         })
       : 0;
-    await recordEvent(tx, row.payment.userId, 'payment_refunded', {
+    await track(tx, row.payment.userId, 'payment_refunded', {
       sku: row.order.sku,
       stars: row.payment.stars,
       credits_debited: debited,

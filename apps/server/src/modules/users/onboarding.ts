@@ -1,7 +1,7 @@
 import type { OnboardingRequest, OnboardingResponse } from '@ezokot/contracts';
 import type { Db } from '../../db/client';
 import { acceptCompatStart, pairClaimedInvites } from '../compat/compat';
-import { recordEvent } from '../events/events';
+import { track } from '../analytics/events';
 import { sendAll, type UserMessenger } from '../notify/messenger';
 import { OPEN_APP_BUTTON, REFERRAL_INVITEE_GIFT, REFERRAL_INVITER_GIFT } from '../notify/texts';
 import { rewardReferral } from '../referrals/referrals';
@@ -30,7 +30,7 @@ export async function onboard(
   const { user, reward } = await deps.db.transaction(async (tx) => {
     const res = await completeOnboardingTx(tx, current.id, req, now);
     if (!res.first) return { user: res.user, reward: null };
-    await recordEvent(tx, res.user.id, 'onboarding_completed');
+    await track(tx, res.user.id, 'onboarding_completed');
     return { user: res.user, reward: await rewardReferral(tx, res.user.id, now) };
   });
 

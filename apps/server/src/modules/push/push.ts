@@ -3,6 +3,7 @@ import { eq, inArray, sql } from 'drizzle-orm';
 import type { Db, DbOrTx, Tx } from '../../db/client';
 import { events, users } from '../../db/schema';
 import type { Logger } from '../../logger';
+import { serverEventRow } from '../analytics/events';
 import { PUSH_BIG_RUN_THRESHOLD, PUSH_BIG_RUN_WARNING, PUSH_BUTTON, PUSH_TEMPLATES } from './texts';
 
 /**
@@ -206,13 +207,13 @@ async function recordBatch(
   if (sent.length === 0 && blocked.length === 0) return;
   await db.transaction(async (tx) => {
     if (sent.length > 0) {
-      await tx.insert(events).values(
-        sent.map((s) => ({
-          userId: s.userId,
-          name: 'push_sent',
-          props: { template: s.template, date: s.date },
-        })),
-      );
+      await tx
+        .insert(events)
+        .values(
+          sent.map((s) =>
+            serverEventRow(s.userId, 'push_sent', { template: s.template, date: s.date }),
+          ),
+        );
     }
     if (blocked.length > 0) {
       // 403: бот заблокирован. Пуши выключаем, пока она сама не вернётся (/start или настройки).

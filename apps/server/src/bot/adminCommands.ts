@@ -3,7 +3,7 @@ import type { Bot, Context } from 'grammy';
 import type { Db } from '../db/client';
 import type { Logger } from '../logger';
 import { getBalances, grant } from '../modules/credits/credits';
-import { recordEvent } from '../modules/events/events';
+import { track } from '../modules/analytics/events';
 import type { PaymentsApi } from '../modules/payments/api';
 import { listUserPayments, refund } from '../modules/payments/payments';
 import { getUser } from '../modules/users/users';
@@ -114,7 +114,7 @@ export function registerAdminCommands(bot: Bot, deps: AdminCommandsDeps): void {
       }
       await db.transaction(async (tx) => {
         await grant(tx, { userId, creditKind: kind, amount: n, reason: 'admin' });
-        await recordEvent(tx, userId, 'admin_grant', {
+        await track(tx, userId, 'admin_grant', {
           credit_kind: kind,
           amount: n,
           admin_id: adminId,

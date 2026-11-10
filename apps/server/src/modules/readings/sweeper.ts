@@ -2,7 +2,7 @@ import { and, inArray, sql } from 'drizzle-orm';
 import type { DbOrTx } from '../../db/client';
 import { readings } from '../../db/schema';
 import { refundForFailed } from '../credits/credits';
-import { recordEvent } from '../events/events';
+import { track } from '../analytics/events';
 import type { ReadingBus } from './bus';
 import { ACTIVE_STATUSES } from './readings';
 
@@ -50,7 +50,7 @@ export async function sweepStuck(
     const out: SweptReading[] = [];
     for (const r of rows) {
       const refunded = await refundForFailed(tx, r.id);
-      await recordEvent(tx, r.userId, 'reading_failed', { kind: r.kind, code: 'stuck' });
+      await track(tx, r.userId, 'reading_failed', { kind: r.kind, code: 'stuck' });
       out.push({ ...r, refunded });
     }
     return out;
