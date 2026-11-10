@@ -77,7 +77,7 @@ export function Ask() {
     if (out.status === 'created') {
       void navigate(`/readings/${out.reading.id}`, {
         replace: true,
-        state: readingNavState({ fresh: true, question: asked }),
+        state: readingNavState({ fresh: true }),
       });
     } else if (out.status === 'error') {
       toast.show(toPortraitError(out.error).message, 'error');

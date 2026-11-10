@@ -2,7 +2,7 @@ import type { Reading } from '@ezokot/contracts';
 import { FOLLOWUP_PARENT_KINDS, getSku } from '@ezokot/core/browser';
 import { useQuery } from '@tanstack/react-query';
 import { m } from 'framer-motion';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import { api } from '../../api/client';
 import { useLiveReading } from '../../api/live';
@@ -49,6 +49,18 @@ export function ReadingScreen() {
   });
   const live = useLiveReading(q.data?.reading ?? null);
   const r = live.reading;
+  // Нормализованный вопрос отдаёт только `GET /readings/:id`: в `done` стрима его нет.
+  const question = q.data?.reading.question ?? null;
+  // `fresh` из навигации — только на первый показ: сбрасываем в history.state, чтобы
+  // перезапуск и возврат назад не проигрывали переворот снова.
+  const [freshId, setFreshId] = useState<string | null>(nav.fresh ? id : null);
+  const fresh = nav.fresh === true || freshId === id;
+  const { pathname, search, hash } = location;
+  useEffect(() => {
+    if (!nav.fresh) return;
+    setFreshId(id);
+    void navigate({ pathname, search, hash }, { replace: true, state: null });
+  }, [nav.fresh, id, navigate, pathname, search, hash]);
 
   if (q.isPending) {
     return (
@@ -84,9 +96,9 @@ export function ReadingScreen() {
         <div className="caps caps-on-art">
           {KIND_LABELS[r.kind]} · {historyDate(r.created_at, new Date(), me.data?.tz)}
         </div>
-        {nav.question && <h1 className="title-on-art mt-1 text-[32px]">«{nav.question}»</h1>}
+        {question && <h1 className="title-on-art mt-1 text-[32px]">«{question}»</h1>}
       </header>
-      <ReadingBody key={r.id} reading={r} live={live} fresh={nav.fresh === true} />
+      <ReadingBody key={r.id} reading={r} live={live} fresh={fresh} />
     </Screen>
   );
 }
@@ -109,7 +121,9 @@ function ReadingBody({
   const [revealed, setRevealed] = useState(!fresh || cards.length === 0);
   const done = r.output !== null;
   const tarotParent = FOLLOWUP_PARENT_KINDS.includes(r.kind);
-  const upsell = done && r.question_id !== null && (tarotParent || r.kind === 'yesno');
+  /** Кризисное уточнение: на экране больше ничего не продаём (business-processes 2.9). */
+  const [crisis, setCrisis] = useState(false);
+  const upsell = !crisis && done && r.question_id !== null && (tarotParent || r.kind === 'yesno');
 
   return (
     <>
@@ -149,10 +163,8 @@ function ReadingBody({
           transition={{ duration: 0.45, ease: 'easeOut' }}
         >
           {verdict && (
-            <div
-              className="title-on-art text-center font-display text-[46px] leading-none font-bold italic"
-              aria-label={`Ответ: ${VERDICT_LABELS[verdict]}`}
-            >
+            <div className="title-on-art text-center font-display text-[46px] leading-none font-bold italic">
+              <span className="sr-only">Ответ: </span>
               {VERDICT_LABELS[verdict]}
             </div>
           )}
@@ -171,7 +183,7 @@ function ReadingBody({
               bodyLabel={r.kind === 'daily_card' ? 'энергия дня' : 'толкование'}
             />
           )}
-          {done && tarotParent && <Followups parent={r} />}
+          {done && tarotParent && <Followups parent={r} onCrisis={() => setCrisis(true)} />}
           {upsell && (
             <Card variant="solid" label="хочешь точнее?">
               <p className="m-0 mb-3">

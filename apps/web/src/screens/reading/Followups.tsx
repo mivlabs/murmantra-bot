@@ -1,7 +1,7 @@
 import { QUESTION_MAX, QUESTION_MIN, type Reading } from '@ezokot/contracts';
 import { getSku } from '@ezokot/core/browser';
 import { useQuery } from '@tanstack/react-query';
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import { api } from '../../api/client';
 import { useLiveReading } from '../../api/live';
 import { useMe } from '../../app/me';
@@ -22,6 +22,9 @@ import { FOLLOWUPS_PER_PARENT, followupsLeft, followupsOf } from './thread';
 /** Цена пакета для показа (`/catalog` на сервере нет). Сумму инвойса считает сервер. */
 const PACK_STARS = getSku('followup5').stars;
 
+/** Уточнений к одному раскладу не больше 5 (упавшие не в счёт): берём с запасом. */
+const FOLLOWUPS_LIST_LIMIT = 20;
+
 type Refused = Extract<AskStep, { step: 'refused' }>;
 
 /**
@@ -29,7 +32,14 @@ type Refused = Extract<AskStep, { step: 'refused' }>;
  * `POST /questions` (safety), потом `POST /readings {kind: followup}` через `usePaidReading`:
  * есть кредит `followup` — списывается, нет — шторка пакета «5 уточнений» и оплата.
  */
-export function Followups({ parent }: { parent: Reading }) {
+export function Followups({
+  parent,
+  onCrisis,
+}: {
+  parent: Reading;
+  /** Уточнение оказалось кризисным: экран расклада убирает всё платное. */
+  onCrisis?: () => void;
+}) {
   const me = useMe();
   const toast = useToast();
   const paid = usePaidReading();
@@ -41,12 +51,15 @@ export function Followups({ parent }: { parent: Reading }) {
   const [refused, setRefused] = useState<Refused | null>(null);
   /** Созданные в этом заходе: их ещё нет в кэше списка. */
   const [added, setAdded] = useState<Reading[]>([]);
-  /** Тексты уточнений этого захода (в reading текста вопроса нет). */
+  /** Тексты уточнений этого захода: у созданных (ответ POST) поля `question` нет. */
   const [texts, setTexts] = useState<Record<string, string>>({});
+  /** Вопрос последней неуспешной попытки: тот же текст не создаёт новый question_id. */
+  const lastAsk = useRef<{ text: string; questionId: string } | null>(null);
 
   const q = useQuery({
     queryKey: ['followups', parent.id],
-    queryFn: ({ signal }) => api.listReadings({ kind: 'followup', limit: 50 }, signal),
+    queryFn: ({ signal }) =>
+      api.listReadings({ parent_id: parent.id, limit: FOLLOWUPS_LIST_LIMIT }, signal),
   });
   const list = followupsOf([...(q.data?.items ?? []), ...added], parent.id);
   const left = followupsLeft(list);
@@ -63,17 +76,24 @@ export function Followups({ parent }: { parent: Reading }) {
       return;
     }
     setRefused(null);
-    setAsking(true);
     let questionId: string;
-    try {
-      questionId = (await api.ask(t)).question_id;
-    } catch (err) {
-      const step = askStepFromError(err);
-      if (step.step === 'refused') setRefused(step);
-      else if (step.step === 'error') toast.show(step.error.message, 'error');
-      return;
-    } finally {
-      setAsking(false);
+    if (lastAsk.current?.text === t) {
+      questionId = lastAsk.current.questionId;
+    } else {
+      setAsking(true);
+      try {
+        questionId = (await api.ask(t)).question_id;
+        lastAsk.current = { text: t, questionId };
+      } catch (err) {
+        const step = askStepFromError(err);
+        if (step.step === 'refused') {
+          setRefused(step);
+          if (step.crisis) onCrisis?.();
+        } else if (step.step === 'error') toast.show(step.error.message, 'error');
+        return;
+      } finally {
+        setAsking(false);
+      }
     }
     const out = await paid.run(
       { kind: 'followup', question_id: questionId, parent_id: parent.id },
@@ -81,6 +101,7 @@ export function Followups({ parent }: { parent: Reading }) {
     );
     if (!out) return;
     if (out.status === 'created') {
+      lastAsk.current = null;
       setAdded((a) => [...a, out.reading]);
       setTexts((x) => ({ ...x, [out.reading.id]: t }));
       setDraft('');
@@ -189,9 +210,9 @@ function FollowupThread({
     <ol className="m-0 flex list-none flex-col gap-2.5 p-0">
       {list.map((r) => (
         <li key={r.id} className="flex flex-col gap-2">
-          {texts[r.id] && (
+          {(texts[r.id] ?? r.question) && (
             <div className="ml-10 self-end rounded-[16px] rounded-br-[6px] bg-ink px-3.5 py-2.5 text-[15px] text-paper">
-              {texts[r.id]}
+              {texts[r.id] ?? r.question}
             </div>
           )}
           <FollowupAnswer reading={r} />

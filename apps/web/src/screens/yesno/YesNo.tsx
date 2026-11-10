@@ -43,6 +43,8 @@ export function YesNo() {
   const [asked, setAsked] = useState('');
   const [step, setStep] = useState<YesNoStep>({ step: 'form' });
   const offer = useRef<YesNoOffer | null>(null);
+  /** Текст, для которого получен `offer`: тот же вопрос после отказа от оплаты не создаёт новый question_id. */
+  const offerText = useRef<string | null>(null);
   const [revealed, setRevealed] = useState(false);
 
   const reading = step.step === 'result' ? step.reading : null;
@@ -86,12 +88,19 @@ export function YesNo() {
       return;
     }
     setAsked(q);
+    // Тот же текст после неуспешной попытки: тот же question_id и тот же ключ намерения,
+    // иначе после оплаты без кредита открылся бы второй инвойс.
+    if (offer.current && offerText.current === q) {
+      void create(offer.current);
+      return;
+    }
     setStep({ step: 'asking' });
     api
       .ask(q)
       .then((res) => {
         const o = yesNoOffer(res);
         offer.current = o;
+        offerText.current = o ? q : null;
         if (!o) {
           setStep({ step: 'not_yesno' });
           return;
@@ -105,6 +114,7 @@ export function YesNo() {
     setText('');
     setAsked('');
     offer.current = null;
+    offerText.current = null;
     setStep({ step: 'form' });
   };
 
@@ -115,9 +125,12 @@ export function YesNo() {
     <Screen veil="dim">
       <header className="mt-1">
         <div className="caps caps-on-art">да или нет · одна карта</div>
-        <h1 className="title-on-art mt-1 text-[38px]">
-          {onForm ? 'спроси коротко' : asked ? `«${asked}»` : 'да или нет'}
-        </h1>
+        {/* Кризисный текст не повторяем крупным заголовком с вопросом. */}
+        {!(step.step === 'refused' && step.crisis) && (
+          <h1 className="title-on-art mt-1 text-[38px]">
+            {onForm ? 'спроси коротко' : asked ? `«${asked}»` : 'да или нет'}
+          </h1>
+        )}
       </header>
 
       {onForm && (
@@ -226,9 +239,10 @@ export function YesNo() {
             >
               {verdict && (
                 <div
+                  role="status"
                   className="title-on-art text-center font-display text-[46px] leading-none font-bold italic"
-                  aria-label={`Ответ: ${VERDICT_LABELS[verdict]}`}
                 >
+                  <span className="sr-only">Ответ: </span>
                   {VERDICT_LABELS[verdict]}
                 </div>
               )}
