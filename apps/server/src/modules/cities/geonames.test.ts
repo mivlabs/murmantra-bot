@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { citiesSeedPath } from './cities';
 import {
   buildSeed,
+  MAX_ALIASES,
   decodeSeed,
   encodeSeed,
   parseAltNameLine,
@@ -103,6 +104,21 @@ describe('GeoNames', () => {
     expect(spb.aliases).toEqual(expect.arrayContaining(['Ленинград', 'Питер', 'СПб']));
     // без русского названия остаётся английское
     expect(rows.find((r) => r.id === 4)?.name_ru).toBe('Lyon');
+  });
+
+  it('ручные алиасы всегда в сиде и первыми, лимит только для алиасов GeoNames', () => {
+    const spb = parseCityLine(
+      cityLine(1, 'Saint Petersburg', 'PPLA', 'RU', 5_000_000, 'Europe/Moscow'),
+    )!;
+    const geo = Array.from({ length: 15 }, (_, i) =>
+      parseAltNameLine(`${i + 10}	1	ru	Старое имя ${i}						`)!,
+    );
+    geo.push(parseAltNameLine('99	1	ru	Санкт-Петербург	1					')!);
+    const [row] = buildSeed([spb], new Map([[1, geo]]));
+    expect(row!.name_ru).toBe('Санкт-Петербург');
+    expect(row!.aliases.slice(0, 4)).toEqual(['Питер', 'СПб', 'Петербург', 'Ленинград']);
+    expect(row!.aliases).toHaveLength(4 + MAX_ALIASES);
+    expect(new Set(row!.aliases).size).toBe(row!.aliases.length);
   });
 
   it('сид кодируется и читается обратно', () => {

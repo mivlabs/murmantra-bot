@@ -27,8 +27,11 @@ export const CIS_COUNTRIES: ReadonlySet<string> = new Set([
 /** Вне СНГ берём столицы (`PPLC`) и города больше этого населения. */
 export const BIG_CITY_POPULATION = 500_000;
 
-/** Алиасов на город не больше (разговорные, исторические, сокращения). */
-const MAX_ALIASES = 12;
+/**
+ * Алиасов из GeoNames на город не больше (разговорные, исторические, сокращения).
+ * Ручные `MANUAL_ALIASES` в лимит не входят и идут первыми.
+ */
+export const MAX_ALIASES = 12;
 
 export interface GeoCity {
   id: number;
@@ -160,9 +163,10 @@ export function buildSeed(
     if (!isSelected(c)) continue;
     const alts = altNames.get(c.id) ?? [];
     const nameRu = pickNameRu(c, alts);
-    const aliases = new Set<string>();
-    for (const a of alts) if (a.name !== nameRu) aliases.add(a.name);
-    for (const a of MANUAL_ALIASES[`${c.country}:${nameRu}`] ?? []) aliases.add(a);
+    const manual = (MANUAL_ALIASES[`${c.country}:${nameRu}`] ?? []).filter((a) => a !== nameRu);
+    const geo = new Set<string>();
+    for (const a of alts) if (a.name !== nameRu && !manual.includes(a.name)) geo.add(a.name);
+    const aliases = [...new Set(manual), ...[...geo].slice(0, MAX_ALIASES)];
     rows.push({
       id: c.id,
       name_ru: nameRu,
@@ -172,7 +176,7 @@ export function buildSeed(
       lon: c.lon,
       tz: c.tz,
       population: Math.round(c.population),
-      aliases: [...aliases].slice(0, MAX_ALIASES),
+      aliases,
     });
   }
   return rows.sort((a, b) => b.population - a.population || a.id - b.id);
