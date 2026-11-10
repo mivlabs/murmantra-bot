@@ -32,7 +32,11 @@ export function History() {
   const q = useInfiniteQuery({
     queryKey: HISTORY_KEY,
     queryFn: ({ pageParam, signal }) =>
-      api.listReadings({ limit: PAGE, ...(pageParam ? { cursor: pageParam } : {}) }, signal),
+      // Уточнения живут внутри своего расклада, в общей ленте их нет.
+      api.listReadings(
+        { limit: PAGE, exclude_kind: 'followup', ...(pageParam ? { cursor: pageParam } : {}) },
+        signal,
+      ),
     initialPageParam: '' as string,
     getNextPageParam: (last) => last.next_cursor ?? undefined,
     staleTime: 0,

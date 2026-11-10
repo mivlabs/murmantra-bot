@@ -131,11 +131,19 @@ export function createApiClient(opts: ApiClientOptions = {}) {
     createReading: (body: CreateReadingRequest) =>
       request<ReadingResponse>('POST', '/readings', body),
     listReadings: (
-      q: { kind?: ReadingKind; limit?: number; cursor?: string },
+      q: {
+        kind?: ReadingKind;
+        exclude_kind?: ReadingKind;
+        parent_id?: string;
+        limit?: number;
+        cursor?: string;
+      },
       signal?: AbortSignal,
     ) => {
       const qs = new URLSearchParams();
       if (q.kind) qs.set('kind', q.kind);
+      if (q.exclude_kind) qs.set('exclude_kind', q.exclude_kind);
+      if (q.parent_id) qs.set('parent_id', q.parent_id);
       if (q.limit) qs.set('limit', String(q.limit));
       if (q.cursor) qs.set('cursor', q.cursor);
       // qs.size нет в старых WebView iOS: проверяем строку.
