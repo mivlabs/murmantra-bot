@@ -27,6 +27,10 @@ describe('sign and degree', () => {
   it('normalizes and splits longitude', () => {
     expect(norm360(-30)).toBe(330);
     expect(norm360(720)).toBe(0);
+    expect(norm360(-1e-15)).toBe(0);
+    expect(norm360(-1e-13)).toBeLessThan(360);
+    expect(norm360(-0)).toBe(0);
+    expect(norm360(359.9999)).toBeCloseTo(359.9999);
     expect(signOf(0)).toBe('aries');
     expect(signOf(29.999)).toBe('aries');
     expect(signOf(30)).toBe('taurus');

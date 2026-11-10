@@ -25,9 +25,12 @@ export type Sign = (typeof SIGNS)[number];
 export type Element = 'fire' | 'earth' | 'air' | 'water';
 
 /** Приводит угол к [0, 360). */
+/** Угол в [0, 360). Отрицательный хвост вроде `-1e-15` даёт `x + 360 === 360`: это 0. */
 export function norm360(deg: number): number {
   const x = deg % 360;
-  return x < 0 ? x + 360 : x;
+  if (x >= 0) return x + 0; // + 0 превращает -0 в 0
+  const y = x + 360;
+  return y >= 360 ? 0 : y;
 }
 
 export function signIndexOf(lon: number): number {
