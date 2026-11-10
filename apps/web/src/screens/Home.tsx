@@ -14,7 +14,7 @@ import { dayLabel, greeting, zonedParts } from '../lib/day';
 import { dailyTile, yesNoTile } from '../lib/home';
 import { balanceItems } from '../lib/readings';
 import { useFullMatrix } from './matrix/useFullMatrix';
-import { ASK_PATH, DAILY_PATH, HISTORY_PATH, YESNO_PATH } from './paths';
+import { ASK_PATH, DAILY_PATH, HISTORY_PATH, SETTINGS_PATH, YESNO_PATH } from './paths';
 
 // Цены для показа (как на портрете: `/catalog` на сервере ещё нет). Списывает и считает сервер.
 const YESNO_STARS = getSku('yesno_extra').stars;
@@ -128,9 +128,19 @@ export function Home() {
           onClick={() => void navigate(PORTRAIT_PATH)}
         />
 
-        <Button variant="secondary" onClick={() => void navigate(HISTORY_PATH)}>
-          История раскладов
-        </Button>
+        <div className="grid grid-cols-[1fr_auto] gap-2">
+          <Button variant="secondary" onClick={() => void navigate(HISTORY_PATH)}>
+            История раскладов
+          </Button>
+          <Button
+            variant="secondary"
+            className="w-auto px-4"
+            aria-label="Настройки"
+            onClick={() => void navigate(SETTINGS_PATH)}
+          >
+            ⚙︎
+          </Button>
+        </div>
 
         {import.meta.env.DEV && (
           <Link to="/dev/kit" className="caps caps-on-art text-center underline">

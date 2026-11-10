@@ -8,7 +8,14 @@ import { Screen } from '../components/Screen';
 import { ToastProvider } from '../components/Toast';
 import { Home } from '../screens/Home';
 import { NotFound } from '../screens/NotFound';
-import { ASK_PATH, DAILY_PATH, HISTORY_PATH, READING_PATH, YESNO_PATH } from '../screens/paths';
+import {
+  ASK_PATH,
+  DAILY_PATH,
+  HISTORY_PATH,
+  READING_PATH,
+  SETTINGS_PATH,
+  YESNO_PATH,
+} from '../screens/paths';
 import { TelegramBackButton } from './BackButton';
 import { Gate, ONBOARDING_PATH, PORTRAIT_PATH } from './Gate';
 
@@ -24,6 +31,9 @@ const YesNo = lazy(() => import('../screens/yesno/YesNo').then((m) => ({ default
 const Ask = lazy(() => import('../screens/ask/Ask').then((m) => ({ default: m.Ask })));
 const History = lazy(() =>
   import('../screens/history/History').then((m) => ({ default: m.History })),
+);
+const Settings = lazy(() =>
+  import('../screens/settings/Settings').then((m) => ({ default: m.Settings })),
 );
 const ReadingScreen = lazy(() =>
   import('../screens/reading/ReadingScreen').then((m) => ({ default: m.ReadingScreen })),
@@ -63,6 +73,7 @@ export function App() {
                   <Route path={ASK_PATH} element={<Ask />} />
                   <Route path={HISTORY_PATH} element={<History />} />
                   <Route path={READING_PATH} element={<ReadingScreen />} />
+                  <Route path={SETTINGS_PATH} element={<Settings />} />
                 </Route>
                 <Route path="*" element={<NotFound />} />
               </Routes>
