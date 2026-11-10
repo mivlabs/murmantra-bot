@@ -51,8 +51,14 @@ export const cities = pgTable(
     lon: doublePrecision('lon').notNull(),
     tz: text('tz').notNull(),
     population: integer('population').notNull(),
+    // Строка поиска: русское название и алиасы («питер», «спб») в нижнем регистре, ё → е,
+    // дефисы → пробелы (modules/cities/normalize.ts). Заполняет загрузчик сида.
+    search: text('search').notNull().default(''),
   },
-  (t) => [index('cities_name_ru_trgm_idx').using('gin', t.nameRu.op('gin_trgm_ops'))],
+  (t) => [
+    index('cities_name_ru_trgm_idx').using('gin', t.nameRu.op('gin_trgm_ops')),
+    index('cities_search_trgm_idx').using('gin', t.search.op('gin_trgm_ops')),
+  ],
 );
 
 export const users = pgTable('users', {

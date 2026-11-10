@@ -1,0 +1,189 @@
+import { gunzipSync, gzipSync } from 'node:zlib';
+import { z } from 'zod';
+
+/**
+ * Справочник городов из дампа GeoNames (CC BY 4.0, https://www.geonames.org/):
+ * `cities15000.txt` (города от 15 тыс. жителей) и `alternateNamesV2.txt` (русские названия).
+ * Здесь только чистые функции разбора и отбора; скачивание и загрузка в БД в
+ * `scripts/cities-import.ts` и `cities.ts`.
+ */
+
+/** СНГ и бывший СССР без Балтии: все города из cities15000. */
+export const CIS_COUNTRIES: ReadonlySet<string> = new Set([
+  'RU',
+  'BY',
+  'UA',
+  'KZ',
+  'UZ',
+  'KG',
+  'TJ',
+  'TM',
+  'AZ',
+  'AM',
+  'GE',
+  'MD',
+]);
+
+/** Вне СНГ берём столицы (`PPLC`) и города больше этого населения. */
+export const BIG_CITY_POPULATION = 500_000;
+
+/** Алиасов на город не больше (разговорные, исторические, сокращения). */
+const MAX_ALIASES = 12;
+
+export interface GeoCity {
+  id: number;
+  name: string;
+  lat: number;
+  lon: number;
+  featureCode: string;
+  country: string;
+  population: number;
+  tz: string;
+}
+
+export interface GeoAltName {
+  geonameId: number;
+  lang: string;
+  name: string;
+  preferred: boolean;
+  short: boolean;
+  colloquial: boolean;
+  historic: boolean;
+}
+
+export const citySeedRow = z.object({
+  id: z.number().int().positive(),
+  name_ru: z.string().min(1),
+  name_en: z.string().min(1),
+  country: z.string().length(2),
+  lat: z.number().min(-90).max(90),
+  lon: z.number().min(-180).max(180),
+  tz: z.string().min(1),
+  population: z.number().int().nonnegative(),
+  aliases: z.array(z.string()),
+});
+export type CitySeedRow = z.infer<typeof citySeedRow>;
+
+/** Строка `cities15000.txt` (geoname table, 19 колонок через табуляцию). null: битая строка. */
+export function parseCityLine(line: string): GeoCity | null {
+  const f = line.split('\t');
+  if (f.length < 18) return null;
+  const id = Number(f[0]);
+  const lat = Number(f[4]);
+  const lon = Number(f[5]);
+  const population = Number(f[14]);
+  const tz = f[17] ?? '';
+  if (!Number.isInteger(id) || !Number.isFinite(lat) || !Number.isFinite(lon) || !tz) return null;
+  return {
+    id,
+    name: f[1] ?? '',
+    lat,
+    lon,
+    featureCode: f[7] ?? '',
+    country: f[8] ?? '',
+    population: Number.isFinite(population) ? population : 0,
+    tz,
+  };
+}
+
+/** Строка `alternateNamesV2.txt`. Нужны только русские названия, остальное отбрасываем (null). */
+export function parseAltNameLine(line: string, lang = 'ru'): GeoAltName | null {
+  const f = line.split('\t');
+  if (f.length < 8 || f[2] !== lang) return null;
+  const geonameId = Number(f[1]);
+  const name = (f[3] ?? '').trim();
+  if (!Number.isInteger(geonameId) || !name) return null;
+  return {
+    geonameId,
+    lang,
+    name,
+    preferred: f[4] === '1',
+    short: f[5] === '1',
+    colloquial: f[6] === '1',
+    historic: f[7] === '1',
+  };
+}
+
+export function isSelected(c: GeoCity): boolean {
+  return (
+    CIS_COUNTRIES.has(c.country) || c.featureCode === 'PPLC' || c.population > BIG_CITY_POPULATION
+  );
+}
+
+/**
+ * Ручные алиасы поверх GeoNames (там разговорных форм мало): ключ `страна:русское название`.
+ * Ключ по названию, а не по geonameid, чтобы список переживал пересборку сида.
+ */
+export const MANUAL_ALIASES: Readonly<Record<string, readonly string[]>> = {
+  'RU:Москва': ['Мск'],
+  'RU:Санкт-Петербург': ['Питер', 'СПб', 'Петербург', 'Ленинград'],
+  'RU:Екатеринбург': ['Екб', 'Ебург', 'Свердловск'],
+  'RU:Новосибирск': ['Нск', 'Новосиб'],
+  'RU:Нижний Новгород': ['Нижний', 'Горький'],
+  'RU:Ростов-на-Дону': ['Ростов'],
+  'RU:Набережные Челны': ['Челны'],
+  'RU:Великий Новгород': ['Новгород'],
+  'RU:Петропавловск-Камчатский': ['Петропавловск', 'Камчатка'],
+  'RU:Самара': ['Куйбышев'],
+  'RU:Тольятти': ['Тлт'],
+  'RU:Краснодар': ['Кдр'],
+  'RU:Владивосток': ['Влад'],
+  'KZ:Алматы': ['Алма-Ата', 'Алмата'],
+  'KZ:Астана': ['Нур-Султан', 'Акмола', 'Целиноград'],
+  'KZ:Шымкент': ['Чимкент'],
+  'KZ:Усть-Каменогорск': ['Оскемен'],
+  'KZ:Семей': ['Семипалатинск'],
+  'KZ:Актобе': ['Актюбинск'],
+  'KG:Бишкек': ['Фрунзе'],
+  'UA:Днепр': ['Днепропетровск'],
+  'MD:Кишинёв': ['Кишинев'],
+  'US:Нью-Йорк': ['Нью Йорк', 'НЙ'],
+  'IN:Дели': ['Нью-Дели'],
+};
+
+function pickNameRu(c: GeoCity, alts: readonly GeoAltName[]): string {
+  const live = alts.filter((a) => !a.historic);
+  return (
+    live.find((a) => a.preferred && !a.colloquial && !a.short)?.name ??
+    live.find((a) => !a.colloquial && !a.short)?.name ??
+    c.name
+  );
+}
+
+/** Отбор и сборка строк сида. Сортировка по населению (по убыванию), затем по id. */
+export function buildSeed(
+  cities: Iterable<GeoCity>,
+  altNames: ReadonlyMap<number, readonly GeoAltName[]>,
+): CitySeedRow[] {
+  const rows: CitySeedRow[] = [];
+  for (const c of cities) {
+    if (!isSelected(c)) continue;
+    const alts = altNames.get(c.id) ?? [];
+    const nameRu = pickNameRu(c, alts);
+    const aliases = new Set<string>();
+    for (const a of alts) if (a.name !== nameRu) aliases.add(a.name);
+    for (const a of MANUAL_ALIASES[`${c.country}:${nameRu}`] ?? []) aliases.add(a);
+    rows.push({
+      id: c.id,
+      name_ru: nameRu,
+      name_en: c.name,
+      country: c.country,
+      lat: c.lat,
+      lon: c.lon,
+      tz: c.tz,
+      population: Math.round(c.population),
+      aliases: [...aliases].slice(0, MAX_ALIASES),
+    });
+  }
+  return rows.sort((a, b) => b.population - a.population || a.id - b.id);
+}
+
+/** Сид: JSON-массив строк, сжатый gzip (файл `src/db/seed/cities.json.gz` в репо). */
+export function encodeSeed(rows: readonly CitySeedRow[]): Buffer {
+  return gzipSync(Buffer.from(`${JSON.stringify(rows)}\n`, 'utf8'), { level: 9 });
+}
+
+export function decodeSeed(buf: Buffer): CitySeedRow[] {
+  const raw: unknown = JSON.parse(gunzipSync(buf).toString('utf8'));
+  return z.array(citySeedRow).parse(raw);
+}

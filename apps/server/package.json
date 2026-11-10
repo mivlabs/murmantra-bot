@@ -14,7 +14,8 @@
     "db:generate": "drizzle-kit generate",
     "bot:setup": "tsx --env-file-if-exists=../../.env scripts/bot-setup.ts",
     "llm:try": "tsx --env-file-if-exists=../../.env scripts/llm-try.ts",
-    "db:migrate": "tsx --env-file-if-exists=../../.env src/db/migrate.ts"
+    "db:migrate": "tsx --env-file-if-exists=../../.env src/db/migrate.ts",
+    "cities:import": "tsx --env-file-if-exists=../../.env scripts/cities-import.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.7.0",

@@ -15,6 +15,13 @@
       "when": 1794291855564,
       "tag": "0001_readings_started_at",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1794303275248,
+      "tag": "0002_cities_search",
+      "breakpoints": true
     }
   ]
 }

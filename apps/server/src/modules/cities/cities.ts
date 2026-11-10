@@ -1,0 +1,140 @@
+import type { City } from '@ezokot/contracts';
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { eq, inArray, notInArray, sql } from 'drizzle-orm';
+import type { Db, DbOrTx } from '../../db/client';
+import { cities, users } from '../../db/schema';
+import { decodeSeed, type CitySeedRow } from './geonames';
+import { citySearchString, escapeLike, normalizeCityText } from './normalize';
+
+export type CityRow = typeof cities.$inferSelect;
+
+export const CITIES_LIMIT = 10;
+
+/** Сид рядом с этим модулем в исходниках и рядом с `dist/db/migrate.js` в бандле. */
+export const citiesSeedPath = fileURLToPath(
+  new URL('../../db/seed/cities.json.gz', import.meta.url),
+);
+
+export function toCityView(c: CityRow): City {
+  return {
+    id: c.id,
+    name_ru: c.nameRu,
+    name_en: c.nameEn,
+    country: c.country,
+    tz: c.tz,
+    population: c.population,
+  };
+}
+
+/**
+ * Поиск города (`GET /cities?q=`): подстрока или похожесть по триграммам (`%>`, word_similarity)
+ * по строке поиска с алиасами. Сначала те, чьё название начинается с запроса, затем по населению.
+ */
+export async function searchCities(db: DbOrTx, q: string): Promise<City[]> {
+  const n = normalizeCityText(q);
+  if (!n) return [];
+  const like = `%${escapeLike(n)}%`;
+  const prefix = `${escapeLike(n)}%`;
+  const rows = await db
+    .select()
+    .from(cities)
+    .where(sql`(${cities.search} like ${like} escape '\\' or ${cities.search} %> ${n})`)
+    .orderBy(
+      sql`(${cities.search} like ${prefix} escape '\\') desc`,
+      sql`${cities.population} desc`,
+      cities.id,
+    )
+    .limit(CITIES_LIMIT);
+  return rows.map(toCityView);
+}
+
+export async function getCity(db: DbOrTx, id: number): Promise<CityRow | null> {
+  const [row] = await db.select().from(cities).where(eq(cities.id, id));
+  return row ?? null;
+}
+
+export async function readCitiesSeed(path = citiesSeedPath): Promise<CitySeedRow[]> {
+  return decodeSeed(await readFile(path));
+}
+
+export interface SeedLoadResult {
+  upserted: number;
+  /** Устаревшие города, на которые ссылались пользователи: перенесены на город с тем же названием. */
+  remapped: number;
+  deleted: number;
+  /** Устаревшие города, которые не удалось ни перенести, ни удалить (на них ссылаются). */
+  kept: number[];
+}
+
+const BATCH = 500;
+
+/**
+ * Загружает сид в `cities`: upsert по id (geonameid), затем убирает города, которых нет в сиде.
+ * Пользователей с устаревшим городом переносит на город с тем же `name_ru` и страной.
+ * Идемпотентно: повторный запуск ничего не меняет.
+ */
+export async function loadCitiesSeed(
+  db: Db,
+  rows: readonly CitySeedRow[],
+): Promise<SeedLoadResult> {
+  const ids = [...new Set(rows.map((r) => r.id))];
+  if (ids.length !== rows.length) throw new Error('cities seed: повторяющиеся id');
+  return db.transaction(async (tx) => {
+    for (let i = 0; i < rows.length; i += BATCH) {
+      const values = rows.slice(i, i + BATCH).map((r) => ({
+        id: r.id,
+        nameRu: r.name_ru,
+        nameEn: r.name_en,
+        country: r.country,
+        lat: r.lat,
+        lon: r.lon,
+        tz: r.tz,
+        population: r.population,
+        search: citySearchString(r.name_ru, r.aliases),
+      }));
+      await tx
+        .insert(cities)
+        .values(values)
+        .onConflictDoUpdate({
+          target: cities.id,
+          set: {
+            nameRu: sql`excluded.name_ru`,
+            nameEn: sql`excluded.name_en`,
+            country: sql`excluded.country`,
+            lat: sql`excluded.lat`,
+            lon: sql`excluded.lon`,
+            tz: sql`excluded.tz`,
+            population: sql`excluded.population`,
+            search: sql`excluded.search`,
+          },
+        });
+    }
+    if (ids.length === 0) return { upserted: 0, remapped: 0, deleted: 0, kept: [] };
+
+    const stale = await tx.select({ id: cities.id }).from(cities).where(notInArray(cities.id, ids));
+    const staleIds = stale.map((s) => s.id);
+    if (staleIds.length === 0) return { upserted: rows.length, remapped: 0, deleted: 0, kept: [] };
+
+    const remapped = await tx.execute(sql`
+      update ${users} u set city_id = n.id
+      from ${cities} o
+      join ${cities} n on n.name_ru = o.name_ru and n.country = o.country and n.id <> o.id
+      where u.city_id = o.id and o.id in ${staleIds} and n.id in ${ids}`);
+    const referenced = await tx
+      .selectDistinct({ id: users.cityId })
+      .from(users)
+      .where(inArray(users.cityId, staleIds));
+    const kept = referenced.map((r) => r.id).filter((id): id is number => id !== null);
+    const removable = staleIds.filter((id) => !kept.includes(id));
+    if (removable.length > 0) {
+      await tx.delete(cities).where(inArray(cities.id, removable));
+    }
+    return {
+      upserted: rows.length,
+      remapped: remapped.count,
+      deleted: removable.length,
+      kept,
+    };
+  });
+}

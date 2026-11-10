@@ -36,10 +36,13 @@ cities (
   lat        double precision not null,
   lon        double precision not null,
   tz         text not null,
-  population int not null
+  population int not null,
+  search     text not null default ''  -- name_ru + алиасы («питер», «спб»), нормализовано
 )
--- источник: GeoNames cities15000 (CC BY 4.0), фильтр по СНГ + столицы мира
+-- источник: GeoNames cities15000 + alternateNames (CC BY 4.0), фильтр: СНГ + столицы мира
+-- + города > 500 тыс. Сид apps/server/src/db/seed/cities.json.gz, грузится в db:migrate.
 create index on cities using gin (name_ru gin_trgm_ops);
+create index on cities using gin (search gin_trgm_ops);
 ```
 
 ## Расклады и результаты
