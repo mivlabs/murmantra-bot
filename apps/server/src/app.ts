@@ -7,6 +7,7 @@ import type { Logger } from './logger';
 import { requestMiddleware } from './middleware/request';
 import { apiRoutes } from './routes/api';
 import { healthRoutes } from './routes/health';
+import { orderRoutes } from './routes/orders';
 import { readingRoutes } from './routes/readings';
 import { staticRoutes } from './routes/static';
 import { createServices, type AppServices } from './services';
@@ -34,6 +35,10 @@ export function createApp({ db, logger, webDist, auth = {}, botWebhook, services
 
   app.route('/', healthRoutes(db));
   app.route('/api', apiRoutes({ db, auth }));
+  app.route(
+    '/api',
+    orderRoutes({ db, auth, ...(svc.payments ? { payments: svc.payments } : {}) }),
+  );
   app.route(
     '/api',
     readingRoutes({

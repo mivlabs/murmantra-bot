@@ -5,6 +5,8 @@ import type { ModelOverrides } from './llm/products';
 import type { AlertOptions } from './llm/spend';
 import type { LlmClient } from './llm/types';
 import type { Logger } from './logger';
+import type { PaymentsApi } from './modules/payments/api';
+import { createOrder } from './modules/payments/payments';
 import { ReadingBus } from './modules/readings/bus';
 import { createRunner, type Runner } from './modules/readings/runner';
 
@@ -18,6 +20,9 @@ export interface AppServices {
   alert?: AlertOptions;
   deck: DeckKind;
   rng?: Rng;
+  /** Bot API для инвойсов и возвратов; без бота `POST /orders` отвечает 503. */
+  payments?: PaymentsApi;
+  /** Ссылка на оплату в ответе 402: создаёт order и инвойс, при сбое null. */
   invoiceUrl?: (userId: number, sku: SkuId) => Promise<string | null>;
 }
 
@@ -33,6 +38,8 @@ export interface ServicesOptions {
   overrides?: ModelOverrides;
   deck?: DeckKind;
   rng?: Rng;
+  payments?: PaymentsApi;
+  /** По умолчанию строится из `payments` через createOrder. */
   invoiceUrl?: (userId: number, sku: SkuId) => Promise<string | null>;
 }
 
@@ -58,6 +65,23 @@ export function createServices(opts: ServicesOptions): AppServices {
     notify,
     ...(alert ? { alert } : {}),
   });
+  const payments = opts.payments;
+  const invoiceUrl =
+    opts.invoiceUrl ??
+    (payments
+      ? async (userId: number, sku: SkuId) => {
+          try {
+            return (await createOrder({ db: opts.db, api: payments }, userId, sku)).invoiceUrl;
+          } catch (err) {
+            // 402 всё равно уйдёт, клиент сможет создать order через POST /orders.
+            opts.logger.warn(
+              { userId, sku, err: err instanceof Error ? err.name : 'unknown' },
+              'invoice link for 402 failed',
+            );
+            return null;
+          }
+        }
+      : undefined);
   return {
     llm,
     bus,
@@ -67,6 +91,7 @@ export function createServices(opts: ServicesOptions): AppServices {
     deck: opts.deck ?? 'majors',
     ...(alert ? { alert } : {}),
     ...(opts.rng ? { rng: opts.rng } : {}),
-    ...(opts.invoiceUrl ? { invoiceUrl: opts.invoiceUrl } : {}),
+    ...(payments ? { payments } : {}),
+    ...(invoiceUrl ? { invoiceUrl } : {}),
   };
 }

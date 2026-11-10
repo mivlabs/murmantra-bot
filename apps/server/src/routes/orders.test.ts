@@ -1,0 +1,88 @@
+import pino from 'pino';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createApp } from '../app';
+import { orders } from '../db/schema';
+import { completeOnboarding, upsertUser } from '../modules/users/users';
+import { createServices } from '../services';
+import { setupTestDb } from '../test/db';
+import { FakePaymentsApi } from '../test/payments';
+
+vi.setConfig({ testTimeout: 120_000 });
+const USER = 100;
+const logger = pino({ level: 'silent' });
+const t = await setupTestDb();
+afterAll(t.close);
+
+let api: FakePaymentsApi;
+const build = (withPayments = true) =>
+  createApp({
+    db: t.db,
+    logger,
+    auth: { devUserId: USER },
+    services: createServices({ db: t.db, logger, ...(withPayments ? { payments: api } : {}) }),
+  });
+
+beforeEach(async () => {
+  await t.reset();
+  api = new FakePaymentsApi();
+  await upsertUser(t.db, { id: USER, first_name: 'Маша' }, null);
+  await completeOnboarding(t.db, USER, { display_name: 'Маша', birth_date: '1990-05-17' });
+});
+
+const post = (app: ReturnType<typeof build>, path: string, body: unknown) =>
+  app.request(path, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+
+describe('POST /api/orders', () => {
+  it('создаёт order по SKU и отдаёт invoice_url', async () => {
+    const res = await post(build(), '/api/orders', { sku: 'followup5' });
+    expect(res.status).toBe(201);
+    const body = (await res.json()) as { order_id: string; invoice_url: string };
+    const [o] = await t.db.select().from(orders);
+    expect(o).toMatchObject({ id: body.order_id, sku: 'followup5', stars: 20, status: 'created' });
+    expect(body.invoice_url).toContain(body.order_id);
+  });
+
+  it('неизвестный SKU и попытка задать цену: 400', async () => {
+    const app = build();
+    expect((await post(app, '/api/orders', { sku: 'week_unlimited' })).status).toBe(400);
+    expect((await post(app, '/api/orders', { sku: 'tarot3', stars: 1 })).status).toBe(400);
+    expect(await t.db.select().from(orders)).toHaveLength(0);
+  });
+
+  it('Telegram не ответил или бот не настроен: 503', async () => {
+    api.failNext = new Error('network');
+    const res = await post(build(), '/api/orders', { sku: 'tarot3' });
+    expect(res.status).toBe(503);
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe('unavailable');
+    expect((await post(build(false), '/api/orders', { sku: 'tarot3' })).status).toBe(503);
+  });
+});
+
+describe('402 из POST /api/readings', () => {
+  it('сразу создаёт order и возвращает invoice_url', async () => {
+    const res = await post(build(), '/api/readings', {
+      kind: 'matrix_full',
+      idempotency_key: 'key-402-matrix',
+    });
+    expect(res.status).toBe(402);
+    const body = (await res.json()) as { sku: string; invoice_url: string | null };
+    expect(body.sku).toBe('matrix_full');
+    const [o] = await t.db.select().from(orders);
+    expect(o).toMatchObject({ sku: 'matrix_full', stars: 99, status: 'created' });
+    expect(body.invoice_url).toContain(o!.id);
+  });
+
+  it('если инвойс не создался, 402 всё равно уходит с invoice_url: null', async () => {
+    api.failNext = new Error('network');
+    const res = await post(build(), '/api/readings', {
+      kind: 'matrix_full',
+      idempotency_key: 'key-402-matrix',
+    });
+    expect(res.status).toBe(402);
+    expect(((await res.json()) as { invoice_url: string | null }).invoice_url).toBeNull();
+  });
+});
