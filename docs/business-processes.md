@@ -159,6 +159,12 @@
 
 Воронка из ТЗ: `app_opened → onboarding_completed → free_result_viewed → paywall_shown → payment_succeeded`, плюс D1 и доля `share_*`. Дашборд в MVP: несколько SQL-запросов, сохранённых в репо (`docs/analytics.sql`), и админ-команда `/stats` в боте.
 
+Кто пишет (кусок 22): клиент через `POST /events` только `onboarding_started`, `free_result_viewed`, `paywall_shown`, `invoice_opened`, `paywall_cancelled`, `share_story`, `share_message`, `push_opened`, `compat_invite_shared`, `referral_link_shared`; остальное пишет сервер (`app_opened` на каждый `/auth`, `onboarding_completed` в транзакции онбординга, `compat_invite_opened {status}` при открытии чужой ссылки совместимости, `compat_paired`). Props проверяются схемой на каждое событие: только виды, SKU, коды и id.
+
+Метрики в `/stats` и отчётах: сутки по Москве; активация = готовый бесплатный reading (кроме хорара) или `free_result_viewed`; D1 = `app_opened` на следующий день после первого входа; платящие и шеринг считаются от активированных; шеринг = `share_*` с результатом `opened|fallback|shared|copied`.
+
+Посевы в каналах: ссылка `MINI_APP_LINK?startapp=src_<name>` (латиница, цифры, `_`, `-`). `start_param` первого входа сохраняется в `users.start_param`, источник в отчётах = `src_<name>`.
+
 ## 5. Данные и персданные
 - Храним: Telegram ID, имя, username, дату рождения, город (без точных координат пользователя), вопросы и результаты.
 - Не храним: время и место рождения, геолокацию, телефон.

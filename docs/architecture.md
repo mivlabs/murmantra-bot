@@ -61,7 +61,7 @@ ezokot/
 ## 3. Компоненты рантайма (один процесс)
 ```
 Telegram ──webhook──▶ /bot/webhook (grammY)
-   │                     ├─ команды /start /terms /paysupport /deleteme /stats /refund /grant /user
+   │                     ├─ команды /start /stop /terms /paysupport /deleteme, админ /stats /spend /refund /grant /user
    │                     ├─ pre_checkout_query  ─▶ payments.validatePreCheckout
    │                     └─ successful_payment  ─▶ payments.fulfill (транзакция: payment + ledger)
    │
@@ -73,7 +73,8 @@ Mini App (web) ──HTTPS──▶ /api/* (Hono)
 cron (node-cron, в том же процессе, pg_advisory_lock):
    ├─ каждые 15 мин: утренние пуши
    ├─ каждые 5 мин: sweeper зависших генераций (pending/generating > 3 мин → failed + возврат кредита)
-   └─ раз в сутки: expire orders > 24 ч
+   ├─ раз в сутки: expire orders > 24 ч
+   └─ 10:00 МСК: отчёт админам за вчера (DAILY_REPORT_CRON)
 ```
 Один инстанс. Горизонтальное масштабирование не закладываем: SSE через in-memory шину работает только при одном инстансе, это осознанное упрощение. При росте шину меняем на Postgres LISTEN/NOTIFY.
 
@@ -103,7 +104,7 @@ cron (node-cron, в том же процессе, pg_advisory_lock):
 | POST | `/referrals/share` | → `{prepared_message_id}` для `shareMessage` (или null) |
 | POST | `/share/:reading_id` | → `{image_url, text, widget_link{url,name}, prepared_message_id}`: PNG 1080×1920 (рендер при первом вызове, дальше `readings.share_image_key`), подпись к сторис, реферальная ссылка для виджета, prepared-сообщение с картинкой для `shareMessage` (или null). Только своё или reading пары; чужой 404, не готовый 409 |
 | GET | `/share/:key.png` | публичная картинка (без авторизации, ключ `<reading_id>-<random>.png`, `Cache-Control: public, max-age=31536000, immutable`) |
-| POST | `/events` | события клиента (батч, белый список имён) |
+| POST | `/events` | `{events: [{name, props, ts?}]}`, 1–20 штук → `{accepted, rejected}`: только клиентские имена из `CLIENT_EVENT_PROPS` (contracts) с верными props, остальное молча отбрасывается; онбординг не нужен; лимит 60 событий/мин на пользователя (429) |
 
 Ошибки: `{error: {code, message}}`, коды `unauthorized`, `not_onboarded`, `payment_required`, `limit_reached`, `safety_refused`, `not_found`, `conflict`, `city_required` (409, хорар без города), `internal`. Рядом с `error` могут идти поля: у `402 payment_required` это `sku` и `invoice_url`, у `422 safety_refused` это `refusal` (текст отказа в формате ответа) и `crisis`. Схемы в `packages/contracts`.
 
@@ -162,6 +163,7 @@ cron (node-cron, в том же процессе, pg_advisory_lock):
 | `LLM_TOTAL_DAILY_ALERT_USD` | по умолчанию 10 |
 | `STORAGE_DIR` | `/data` (Railway Volume) |
 | `PUSH_CRON` | `on`/`off`: cron утренних пушей (пусто: `on` только в production; без бота выключен всегда) |
+| `DAILY_REPORT_CRON` | `on`/`off`: ежедневный отчёт админам в 10:00 МСК (пусто: `on` только в production; без бота выключен) |
 | `DEV_AUTH_USER_ID` | только для локальной разработки |
 
 Окружения: `dev` (локально + отдельный бот `@ezokot_dev_bot`, туннель `cloudflared` для HTTPS Mini App) и `prod` (Railway, @ezokot_bot). Миграции применяются на старте сервиса (`drizzle-kit migrate` в pre-deploy команде Railway).
@@ -171,7 +173,7 @@ cron (node-cron, в том же процессе, pg_advisory_lock):
 ## 10. Наблюдаемость
 - Логи: `pino` JSON в stdout (Railway собирает). Никаких текстов вопросов и дат рождения в логах, только id.
 - Ошибки и алерты: админ-сообщения в Telegram от бота (упавшая генерация, превышение расходов, ошибка оплаты).
-- Метрики продукта: таблица `events` + `/stats` в боте.
+- Метрики продукта: таблица `events` (белый список и схемы props в `modules/analytics/events.ts`, запись через `track`), SQL в `docs/analytics.sql`, в боте `/stats [days]` (сводка против целей MVP), `/spend` (LLM за 7 дней) и отчёт админам в 10:00 МСК.
 
 ## 11. Качество
 - `pnpm check` = typecheck + lint + test во всех пакетах. CI на GitHub Actions на каждый push/PR.
