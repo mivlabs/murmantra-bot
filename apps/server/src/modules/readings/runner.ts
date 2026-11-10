@@ -48,7 +48,10 @@ export function createRunner(deps: RunnerDeps): Runner {
             'runner crashed',
           );
         })
-        .finally(() => active.delete(id));
+        .finally(() => {
+          active.delete(id);
+          deps.bus.discard(id);
+        });
       active.set(id, p);
     },
     async idle() {
@@ -116,6 +119,7 @@ async function saveDone(
     .where(and(eq(readings.id, row.id), eq(readings.status, 'generating')))
     .returning();
   if (saved) deps.bus.done(row.id, toReadingView(saved));
+  // Иначе reading закрыл sweeper (и сам разбудил подписчиков), канал уберёт discard.
 }
 
 async function finishWithFallback(
@@ -136,7 +140,7 @@ async function finishWithFallback(
  */
 export async function failReading(
   deps: Pick<RunnerDeps, 'db' | 'bus' | 'logger' | 'notify'>,
-  row: Pick<ReadingRow, 'id' | 'userId' | 'kind'>,
+  row: Pick<ReadingRow, 'id' | 'userId' | 'kind' | 'source'>,
   code: string,
 ): Promise<boolean> {
   const failed = await deps.db.transaction(async (tx) => {
@@ -149,7 +153,7 @@ export async function failReading(
     return { refunded: await refundForFailed(tx, row.id) };
   });
   if (!failed) return false;
-  deps.bus.fail(row.id);
+  deps.bus.fail(row.id, row.source);
   await recordEvent(deps.db, row.userId, 'reading_failed', { kind: row.kind, code });
   deps.logger.warn({ readingId: row.id, kind: row.kind, code }, 'reading failed');
   try {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ReadingBus, type BusEvent } from './bus';
+import { failedMessage, ReadingBus, type BusEvent } from './bus';
 import { localDate } from './time';
 
 describe('ReadingBus', () => {
@@ -11,8 +11,9 @@ describe('ReadingBus', () => {
     const sub = bus.subscribe('r1', (ev) => got.push(ev));
     expect(sub.snapshot).toBe('Привет, ');
     bus.delta('r1', 'мир');
-    bus.fail('r1');
+    bus.fail('r1', 'credit');
     expect(got.map((e) => e.type)).toEqual(['delta', 'error']);
+    expect(got[1]).toMatchObject({ message: 'Не получилось, кредит вернулся на баланс' });
     expect(bus.size()).toBe(0);
     sub.unsubscribe();
     expect(bus.size()).toBe(0);
@@ -31,6 +32,44 @@ describe('ReadingBus', () => {
     a.unsubscribe();
     b.unsubscribe();
     expect(bus.size()).toBe(0);
+  });
+});
+
+describe('ReadingBus: каналы без утечек', () => {
+  it('delta без begin/subscribe канал не создаёт', () => {
+    const bus = new ReadingBus();
+    bus.delta('ghost', 'текст');
+    expect(bus.size()).toBe(0);
+  });
+
+  it('после fail (sweeper) поздние дельты runner не воскрешают канал', () => {
+    const bus = new ReadingBus();
+    bus.begin('r3');
+    bus.delta('r3', 'a');
+    bus.fail('r3', 'credit'); // sweeper закрыл reading
+    bus.delta('r3', 'b'); // LLM ещё досылает
+    bus.done('r3', {} as never); // saveDone не сохранил, но и done не воскрешает
+    expect(bus.size()).toBe(0);
+    // новый подписчик видит пустой канал, а не хвост старой генерации
+    const sub = bus.subscribe('r3', () => {});
+    expect(sub.snapshot).toBe('');
+    sub.unsubscribe();
+    expect(bus.size()).toBe(0);
+  });
+
+  it('discard убирает канал, оставшийся после оборванной генерации', () => {
+    const bus = new ReadingBus();
+    bus.begin('r4');
+    bus.delta('r4', 'кусок');
+    bus.discard('r4');
+    expect(bus.size()).toBe(0);
+  });
+
+  it('текст ошибки: про кредит только для source=credit', () => {
+    expect(failedMessage('credit')).toContain('кредит вернулся');
+    for (const source of ['free', 'referral', 'admin']) {
+      expect(failedMessage(source)).not.toContain('кредит');
+    }
   });
 });
 

@@ -1,13 +1,18 @@
+import { seededRng } from '@ezokot/core';
 import { eq } from 'drizzle-orm';
+import pino from 'pino';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LOCK_KEYS, runLocked } from '../../cron';
 import { sweeperJob } from '../../cron/jobs';
 import { creditLedger, readings } from '../../db/schema';
 import { setupTestDb } from '../../test/db';
+import { GatedLlm } from '../../test/llm';
 import { consume, getBalance, grant, refundForFailed } from '../credits/credits';
 import { upsertUser } from '../users/users';
 import { ReadingBus } from './bus';
-import { sweepStuck } from './sweeper';
+import { drawTarot } from './compute';
+import { createRunner } from './runner';
+import { afterSweep, sweepStuck } from './sweeper';
 
 const t = await setupTestDb();
 beforeEach(async () => {
@@ -105,5 +110,52 @@ describe('sweepStuck', () => {
     });
     expect(outer).toEqual({ ran: true, result: 'first' });
     expect(inner).toEqual({ ran: false });
+  });
+});
+
+describe('runner после sweeper', () => {
+  it('reading закрыт sweeper посреди генерации: канал в шине не остаётся', async () => {
+    await grant(t.db, { userId: 1, creditKind: 'tarot3', amount: 1, reason: 'admin' });
+    const [r] = await t.db
+      .insert(readings)
+      .values({
+        userId: 1,
+        kind: 'tarot3',
+        source: 'credit',
+        status: 'pending',
+        input: drawTarot('tarot3', seededRng(1), 'majors'),
+      })
+      .returning({ id: readings.id });
+    await t.db.transaction((tx) => consume(tx, 1, 'tarot3', r!.id));
+    const id = r!.id;
+
+    const bus = new ReadingBus();
+    const llm = new GatedLlm('# Тест\nПервый ', 'абзац.\n## Совет\nДа.');
+    const notify = vi.fn(async () => 1);
+    const runner = createRunner({
+      db: t.db,
+      llm,
+      bus,
+      logger: pino({ level: 'silent' }),
+      freeCapUsd: 2,
+      notify,
+    });
+    runner.start(id);
+    for (let i = 0; i < 200 && bus.size() === 0; i++)
+      await new Promise((res) => setTimeout(res, 20));
+    expect(bus.size()).toBe(1);
+
+    const swept = await sweepStuck(t.db, { olderThanMs: 0, now: new Date(Date.now() + 1000) });
+    expect(swept.map((s) => s.id)).toEqual([id]);
+    expect(swept[0]?.source).toBe('credit');
+    await afterSweep(swept, { bus, notify });
+    expect(bus.size()).toBe(0);
+
+    llm.release();
+    await runner.idle();
+    expect(bus.size()).toBe(0);
+    const [row] = await t.db.select().from(readings).where(eq(readings.id, id));
+    expect(row?.status).toBe('failed');
+    expect(await getBalance(t.db, 1, 'tarot3')).toBe(1);
   });
 });

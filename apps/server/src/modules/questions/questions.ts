@@ -1,4 +1,8 @@
-import type { QuestionOption, QuestionResponse } from '@ezokot/contracts';
+import {
+  CreatableReadingKind,
+  type QuestionOption,
+  type QuestionResponse,
+} from '@ezokot/contracts';
 import { CATALOG, DEFAULT_SKU_FOR_CREDIT, READING_CREDIT_KIND } from '@ezokot/core';
 import type { Db } from '../../db/client';
 import { questions } from '../../db/schema';
@@ -108,16 +112,20 @@ async function optionsFor(
     freeUsageToday(deps.db, user, now),
   ]);
   const limits = freeLimitsView(usage);
-  return allowedKindsFor(c).map((kind) => {
-    const creditKind = READING_CREDIT_KIND[kind];
-    if (!creditKind) throw new Error(`no credit kind for ${kind}`);
-    const sku = CATALOG[DEFAULT_SKU_FOR_CREDIT[creditKind]];
-    return {
-      kind,
-      sku: sku.id,
-      stars: sku.stars,
-      free: kind === 'yesno' && limits.yesno_free,
-      has_credit: (balances[creditKind] ?? 0) > 0,
-    };
-  });
+  // Предлагаем только то, что можно создать через POST /readings (хорар появится в куске 17).
+  const creatable = CreatableReadingKind.options as readonly string[];
+  return allowedKindsFor(c)
+    .filter((kind) => creatable.includes(kind))
+    .map((kind) => {
+      const creditKind = READING_CREDIT_KIND[kind];
+      if (!creditKind) throw new Error(`no credit kind for ${kind}`);
+      const sku = CATALOG[DEFAULT_SKU_FOR_CREDIT[creditKind]];
+      return {
+        kind,
+        sku: sku.id,
+        stars: sku.stars,
+        free: kind === 'yesno' && limits.yesno_free,
+        has_credit: (balances[creditKind] ?? 0) > 0,
+      };
+    });
 }

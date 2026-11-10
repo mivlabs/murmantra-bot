@@ -1,4 +1,4 @@
-import { and, inArray, lt } from 'drizzle-orm';
+import { and, inArray, sql } from 'drizzle-orm';
 import type { DbOrTx } from '../../db/client';
 import { readings } from '../../db/schema';
 import { refundForFailed } from '../credits/credits';
@@ -6,13 +6,17 @@ import { recordEvent } from '../events/events';
 import type { ReadingBus } from './bus';
 import { ACTIVE_STATUSES } from './readings';
 
-/** Зависшей считаем генерацию, которая в pending/generating дольше 3 минут (docs/architecture.md раздел 3). */
+/**
+ * Зависшей считаем генерацию, которая в pending/generating дольше 3 минут (docs/architecture.md
+ * раздел 3). Отсчёт от начала текущей попытки: `started_at` после retry, иначе `created_at`.
+ */
 export const STUCK_AFTER_MS = 3 * 60_000;
 
 export interface SweptReading {
   id: string;
   userId: number;
   kind: string;
+  source: string;
   refunded: number;
 }
 
@@ -30,8 +34,19 @@ export async function sweepStuck(
     const rows = await tx
       .update(readings)
       .set({ status: 'failed', completedAt: now })
-      .where(and(inArray(readings.status, [...ACTIVE_STATUSES]), lt(readings.createdAt, border)))
-      .returning({ id: readings.id, userId: readings.userId, kind: readings.kind });
+      .where(
+        and(
+          inArray(readings.status, [...ACTIVE_STATUSES]),
+          // после retry отсчёт от started_at, иначе от created_at
+          sql`coalesce(${readings.startedAt}, ${readings.createdAt}) < ${border.toISOString()}::timestamptz`,
+        ),
+      )
+      .returning({
+        id: readings.id,
+        userId: readings.userId,
+        kind: readings.kind,
+        source: readings.source,
+      });
     const out: SweptReading[] = [];
     for (const r of rows) {
       const refunded = await refundForFailed(tx, r.id);
@@ -48,7 +63,7 @@ export async function afterSweep(
   deps: { bus: ReadingBus; notify: (text: string) => Promise<number> },
 ): Promise<void> {
   if (swept.length === 0) return;
-  for (const r of swept) deps.bus.fail(r.id);
+  for (const r of swept) deps.bus.fail(r.id, r.source);
   const refunded = swept.reduce((s, r) => s + r.refunded, 0);
   const ids = swept
     .slice(0, 10)

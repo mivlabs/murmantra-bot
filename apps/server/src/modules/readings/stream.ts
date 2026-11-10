@@ -1,5 +1,5 @@
 import type { Db } from '../../db/client';
-import type { BusEvent, ReadingBus } from './bus';
+import { failedMessage, type BusEvent, type ReadingBus } from './bus';
 import { getOwnReading, toReadingView, type ReadingRow } from './readings';
 
 /**
@@ -14,8 +14,6 @@ export type StreamEvent =
   | { event: 'ping' };
 
 const TAROT_KINDS = new Set(['daily_card', 'yesno', 'tarot3', 'tarot5', 'followup']);
-
-export const FAILED_MESSAGE = 'Не получилось, кредит вернулся на баланс';
 
 export interface StreamDeps {
   db: Db;
@@ -58,7 +56,10 @@ export async function streamReading(
       return true;
     }
     if (fresh.status === 'failed') {
-      await send({ event: 'error', data: { code: 'generation_failed', message: FAILED_MESSAGE } });
+      await send({
+        event: 'error',
+        data: { code: 'generation_failed', message: failedMessage(fresh.source) },
+      });
       return true;
     }
     return false;

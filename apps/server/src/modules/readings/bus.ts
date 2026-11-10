@@ -5,7 +5,9 @@ import type { Reading } from '@ezokot/contracts';
  * одном инстансе сервера: при росте меняем на Postgres LISTEN/NOTIFY.
  *
  * Канал копит текст, чтобы подключившийся посреди генерации клиент получил уже написанное.
- * После `done`/`fail` канал удаляется: поздние подписчики берут результат из БД.
+ * Канал создают только `begin` (runner) и `subscribe` (SSE). После `done`/`fail` канал
+ * удаляется: поздние подписчики берут результат из БД, а поздние дельты runner'а (reading уже
+ * закрыл sweeper) никуда не пишутся и канал не воскрешают.
  */
 export type BusEvent =
   | { type: 'delta'; text: string }
@@ -13,6 +15,13 @@ export type BusEvent =
   | { type: 'error'; code: string; message: string };
 
 type Listener = (ev: BusEvent) => void;
+
+/** Текст ошибки для клиента: про возврат кредита говорим, только если кредит списывался. */
+export function failedMessage(source: string): string {
+  return source === 'credit'
+    ? 'Не получилось, кредит вернулся на баланс'
+    : 'Не получилось, попробуй ещё раз чуть позже';
+}
 
 interface Channel {
   text: string;
@@ -22,7 +31,7 @@ interface Channel {
 export class ReadingBus {
   private readonly channels = new Map<string, Channel>();
 
-  private channel(id: string): Channel {
+  private ensure(id: string): Channel {
     let ch = this.channels.get(id);
     if (!ch) {
       ch = { text: '', listeners: new Set() };
@@ -33,11 +42,12 @@ export class ReadingBus {
 
   /** Начало генерации: обнуляет накопленный текст (повторный запуск после retry). */
   begin(id: string): void {
-    this.channel(id).text = '';
+    this.ensure(id).text = '';
   }
 
   delta(id: string, text: string): void {
-    const ch = this.channel(id);
+    const ch = this.channels.get(id);
+    if (!ch) return;
     ch.text += text;
     this.emit(ch, { type: 'delta', text });
   }
@@ -46,12 +56,9 @@ export class ReadingBus {
     this.finish(id, { type: 'done', reading });
   }
 
-  fail(
-    id: string,
-    code = 'generation_failed',
-    message = 'Не получилось, кредит вернулся на баланс',
-  ): void {
-    this.finish(id, { type: 'error', code, message });
+  /** `source` reading'а нужен для текста: возврат кредита упоминаем только для `credit`. */
+  fail(id: string, source: string, code = 'generation_failed'): void {
+    this.finish(id, { type: 'error', code, message: failedMessage(source) });
   }
 
   /**
@@ -59,7 +66,7 @@ export class ReadingBus {
    * теряются и не дублируются.
    */
   subscribe(id: string, listener: Listener): { snapshot: string; unsubscribe: () => void } {
-    const ch = this.channel(id);
+    const ch = this.ensure(id);
     ch.listeners.add(listener);
     return {
       snapshot: ch.text,
@@ -70,6 +77,14 @@ export class ReadingBus {
         }
       },
     };
+  }
+
+  /**
+   * Runner закончил: если канал остался (генерация оборвалась без done/fail), убираем его, чтобы
+   * не держать текст в памяти. Подписчики дождутся своего таймаута и прочитают итог из БД.
+   */
+  discard(id: string): void {
+    this.channels.delete(id);
   }
 
   /** Для тестов и диагностики. */
