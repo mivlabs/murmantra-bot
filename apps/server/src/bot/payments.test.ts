@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm';
 import pino from 'pino';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createApp } from '../app';
 import { creditLedger, events, orders, payments, users } from '../db/schema';
 import { getBalance } from '../modules/credits/credits';
 import { createOrder } from '../modules/payments/payments';
@@ -8,7 +9,7 @@ import { upsertUser } from '../modules/users/users';
 import { setupTestDb } from '../test/db';
 import { FakePaymentsApi } from '../test/payments';
 import { createBot } from './index';
-import { PAYMENT_DONE } from './texts';
+import { PAYMENT_DONE, PAYMENT_REJECTED } from './texts';
 
 vi.setConfig({ testTimeout: 120_000 });
 const logger = pino({ level: 'silent' });
@@ -22,9 +23,9 @@ const USER_ID = 100;
 type Call = { method: string; payload: Record<string, unknown> };
 
 /** Бот с перехватом исходящих вызовов Bot API: в Telegram ничего не уходит. */
-function makeBot() {
+function makeBot(db: typeof t.db = t.db) {
   const { bot } = createBot({
-    db: t.db,
+    db,
     logger,
     token: '123456:TEST',
     publicUrl: PUBLIC_URL,
@@ -111,7 +112,7 @@ beforeEach(async () => {
   await upsertUser(t.db, { id: USER_ID, first_name: 'Маша' }, null);
 });
 
-async function newOrder(sku: 'tarot3' | 'horary3' = 'tarot3') {
+async function newOrder(sku: 'tarot3' | 'followup5' = 'tarot3') {
   return (await createOrder({ db: t.db, api: new FakePaymentsApi() }, USER_ID, sku)).orderId;
 }
 
@@ -143,11 +144,11 @@ describe('pre_checkout_query', () => {
 
 describe('successful_payment', () => {
   it('начисляет, пишет пользователю с кнопкой web_app; повтор молча игнорируется', async () => {
-    const id = await newOrder('horary3');
+    const id = await newOrder('followup5');
     const { bot, calls } = makeBot();
-    await bot.handleUpdate(successfulPayment(id, 179, 'ch-1'));
-    await bot.handleUpdate(successfulPayment(id, 179, 'ch-1'));
-    expect(await getBalance(t.db, USER_ID, 'horary')).toBe(3);
+    await bot.handleUpdate(successfulPayment(id, 20, 'ch-1'));
+    await bot.handleUpdate(successfulPayment(id, 20, 'ch-1'));
+    expect(await getBalance(t.db, USER_ID, 'followup')).toBe(5);
     const msgs = byMethod(calls, 'sendMessage');
     expect(msgs).toHaveLength(1);
     expect(msgs[0]!.payload.text).toBe(PAYMENT_DONE);
@@ -165,6 +166,26 @@ describe('successful_payment', () => {
     });
     const toAdmin = byMethod(calls, 'sendMessage').find((c) => c.payload.chat_id === ADMIN_ID);
     expect(toAdmin?.payload.text).toContain('ch-bad');
+  });
+
+  it('автовозврат: CHARGE_ALREADY_REFUNDED от Telegram считается успехом', async () => {
+    const id = await newOrder();
+    const { bot, calls } = makeBot();
+    bot.api.config.use((prev, method, payload, signal) => {
+      if (method === 'refundStarPayment') {
+        return Promise.resolve({
+          ok: false as const,
+          error_code: 400,
+          description: 'Bad Request: CHARGE_ALREADY_REFUNDED',
+        });
+      }
+      return prev(method, payload, signal);
+    });
+    await bot.handleUpdate(successfulPayment(id, 1, 'ch-again'));
+    const toUser = byMethod(calls, 'sendMessage').find((c) => c.payload.chat_id === USER_ID);
+    expect(toUser?.payload.text).toBe(PAYMENT_REJECTED);
+    const toAdmin = byMethod(calls, 'sendMessage').find((c) => c.payload.chat_id === ADMIN_ID);
+    expect(toAdmin?.payload.text).toContain('Звёзды возвращены автоматически.');
   });
 });
 
@@ -202,29 +223,90 @@ describe('админ-команды', () => {
   it('админ из users.is_admin тоже может; /user показывает баланс и charge_id', async () => {
     await upsertUser(t.db, { id: 901, first_name: 'Админ' }, null);
     await t.db.update(users).set({ isAdmin: true }).where(eq(users.id, 901));
-    const id = await newOrder('horary3');
+    const id = await newOrder('followup5');
     const { bot, calls } = makeBot();
-    await bot.handleUpdate(successfulPayment(id, 179, 'ch-777'));
+    await bot.handleUpdate(successfulPayment(id, 20, 'ch-777'));
     await bot.handleUpdate(command(`/user ${USER_ID}`, 901));
     const reply = byMethod(calls, 'sendMessage').find((c) => c.payload.chat_id === 901);
-    expect(reply?.payload.text).toContain('horary: 3');
+    expect(reply?.payload.text).toContain('followup: 5');
     expect(reply?.payload.text).toContain('ch-777');
-    expect(reply?.payload.text).toContain('horary3');
+    expect(reply?.payload.text).toContain('followup5');
   });
 
   it('/refund возвращает звёзды через Bot API и списывает остаток', async () => {
-    const id = await newOrder('horary3');
+    const id = await newOrder('followup5');
     const { bot, calls } = makeBot();
-    await bot.handleUpdate(successfulPayment(id, 179, 'ch-1'));
+    await bot.handleUpdate(successfulPayment(id, 20, 'ch-1'));
     await bot.handleUpdate(command('/refund ch-1', ADMIN_ID));
     expect(byMethod(calls, 'refundStarPayment')[0]?.payload).toEqual({
       user_id: USER_ID,
       telegram_payment_charge_id: 'ch-1',
     });
-    expect(await getBalance(t.db, USER_ID, 'horary')).toBe(0);
+    expect(await getBalance(t.db, USER_ID, 'followup')).toBe(0);
     const [o] = await t.db.select().from(orders);
     expect(o?.status).toBe('refunded');
     const reply = byMethod(calls, 'sendMessage').find((c) => c.payload.chat_id === ADMIN_ID);
-    expect(reply?.payload.text).toContain('Списано неиспользованных кредитов: 3');
+    expect(reply?.payload.text).toContain('Списано неиспользованных кредитов: 5');
+  });
+});
+
+describe('successful_payment: сбой записи', () => {
+  /** БД, в которой не проходит ни одна транзакция: fulfill бросает. */
+  const brokenDb = () =>
+    new Proxy(t.db, {
+      get(target, prop, receiver) {
+        if (prop === 'transaction') {
+          return async () => {
+            throw new Error('db down');
+          };
+        }
+        return Reflect.get(target, prop, receiver) as unknown;
+      },
+    });
+
+  const SECRET = 'webhook-secret';
+  const postUpdate = (bot: ReturnType<typeof makeBot>['bot'], update: unknown) =>
+    createApp({ db: t.db, logger, botWebhook: { bot, secret: SECRET } }).request('/bot/webhook', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'X-Telegram-Bot-Api-Secret-Token': SECRET,
+      },
+      body: JSON.stringify(update),
+    });
+
+  it('fulfill бросает: вебхук отвечает 5xx, админ уведомлён; повтор Telegram начисляет один раз', async () => {
+    const id = await newOrder();
+    const update = successfulPayment(id, 25, 'ch-retry');
+    const broken = makeBot(brokenDb());
+    const res = await postUpdate(broken.bot, update);
+    expect(res.status).toBeGreaterThanOrEqual(500);
+    const toAdmin = byMethod(broken.calls, 'sendMessage').filter(
+      (c) => c.payload.chat_id === ADMIN_ID,
+    );
+    expect(toAdmin).toHaveLength(1);
+    expect(toAdmin[0]?.payload.text).toContain('ch-retry');
+    expect(byMethod(broken.calls, 'sendMessage').some((c) => c.payload.chat_id === USER_ID)).toBe(
+      false,
+    );
+    expect(await getBalance(t.db, USER_ID, 'tarot3')).toBe(0);
+
+    // Telegram повторяет тот же апдейт, БД уже в порядке.
+    const ok = makeBot();
+    expect((await postUpdate(ok.bot, update)).status).toBe(200);
+    expect((await postUpdate(ok.bot, update)).status).toBe(200);
+    expect(await getBalance(t.db, USER_ID, 'tarot3')).toBe(1);
+    expect(await t.db.select().from(payments)).toHaveLength(1);
+  });
+
+  it('уведомление админа тоже упало: вебхук всё равно 5xx', async () => {
+    const id = await newOrder();
+    const broken = makeBot(brokenDb());
+    broken.bot.api.config.use((prev, method, payload, signal) => {
+      if (method === 'sendMessage') throw new Error('telegram down');
+      return prev(method, payload, signal);
+    });
+    const res = await postUpdate(broken.bot, successfulPayment(id, 25, 'ch-x'));
+    expect(res.status).toBeGreaterThanOrEqual(500);
   });
 });

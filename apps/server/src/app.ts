@@ -1,8 +1,8 @@
-import { webhookCallback, type Bot } from 'grammy';
+import { BotError, webhookCallback, type Bot } from 'grammy';
 import { Hono } from 'hono';
 import type { AuthConfig } from './auth/middleware';
 import type { Db } from './db/client';
-import { onError, onNotFound } from './errors';
+import { errorBody, onError, onNotFound } from './errors';
 import type { Logger } from './logger';
 import { requestMiddleware } from './middleware/request';
 import { apiRoutes } from './routes/api';
@@ -35,10 +35,7 @@ export function createApp({ db, logger, webDist, auth = {}, botWebhook, services
 
   app.route('/', healthRoutes(db));
   app.route('/api', apiRoutes({ db, auth }));
-  app.route(
-    '/api',
-    orderRoutes({ db, auth, ...(svc.payments ? { payments: svc.payments } : {}) }),
-  );
+  app.route('/api', orderRoutes({ db, auth, ...(svc.payments ? { payments: svc.payments } : {}) }));
   app.route(
     '/api',
     readingRoutes({
@@ -59,12 +56,25 @@ export function createApp({ db, logger, webDist, auth = {}, botWebhook, services
       stream: { db, bus: svc.bus },
     }),
   );
-  app.post(
-    '/bot/webhook',
-    botWebhook?.secret
-      ? webhookCallback(botWebhook.bot, 'hono', { secretToken: botWebhook.secret })
-      : async (c) => c.json({ error: { code: 'unavailable', message: 'Бот не настроен' } }, 503),
-  );
+  const webhook = botWebhook?.secret
+    ? webhookCallback(botWebhook.bot, 'hono', { secretToken: botWebhook.secret })
+    : null;
+  app.post('/bot/webhook', async (c) => {
+    if (!webhook) return c.json(errorBody('unavailable', 'Бот не настроен'), 503);
+    try {
+      return await webhook(c);
+    } catch (err) {
+      // Обработчик апдейта упал (например, не записался платёж): 5xx, чтобы Telegram повторил
+      // доставку. bot.catch тут не участвует: grammY зовёт его только в режиме polling.
+      // В лог только тип ошибки: в BotError лежит весь апдейт с именами и текстами.
+      const inner = err instanceof BotError ? err.error : err;
+      c.var.log.error(
+        { err: inner instanceof Error ? inner.name : 'unknown' },
+        'bot webhook handler failed',
+      );
+      return c.json(errorBody('internal', 'Что-то пошло не так'), 500);
+    }
+  });
   if (webDist) app.route('/', staticRoutes(webDist));
   return app;
 }

@@ -5,6 +5,7 @@ import type { Logger } from '../logger';
 import type { PaymentsApi } from '../modules/payments/api';
 import {
   fulfill,
+  isAlreadyRefunded,
   PRE_CHECKOUT_ERRORS,
   validatePreCheckout,
   type PreCheckoutResult,
@@ -78,10 +79,16 @@ export function registerPaymentHandlers(bot: Bot, deps: PaymentHandlersDeps): vo
         },
         'fulfill failed',
       );
-      await deps.notify(
-        `Ошибка оплаты: платёж не записан\nПользователь: ${userId}\nOrder: ${payment.invoice_payload}\n` +
-          `Charge: ${chargeId}\nЗвёзд: ${payment.total_amount}`,
-      );
+      try {
+        await deps.notify(
+          `Ошибка оплаты: платёж не записан\nПользователь: ${userId}\nOrder: ${payment.invoice_payload}\n` +
+            `Charge: ${chargeId}\nЗвёзд: ${payment.total_amount}`,
+        );
+      } catch {
+        logger.error({ userId }, 'fulfill failed: admin notify failed');
+      }
+      // Пробрасываем исходную ошибку: вебхук ответит 5xx, и Telegram пришлёт successful_payment
+      // повторно. Повтор безопасен: fulfill идемпотентен по telegram_payment_charge_id.
       throw err;
     }
 
@@ -100,10 +107,15 @@ export function registerPaymentHandlers(bot: Bot, deps: PaymentHandlersDeps): vo
         await deps.api.refundStarPayment(userId, chargeId);
         refunded = true;
       } catch (err) {
-        logger.error(
-          { userId, err: err instanceof Error ? err.name : 'unknown' },
-          'auto refund failed',
-        );
+        // Звёзды уже вернули (повтор апдейта после нашего же возврата или вручную): это успех.
+        if (isAlreadyRefunded(err)) {
+          refunded = true;
+        } else {
+          logger.error(
+            { userId, err: err instanceof Error ? err.name : 'unknown' },
+            'auto refund failed',
+          );
+        }
       }
       await deps.notify(
         `Платёж не сошёлся с заказом (${res.reason})\nПользователь: ${userId}\n` +
