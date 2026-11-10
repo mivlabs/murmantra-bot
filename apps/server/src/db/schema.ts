@@ -47,6 +47,9 @@ export const cities = pgTable(
     nameRu: text('name_ru').notNull(),
     nameEn: text('name_en').notNull(),
     country: char('country', { length: 2 }).notNull(),
+    // Регион первого уровня по-русски (область, край, республика) из GeoNames admin1: различает
+    // тёзок в списке поиска. null во временном сиде и у городов без региона.
+    admin1Ru: text('admin1_ru'),
     lat: doublePrecision('lat').notNull(),
     lon: doublePrecision('lon').notNull(),
     tz: text('tz').notNull(),

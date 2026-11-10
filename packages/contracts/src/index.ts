@@ -97,6 +97,8 @@ export const City = z.object({
   name_en: z.string(),
   /** ISO 3166-1 alpha-2. */
   country: z.string(),
+  /** Регион по-русски («Мурманская область»), чтобы различать тёзок; null, если неизвестен. */
+  admin1_ru: z.string().nullable(),
   tz: z.string(),
   population: z.number().int().nonnegative(),
 });

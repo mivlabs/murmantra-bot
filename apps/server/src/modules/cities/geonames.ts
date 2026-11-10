@@ -3,7 +3,8 @@ import { z } from 'zod';
 
 /**
  * Справочник городов из дампа GeoNames (CC BY 4.0, https://www.geonames.org/):
- * `cities15000.txt` (города от 15 тыс. жителей) и `alternateNamesV2.txt` (русские названия).
+ * `cities15000.txt` (города от 15 тыс. жителей), `admin1CodesASCII.txt` (регионы первого уровня)
+ * и `alternateNamesV2.txt` (русские названия городов и регионов).
  * Здесь только чистые функции разбора и отбора; скачивание и загрузка в БД в
  * `scripts/cities-import.ts` и `cities.ts`.
  */
@@ -40,8 +41,17 @@ export interface GeoCity {
   lon: number;
   featureCode: string;
   country: string;
+  /** Код региона первого уровня GeoNames (`admin1 code`, например `48`), пустой если нет. */
+  admin1: string;
   population: number;
   tz: string;
+}
+
+/** Регион первого уровня из `admin1CodesASCII.txt`: ключ `страна.код` (`RU.48`). */
+export interface GeoAdmin1 {
+  key: string;
+  name: string;
+  geonameId: number;
 }
 
 export interface GeoAltName {
@@ -59,6 +69,8 @@ export const citySeedRow = z.object({
   name_ru: z.string().min(1),
   name_en: z.string().min(1),
   country: z.string().length(2),
+  /** Регион по-русски (область, край, республика), чтобы различать тёзок. В старом сиде нет. */
+  admin1_ru: z.string().min(1).nullable().optional(),
   lat: z.number().min(-90).max(90),
   lon: z.number().min(-180).max(180),
   tz: z.string().min(1),
@@ -84,9 +96,20 @@ export function parseCityLine(line: string): GeoCity | null {
     lon,
     featureCode: f[7] ?? '',
     country: f[8] ?? '',
+    admin1: f[10] ?? '',
     population: Number.isFinite(population) ? population : 0,
     tz,
   };
+}
+
+/** Строка `admin1CodesASCII.txt`: `RU.48\tMoscow\tMoscow\t524894`. null: битая строка. */
+export function parseAdmin1Line(line: string): GeoAdmin1 | null {
+  const f = line.split('\t');
+  if (f.length < 4) return null;
+  const key = f[0] ?? '';
+  const geonameId = Number(f[3]);
+  if (!/^[A-Z]{2}\..+/.test(key) || !Number.isInteger(geonameId) || !f[1]) return null;
+  return { key, name: f[1], geonameId };
 }
 
 /** Строка `alternateNamesV2.txt`. Нужны только русские названия, остальное отбрасываем (null). */
@@ -144,25 +167,36 @@ export const MANUAL_ALIASES: Readonly<Record<string, readonly string[]>> = {
   'IN:Дели': ['Нью-Дели'],
 };
 
-function pickNameRu(c: GeoCity, alts: readonly GeoAltName[]): string {
+function pickNameRu(fallback: string, alts: readonly GeoAltName[]): string {
   const live = alts.filter((a) => !a.historic);
   return (
     live.find((a) => a.preferred && !a.colloquial && !a.short)?.name ??
     live.find((a) => !a.colloquial && !a.short)?.name ??
-    c.name
+    fallback
   );
 }
 
-/** Отбор и сборка строк сида. Сортировка по населению (по убыванию), затем по id. */
+/** geonameid регионов, для которых нужны русские названия из alternateNames. */
+export function admin1Ids(admin1: Iterable<GeoAdmin1>): Set<number> {
+  return new Set([...admin1].map((a) => a.geonameId));
+}
+
+/**
+ * Отбор и сборка строк сида. Сортировка по населению (по убыванию), затем по id.
+ * `altNames` содержит русские названия и городов, и регионов (по их geonameid).
+ */
 export function buildSeed(
   cities: Iterable<GeoCity>,
   altNames: ReadonlyMap<number, readonly GeoAltName[]>,
+  admin1: ReadonlyMap<string, GeoAdmin1> = new Map(),
 ): CitySeedRow[] {
   const rows: CitySeedRow[] = [];
   for (const c of cities) {
     if (!isSelected(c)) continue;
     const alts = altNames.get(c.id) ?? [];
-    const nameRu = pickNameRu(c, alts);
+    const nameRu = pickNameRu(c.name, alts);
+    const region = c.admin1 ? admin1.get(`${c.country}.${c.admin1}`) : undefined;
+    const admin1Ru = region ? pickNameRu(region.name, altNames.get(region.geonameId) ?? []) : null;
     const manual = (MANUAL_ALIASES[`${c.country}:${nameRu}`] ?? []).filter((a) => a !== nameRu);
     const geo = new Set<string>();
     for (const a of alts) if (a.name !== nameRu && !manual.includes(a.name)) geo.add(a.name);
@@ -172,6 +206,7 @@ export function buildSeed(
       name_ru: nameRu,
       name_en: c.name,
       country: c.country,
+      admin1_ru: admin1Ru,
       lat: c.lat,
       lon: c.lon,
       tz: c.tz,

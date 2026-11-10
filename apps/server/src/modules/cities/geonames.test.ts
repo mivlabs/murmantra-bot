@@ -2,8 +2,10 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { citiesSeedPath } from './cities';
 import {
+  admin1Ids,
   buildSeed,
   MAX_ALIASES,
+  parseAdmin1Line,
   decodeSeed,
   encodeSeed,
   parseAltNameLine,
@@ -12,7 +14,15 @@ import {
 } from './geonames';
 import { citySearchString, escapeLike, normalizeCityText } from './normalize';
 
-const cityLine = (id: number, name: string, code: string, cc: string, pop: number, tz: string) =>
+const cityLine = (
+  id: number,
+  name: string,
+  code: string,
+  cc: string,
+  pop: number,
+  tz: string,
+  admin1 = '',
+) =>
   [
     id,
     name,
@@ -24,7 +34,7 @@ const cityLine = (id: number, name: string, code: string, cc: string, pop: numbe
     code,
     cc,
     '',
-    '',
+    admin1,
     '',
     '',
     '',
@@ -62,6 +72,7 @@ describe('GeoNames', () => {
       lon: 37.61,
       featureCode: 'PPLC',
       country: 'RU',
+      admin1: '',
       population: 10381222,
       tz: 'Europe/Moscow',
     });
@@ -111,14 +122,37 @@ describe('GeoNames', () => {
       cityLine(1, 'Saint Petersburg', 'PPLA', 'RU', 5_000_000, 'Europe/Moscow'),
     )!;
     const geo = Array.from({ length: 15 }, (_, i) =>
-      parseAltNameLine(`${i + 10}	1	ru	Старое имя ${i}						`)!,
+      parseAltNameLine(`${i + 10}\t1\tru\tСтарое имя ${i}\t\t\t\t\t\t`)!,
     );
-    geo.push(parseAltNameLine('99	1	ru	Санкт-Петербург	1					')!);
+    geo.push(parseAltNameLine('99\t1\tru\tСанкт-Петербург\t1\t\t\t\t\t')!);
     const [row] = buildSeed([spb], new Map([[1, geo]]));
     expect(row!.name_ru).toBe('Санкт-Петербург');
     expect(row!.aliases.slice(0, 4)).toEqual(['Питер', 'СПб', 'Петербург', 'Ленинград']);
     expect(row!.aliases).toHaveLength(4 + MAX_ALIASES);
     expect(new Set(row!.aliases).size).toBe(row!.aliases.length);
+  });
+
+  it('регион: из admin1CodesASCII и русского названия региона, чтобы различать тёзок', () => {
+    const admin = [
+      'RU.41\tMurmansk\tMurmansk\t524304',
+      'RU.42\tKaliningrad\tKaliningrad\t554230',
+    ].map((l) => parseAdmin1Line(l)!);
+    expect(parseAdmin1Line('битая')).toBeNull();
+    expect(admin1Ids(admin)).toEqual(new Set([524304, 554230]));
+    const cities = [
+      cityLine(10, 'Kirovsk', 'PPL', 'RU', 26_000, 'Europe/Moscow', '41'),
+      cityLine(11, 'Sovetsk', 'PPL', 'RU', 40_000, 'Europe/Kaliningrad', '42'),
+      cityLine(12, 'Nowhere', 'PPL', 'RU', 20_000, 'Europe/Moscow', '99'),
+    ].map((l) => parseCityLine(l)!);
+    const alt = new Map<number, GeoAltName[]>([
+      [524304, [parseAltNameLine('1\t524304\tru\tМурманская область\t1\t\t\t\t\t')!]],
+    ]);
+    const rows = buildSeed(cities, alt, new Map(admin.map((a) => [a.key, a])));
+    const by = new Map(rows.map((r) => [r.id, r.admin1_ru]));
+    expect(by.get(10)).toBe('Мурманская область');
+    // без русского названия региона: английское
+    expect(by.get(11)).toBe('Kaliningrad');
+    expect(by.get(12)).toBeNull();
   });
 
   it('сид кодируется и читается обратно', () => {
