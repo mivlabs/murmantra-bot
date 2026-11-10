@@ -19,7 +19,7 @@ export function Home() {
       : `вход ок · id ${auth.data.id}`;
 
   return (
-    <Screen veil="none">
+    <Screen>
       <div className="flex flex-1 flex-col justify-end gap-3.5">
         <div>
           <div className="caps caps-on-art">таро · матрица судьбы · хорар</div>

@@ -21,6 +21,7 @@ const VEILS: Record<Veil, string> = {
 export interface ScreenProps {
   children: ReactNode;
   background?: ScreenBackground;
+  /** По умолчанию `none`. `dim` ставим явно только на экранах результата (длинный текст). */
   veil?: Veil;
   /** Без внутренних отступов (обложка во всю ширину). */
   bleed?: boolean;
@@ -34,7 +35,7 @@ export interface ScreenProps {
 export function Screen({
   children,
   background = 'landscape',
-  veil = 'dim',
+  veil = 'none',
   bleed = false,
   className,
 }: ScreenProps) {
