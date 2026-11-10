@@ -3,7 +3,7 @@ import pino from 'pino';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../app';
 import { cities, users } from '../db/schema';
-import { loadCitiesSeed, readCitiesSeed } from '../modules/cities/cities';
+import { CitiesSeedTruncatedError, loadCitiesSeed, readCitiesSeed } from '../modules/cities/cities';
 import type { CitySeedRow } from '../modules/cities/geonames';
 import { upsertUser } from '../modules/users/users';
 import { setupTestDb } from '../test/db';
@@ -101,5 +101,29 @@ describe('loadCitiesSeed', () => {
     expect((await t.db.select().from(cities)).map((c) => c.id).sort()).toEqual([480060, 524901]);
     const again = await loadCitiesSeed(t.db, [row(524901, 'Москва'), row(480060, 'Тверь')]);
     expect(again).toEqual({ upserted: 2, remapped: 0, deleted: 0, kept: [] });
+  });
+
+  it('два тёзки в одной стране: пользователя не переносим, старый город остаётся', async () => {
+    await loadCitiesSeed(t.db, [row(900000010, 'Кировск'), row(900000011, 'Тверь')]);
+    await t.db.update(users).set({ cityId: 900000010 }).where(eq(users.id, USER));
+    const res = await loadCitiesSeed(t.db, [
+      row(546105, 'Кировск'),
+      row(548602, 'Кировск'),
+      row(480060, 'Тверь'),
+    ]);
+    expect(res).toEqual({ upserted: 3, remapped: 0, deleted: 1, kept: [900000010] });
+    const [u] = await t.db.select().from(users).where(eq(users.id, USER));
+    expect(u?.cityId).toBe(900000010);
+  });
+
+  it('усечённый сид (меньше половины таблицы): ошибка, ничего не удалено', async () => {
+    const full = Array.from({ length: 10 }, (_, i) => row(900000100 + i, `Город ${i}`));
+    await loadCitiesSeed(t.db, full);
+    await expect(loadCitiesSeed(t.db, full.slice(0, 4))).rejects.toBeInstanceOf(
+      CitiesSeedTruncatedError,
+    );
+    expect(await t.db.select().from(cities)).toHaveLength(10);
+    // ровно половина проходит
+    expect((await loadCitiesSeed(t.db, full.slice(0, 5))).deleted).toBe(5);
   });
 });

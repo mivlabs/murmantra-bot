@@ -22,6 +22,7 @@ export function toCityView(c: CityRow): City {
     name_ru: c.nameRu,
     name_en: c.nameEn,
     country: c.country,
+    admin1_ru: c.admin1Ru,
     tz: c.tz,
     population: c.population,
   };
@@ -60,7 +61,10 @@ export async function readCitiesSeed(path = citiesSeedPath): Promise<CitySeedRow
 
 export interface SeedLoadResult {
   upserted: number;
-  /** Устаревшие города, на которые ссылались пользователи: перенесены на город с тем же названием. */
+  /**
+   * Пользователи, перенесённые с устаревшего города на единственный город сида с тем же
+   * `name_ru` и страной.
+   */
   remapped: number;
   deleted: number;
   /** Устаревшие города, которые не удалось ни перенести, ни удалить (на них ссылаются). */
@@ -70,9 +74,31 @@ export interface SeedLoadResult {
 const BATCH = 500;
 
 /**
+ * Сид меньше этой доли текущей таблицы считаем усечённым (битый файл, сборка не из того дампа):
+ * загрузчик падает и ничего не трогает, иначе удалил бы большую часть справочника.
+ */
+export const SEED_MIN_RATIO = 0.5;
+
+export class CitiesSeedTruncatedError extends Error {
+  constructor(
+    readonly seedRows: number,
+    readonly tableRows: number,
+  ) {
+    super(
+      `Сид городов подозрительно мал: ${seedRows} строк при ${tableRows} в таблице cities ` +
+        `(меньше ${SEED_MIN_RATIO * 100}%). Ничего не изменено. Проверь src/db/seed/cities.json.gz ` +
+        '(пересобери `pnpm -F server cities:import`) или почисти таблицу вручную, если так задумано.',
+    );
+    this.name = 'CitiesSeedTruncatedError';
+  }
+}
+
+/**
  * Загружает сид в `cities`: upsert по id (geonameid), затем убирает города, которых нет в сиде.
- * Пользователей с устаревшим городом переносит на город с тем же `name_ru` и страной.
- * Идемпотентно: повторный запуск ничего не меняет.
+ * Пользователей с устаревшим городом переносит на город с тем же `name_ru` и страной, если
+ * такой в сиде ровно один; иначе старый город остаётся (`kept`).
+ * Идемпотентно: повторный запуск ничего не меняет. Усечённый сид (меньше `SEED_MIN_RATIO` строк
+ * таблицы) отвергается до любых изменений: `CitiesSeedTruncatedError`.
  */
 export async function loadCitiesSeed(
   db: Db,
@@ -81,12 +107,18 @@ export async function loadCitiesSeed(
   const ids = [...new Set(rows.map((r) => r.id))];
   if (ids.length !== rows.length) throw new Error('cities seed: повторяющиеся id');
   return db.transaction(async (tx) => {
+    const [cnt] = await tx.select({ n: sql<string>`count(*)` }).from(cities);
+    const tableRows = Number(cnt?.n ?? 0);
+    if (rows.length < tableRows * SEED_MIN_RATIO) {
+      throw new CitiesSeedTruncatedError(rows.length, tableRows);
+    }
     for (let i = 0; i < rows.length; i += BATCH) {
       const values = rows.slice(i, i + BATCH).map((r) => ({
         id: r.id,
         nameRu: r.name_ru,
         nameEn: r.name_en,
         country: r.country,
+        admin1Ru: r.admin1_ru ?? null,
         lat: r.lat,
         lon: r.lon,
         tz: r.tz,
@@ -102,6 +134,7 @@ export async function loadCitiesSeed(
             nameRu: sql`excluded.name_ru`,
             nameEn: sql`excluded.name_en`,
             country: sql`excluded.country`,
+            admin1Ru: sql`excluded.admin1_ru`,
             lat: sql`excluded.lat`,
             lon: sql`excluded.lon`,
             tz: sql`excluded.tz`,
@@ -116,11 +149,17 @@ export async function loadCitiesSeed(
     const staleIds = stale.map((s) => s.id);
     if (staleIds.length === 0) return { upserted: rows.length, remapped: 0, deleted: 0, kept: [] };
 
+    // Переносим только при единственном кандидате: из двух тёзок в одной стране (Кировск,
+    // Советск) правильный не угадать, такой пользователь остаётся на старом городе (`kept`).
     const remapped = await tx.execute(sql`
       update ${users} u set city_id = n.id
       from ${cities} o
       join ${cities} n on n.name_ru = o.name_ru and n.country = o.country and n.id <> o.id
-      where u.city_id = o.id and o.id in ${staleIds} and n.id in ${ids}`);
+      where u.city_id = o.id and o.id in ${staleIds} and n.id in ${ids}
+        and (
+          select count(*) from ${cities} c
+          where c.name_ru = o.name_ru and c.country = o.country and c.id in ${ids}
+        ) = 1`);
     const referenced = await tx
       .selectDistinct({ id: users.cityId })
       .from(users)
