@@ -6,7 +6,10 @@ import { ApiRequestError } from '../api/client';
 import { ToastProvider } from '../components/Toast';
 import { Home } from '../screens/Home';
 import { NotFound } from '../screens/NotFound';
+import { Onboarding } from '../screens/Onboarding';
+import { Portrait } from '../screens/portrait/Portrait';
 import { TelegramBackButton } from './BackButton';
+import { Gate, ONBOARDING_PATH, PORTRAIT_PATH } from './Gate';
 
 // /dev/kit только в dev: в продовой сборке импорт вырезается вместе с веткой.
 const DevKit = import.meta.env.DEV ? lazy(() => import('../screens/DevKit')) : null;
@@ -32,8 +35,12 @@ export function App() {
             <TelegramBackButton />
             <Suspense fallback={null}>
               <Routes>
-                <Route path="/" element={<Home />} />
                 {DevKit && <Route path="/dev/kit" element={<DevKit />} />}
+                <Route element={<Gate />}>
+                  <Route path="/" element={<Home />} />
+                  <Route path={ONBOARDING_PATH} element={<Onboarding />} />
+                  <Route path={PORTRAIT_PATH} element={<Portrait />} />
+                </Route>
                 <Route path="*" element={<NotFound />} />
               </Routes>
             </Suspense>
