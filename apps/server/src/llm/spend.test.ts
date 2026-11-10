@@ -94,7 +94,7 @@ describe('суточный учёт и потолки', () => {
   });
 
   it('алерт уходит один раз за сутки при превышении общего порога', async () => {
-    const notify = vi.fn((text: string) => Promise.resolve(void text));
+    const notify = vi.fn((text: string) => Promise.resolve(text ? 1 : 0));
     const alert = { thresholdUsd: 10, notify };
     await recordSpend(t.db, 'paid', 6, { now: DAY1, alert });
     expect(notify).not.toHaveBeenCalled();
@@ -110,8 +110,31 @@ describe('суточный учёт и потолки', () => {
     expect(notify).toHaveBeenCalledTimes(2);
   });
 
+  it('0 доставок или ошибка notify не ставят флаг: алерт уйдёт при следующей трате', async () => {
+    const flags = (day: string) =>
+      t.db
+        .execute(sql`select 1 from llm_spend_daily where bucket = 'alert_sent' and day = ${day}`)
+        .then((r) => r.length);
+    const delivered = [0, 1];
+    const notify = vi.fn(() => Promise.resolve(delivered.shift() ?? 1));
+    const alert = { thresholdUsd: 10, notify };
+    await recordSpend(t.db, 'paid', 11, { now: DAY1, alert });
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(await flags(utcDay(DAY1))).toBe(0);
+    await recordSpend(t.db, 'paid', 1, { now: DAY1, alert });
+    expect(notify).toHaveBeenCalledTimes(2);
+    expect(await flags(utcDay(DAY1))).toBe(1);
+    await recordSpend(t.db, 'paid', 1, { now: DAY1, alert });
+    expect(notify).toHaveBeenCalledTimes(2);
+
+    await recordSpend(t.db, 'paid', 11, { now: DAY2 });
+    const failing = { thresholdUsd: 10, notify: vi.fn(() => Promise.reject(new Error('telegram down'))) };
+    await expect(alertIfOverTotal(t.db, failing, DAY2)).rejects.toThrow('telegram down');
+    expect(await flags(utcDay(DAY2))).toBe(0);
+  });
+
   it('параллельные проверки не дублируют алерт', async () => {
-    const notify = vi.fn((text: string) => Promise.resolve(void text));
+    const notify = vi.fn((text: string) => Promise.resolve(text ? 1 : 0));
     await recordSpend(t.db, 'paid', 20, { now: DAY1 });
     const results = await Promise.all(
       Array.from({ length: 5 }, () => alertIfOverTotal(t.db, { thresholdUsd: 10, notify }, DAY1)),

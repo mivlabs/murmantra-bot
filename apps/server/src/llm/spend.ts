@@ -44,7 +44,10 @@ export function costUsd(model: string, usage: LlmUsage): number {
 
 export type SpendBucket = 'free' | 'paid' | 'service';
 
-/** Служебная строка в llm_spend_daily: «алерт за этот день уже отправлен». Стоимость 0, на суммы не влияет. */
+/**
+ * Служебная строка в llm_spend_daily: «алерт за этот день уже отправлен» (docs/data-model.md).
+ * Стоимость и вызовы 0, на суммы не влияет.
+ */
 const ALERT_SENTINEL_BUCKET = 'alert_sent';
 
 /** Дата по UTC, как граница суток для потолков (docs/business-processes.md раздел 3). */
@@ -54,8 +57,8 @@ export function utcDay(now: Date = new Date()): string {
 
 export interface AlertOptions {
   thresholdUsd: number;
-  /** Обычно `(text) => notifyAdmins(deps, text)`. */
-  notify: (text: string) => Promise<unknown>;
+  /** Обычно `(text) => notifyAdmins(deps, text)`. Возвращает число доставок. */
+  notify: (text: string) => Promise<number>;
 }
 
 export async function recordSpend(
@@ -103,7 +106,9 @@ export async function canSpendFree(db: Db, capUsd: number, now: Date = new Date(
 /**
  * Если общий расход за сутки достиг порога, шлёт алерт ровно один раз за сутки.
  * «Один раз» гарантирует вставка служебной строки с `ON CONFLICT DO NOTHING` (работает и при гонке).
- * Возвращает true, если алерт отправлен в этом вызове.
+ * Если `notify` никому не доставил (0) или упал, служебная строка снимается, и следующий
+ * `recordSpend` попробует снова: алерт не теряется.
+ * Возвращает true, если алерт доставлен в этом вызове.
  */
 export async function alertIfOverTotal(
   db: Db,
@@ -120,8 +125,20 @@ export async function alertIfOverTotal(
     .onConflictDoNothing()
     .returning({ day: llmSpendDaily.day });
   if (inserted.length === 0) return false;
-  await alert.notify(
-    `LLM: расход за ${day} (UTC) уже $${total.toFixed(2)}, порог алерта $${alert.thresholdUsd.toFixed(2)}.`,
-  );
-  return true;
+  const releaseFlag = () =>
+    db
+      .delete(llmSpendDaily)
+      .where(and(eq(llmSpendDaily.day, day), eq(llmSpendDaily.bucket, ALERT_SENTINEL_BUCKET)));
+  let delivered: number;
+  try {
+    delivered = await alert.notify(
+      `LLM: расход за ${day} (UTC) уже $${total.toFixed(2)}, порог алерта $${alert.thresholdUsd.toFixed(2)}.`,
+    );
+  } catch (err) {
+    await releaseFlag();
+    throw err;
+  }
+  if (delivered > 0) return true;
+  await releaseFlag();
+  return false;
 }
