@@ -12,6 +12,7 @@ import {
 } from '@ezokot/core';
 import { z } from 'zod';
 import type { LlmKind, ProductInputs } from '../../llm/inputs';
+import { horaryInputSchema, horaryProductInput } from './horary';
 
 /**
  * Расчётная часть reading: что сохраняем в `readings.input`. Считает код (`packages/core`),
@@ -80,6 +81,8 @@ export interface ReadingTexts {
   question?: string;
   /** Для followup: вопрос исходного расклада. */
   parentQuestion?: string;
+  /** Нормализованный вопрос (`questions.normalized`): хорар получает его, а не исходный текст. */
+  normalizedQuestion?: string;
 }
 
 /** Собирает вход промпта из сохранённого input. Бросает, если input битый. */
@@ -123,6 +126,11 @@ export function toProductInput(
       return { portrait: buildPortrait(parseMatrix(raw)) };
     case 'matrix_full':
       return { matrix: parseMatrix(raw) };
+    case 'horary': {
+      const question = texts.normalizedQuestion ?? texts.question;
+      if (!question) throw new Error('input horary: нет вопроса');
+      return horaryProductInput(horaryInputSchema.parse(raw), question);
+    }
     default:
       throw new Error(`reading kind ${kind} пока не поддерживается runner`);
   }

@@ -1,19 +1,31 @@
 import type { Db } from '../../db/client';
 import { failedMessage, type BusEvent, type ReadingBus } from './bus';
+import { horaryChartView, horaryFailureSchema, horaryInputSchema } from './horary';
 import { getOwnReading, toReadingView, type ReadingRow } from './readings';
 
 /**
  * События SSE `GET /readings/:id/stream` (docs/architecture.md раздел 4):
- * `cards` (таро) или `input` (матрица) → `delta`* → `done` | `error`. `ping` транспорт пишет комментарием.
+ * `cards` (таро), `chart` (хорар) или `input` (матрица) → `delta`* → `done` | `error`.
+ * `ping` транспорт пишет комментарием.
  */
 export type StreamEvent =
-  | { event: 'cards' | 'input'; data: unknown }
+  | { event: 'cards' | 'input' | 'chart'; data: unknown }
   | { event: 'delta'; data: { text: string } }
   | { event: 'done'; data: { reading: ReturnType<typeof toReadingView> } }
   | { event: 'error'; data: { code: string; message: string } }
   | { event: 'ping' };
 
 const TAROT_KINDS = new Set(['daily_card', 'yesno', 'tarot3', 'tarot5', 'followup']);
+
+/** Первое событие: что посчитал сервер. Для хорара данные колеса (`chart`). */
+function firstEvent(row: ReadingRow): StreamEvent {
+  if (TAROT_KINDS.has(row.kind)) return { event: 'cards', data: row.input };
+  if (row.kind === 'horary') {
+    const inp = horaryInputSchema.safeParse(row.input);
+    if (inp.success) return { event: 'chart', data: horaryChartView(inp.data) };
+  }
+  return { event: 'input', data: row.input };
+}
 
 export interface StreamDeps {
   db: Db;
@@ -36,7 +48,7 @@ export async function streamReading(
 ): Promise<void> {
   const maxWaitMs = deps.maxWaitMs ?? 5 * 60_000;
   const pingMs = deps.pingMs ?? 15_000;
-  await send({ event: TAROT_KINDS.has(row.kind) ? 'cards' : 'input', data: row.input });
+  await send(firstEvent(row));
 
   const queue: BusEvent[] = [];
   let wake: (() => void) | null = null;
@@ -56,9 +68,13 @@ export async function streamReading(
       return true;
     }
     if (fresh.status === 'failed') {
+      // Хорар за полярным кругом: свой код и понятный текст вместо общей ошибки генерации.
+      const f = horaryFailureSchema.safeParse(fresh.input);
       await send({
         event: 'error',
-        data: { code: 'generation_failed', message: failedMessage(fresh.source) },
+        data: f.success
+          ? { code: f.data.failure.code, message: f.data.failure.message }
+          : { code: 'generation_failed', message: failedMessage(fresh.source) },
       });
       return true;
     }

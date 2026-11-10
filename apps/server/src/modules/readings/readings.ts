@@ -15,15 +15,17 @@ import {
   type Rng,
   type SkuId,
 } from '@ezokot/core';
-import { and, desc, eq, lt, ne, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, lt, ne, or, sql } from 'drizzle-orm';
 import type { Db, DbOrTx, Tx } from '../../db/client';
 import { dailyCards, questions, readings } from '../../db/schema';
 import { AppError } from '../../errors';
+import { getCity } from '../cities/cities';
 import { consume, lockUser } from '../credits/credits';
 import { recordEvent } from '../events/events';
 import { allowedKindsFor, type StoredClassification } from '../questions/kinds';
 import type { User } from '../users/users';
 import { computeMatrix, drawTarot, followupInputSchema, tarotInputSchema } from './compute';
+import { computeHorary, notRadicalOutput, type HoraryComputation } from './horary';
 import { localDate } from './time';
 
 export type ReadingRow = typeof readings.$inferSelect;
@@ -94,6 +96,8 @@ export async function freeUsageToday(db: DbOrTx, user: User, now: Date): Promise
         eq(readings.userId, user.id),
         eq(readings.source, 'free'),
         ne(readings.status, 'failed'),
+        // Хорар без списания (нерадикальная карта) идёт без LLM и бесплатных лимитов не тратит.
+        ne(readings.kind, 'horary'),
         sql`(${readings.createdAt} at time zone ${user.tz})::date = ${day}::date`,
       ),
     );
@@ -229,15 +233,56 @@ interface Prepared {
   input: Record<string, unknown>;
   questionId: string | null;
   parentId: string | null;
+  /** Только хорар: исход расчёта и нормализованный вопрос для дедупа. */
+  horary?: { computed: HoraryComputation; normalized: string };
 }
 
 async function loadQuestion(db: DbOrTx, userId: number, id: string) {
   const [q] = await db
-    .select({ id: questions.id, classification: questions.classification })
+    .select({
+      id: questions.id,
+      classification: questions.classification,
+      normalized: questions.normalized,
+    })
     .from(questions)
     .where(and(eq(questions.id, id), eq(questions.userId, userId)));
   if (!q) throw new AppError('not_found', 'Не нашла такой вопрос', 404);
-  return { id: q.id, classification: q.classification as StoredClassification };
+  return {
+    id: q.id,
+    normalized: q.normalized,
+    classification: q.classification as StoredClassification,
+  };
+}
+
+/** Дедуп хорара: «один вопрос, одна карта» за сутки (docs/business-processes.md 2.8 п. 4). */
+export const HORARY_DEDUP_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Хорар того же пользователя на тот же нормализованный вопрос за последние 24 ч, кроме
+ * упавших. Идущие (pending, generating) тоже считаются: иначе второй ключ спишет второй кредит.
+ */
+async function findHoraryDuplicate(
+  db: DbOrTx,
+  userId: number,
+  normalized: string,
+  now: Date,
+): Promise<ReadingRow | null> {
+  const [row] = await db
+    .select({ r: readings })
+    .from(readings)
+    .innerJoin(questions, eq(questions.id, readings.questionId))
+    .where(
+      and(
+        eq(readings.userId, userId),
+        eq(readings.kind, 'horary'),
+        ne(readings.status, 'failed'),
+        eq(questions.normalized, normalized),
+        gt(readings.createdAt, new Date(now.getTime() - HORARY_DEDUP_MS)),
+      ),
+    )
+    .orderBy(desc(readings.createdAt))
+    .limit(1);
+  return row?.r ?? null;
 }
 
 /** Проверки доступа и расчёт до транзакции (без блокировок и без списания). */
@@ -245,6 +290,7 @@ async function prepare(
   deps: ReadingsDeps,
   user: User,
   req: CreateReadingRequest,
+  now: Date,
 ): Promise<Prepared> {
   const rng = deps.rng ?? cryptoRng;
   const deck = deps.deck ?? 'majors';
@@ -291,6 +337,31 @@ async function prepare(
         throw new AppError('not_onboarded', 'Сначала расскажи немного о себе', 403);
       return { input: computeMatrix(user.birthDate), questionId: null, parentId: null };
     }
+    case 'horary': {
+      if (!req.question_id) throw bad('Хорару нужен вопрос: сначала /questions');
+      const q = await loadQuestion(deps.db, user.id, req.question_id);
+      const city = user.cityId === null ? null : await getCity(deps.db, user.cityId);
+      if (!city) {
+        throw new AppError(
+          'city_required',
+          'Выбери свой город: по нему строится карта неба на момент вопроса',
+          409,
+        );
+      }
+      // Момент карты = created_at reading (вставка ниже пишет тот же `now`).
+      const computed = computeHorary({
+        now,
+        city: { id: city.id, name_ru: city.nameRu, lat: city.lat, lon: city.lon, tz: city.tz },
+        house: q.classification.house,
+        ...(q.classification.quesited ? { quesitedLabel: q.classification.quesited } : {}),
+      });
+      return {
+        input: computed.input,
+        questionId: q.id,
+        parentId: null,
+        horary: { computed, normalized: q.normalized },
+      };
+    }
   }
 }
 
@@ -325,7 +396,7 @@ export async function createReading(
   const early = await findByKey(deps.db, user.id, req.idempotency_key);
   if (early) return sameKey(early);
 
-  const prepared = await prepare(deps, user, req);
+  const prepared = await prepare(deps, user, req, now);
   const creditKind = READING_CREDIT_KIND[req.kind];
 
   let outcome: { row: ReadingRow; created: boolean; start: boolean };
@@ -346,6 +417,40 @@ export async function createReading(
           const row = await resetForRetry(tx, existing, user, now);
           if (req.kind === 'matrix_full') await consume(tx, user.id, 'matrix_full', row.id);
           return { row, created: false, start: true };
+        }
+      }
+
+      if (prepared.horary) {
+        const dup = await findHoraryDuplicate(tx, user.id, prepared.horary.normalized, now);
+        // Дедуп отдаёт reading с другим ключом: вид тот же, sameKey ниже пропустит.
+        if (dup) return { row: dup, created: false, start: false };
+        const { computed } = prepared.horary;
+        // За полярным кругом и при нерадикальной карте кредит не списываем и LLM не зовём:
+        // reading сразу закрыт (failed с понятным текстом или done с ответом «пока рано»).
+        if (computed.kind === 'unsupported_latitude' || !computed.radical) {
+          const done = computed.kind === 'ok';
+          const [row] = await tx
+            .insert(readings)
+            .values({
+              userId: user.id,
+              kind: 'horary',
+              source: 'free',
+              status: done ? 'done' : 'failed',
+              idempotencyKey: req.idempotency_key,
+              questionId: prepared.questionId,
+              input: prepared.input,
+              output: done ? notRadicalOutput(computed.input) : null,
+              createdAt: now,
+              completedAt: now,
+            })
+            .returning();
+          if (!row) throw new Error('insert reading returned nothing');
+          await recordEvent(tx, user.id, 'reading_created', {
+            kind: 'horary',
+            source: 'free',
+            outcome: done ? 'not_radical' : 'unsupported_latitude',
+          });
+          return { row, created: true, start: false };
         }
       }
 
@@ -387,6 +492,8 @@ export async function createReading(
           parentId: prepared.parentId,
           input: prepared.input,
           isFallback: source === 'free' && overFreeCap(usage),
+          // Хорар: момент карты совпадает с created_at.
+          ...(prepared.horary ? { createdAt: now } : {}),
         })
         .returning();
       if (!row) throw new Error('insert reading returned nothing');

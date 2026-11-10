@@ -13,6 +13,7 @@ import { refundForFailed } from '../credits/credits';
 import { recordEvent } from '../events/events';
 import type { ReadingBus } from './bus';
 import { tarotInputSchema, toProductInput, type ReadingTexts } from './compute';
+import { horaryInputSchema, horaryVerdictFields } from './horary';
 import { ACTIVE_STATUSES, toReadingView, type ReadingRow } from './readings';
 
 export interface RunnerDeps {
@@ -64,16 +65,29 @@ function isLlmKind(kind: string): kind is LlmKind {
   return (LLM_KINDS as readonly string[]).includes(kind);
 }
 
-async function questionText(db: Db, id: string | null): Promise<string | undefined> {
+async function loadQuestion(
+  db: Db,
+  id: string | null,
+): Promise<{ text: string; normalized: string } | undefined> {
   if (!id) return undefined;
-  const [q] = await db.select({ text: questions.text }).from(questions).where(eq(questions.id, id));
-  return q?.text;
+  const [q] = await db
+    .select({ text: questions.text, normalized: questions.normalized })
+    .from(questions)
+    .where(eq(questions.id, id));
+  return q;
+}
+
+async function questionText(db: Db, id: string | null): Promise<string | undefined> {
+  return (await loadQuestion(db, id))?.text;
 }
 
 async function loadTexts(db: Db, row: ReadingRow): Promise<ReadingTexts> {
   const texts: ReadingTexts = {};
-  const q = await questionText(db, row.questionId);
-  if (q) texts.question = q;
+  const q = await loadQuestion(db, row.questionId);
+  if (q) {
+    texts.question = q.text;
+    texts.normalizedQuestion = q.normalized;
+  }
   if (row.parentId) {
     const [parent] = await db
       .select({ questionId: readings.questionId })
@@ -85,7 +99,12 @@ async function loadTexts(db: Db, row: ReadingRow): Promise<ReadingTexts> {
   return texts;
 }
 
+/** Вердикт (да/нет, хорар) всегда из расчёта в input, а не из текста LLM. */
 function withVerdict(row: ReadingRow, text: ReturnType<typeof parseReading>): ReadingOutput {
+  if (row.kind === 'horary') {
+    const inp = horaryInputSchema.safeParse(row.input);
+    return inp.success ? { ...text, ...horaryVerdictFields(inp.data) } : text;
+  }
   if (row.kind !== 'yesno') return text;
   const inp = tarotInputSchema.safeParse(row.input);
   return inp.success && inp.data.verdict ? { ...text, verdict: inp.data.verdict } : text;

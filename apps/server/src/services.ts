@@ -24,6 +24,8 @@ export interface AppServices {
   payments?: PaymentsApi;
   /** Ссылка на оплату в ответе 402: создаёт order и инвойс, при сбое null. */
   invoiceUrl?: (userId: number, sku: SkuId) => Promise<string | null>;
+  /** Часы для создания reading (момент хорарной карты, сутки лимитов). Тесты подменяют. */
+  now?: () => Date;
 }
 
 export interface ServicesOptions {
@@ -41,6 +43,7 @@ export interface ServicesOptions {
   payments?: PaymentsApi;
   /** По умолчанию строится из `payments` через createOrder. */
   invoiceUrl?: (userId: number, sku: SkuId) => Promise<string | null>;
+  now?: () => Date;
 }
 
 export function createServices(opts: ServicesOptions): AppServices {
@@ -95,5 +98,6 @@ export function createServices(opts: ServicesOptions): AppServices {
     ...(opts.rng ? { rng: opts.rng } : {}),
     ...(payments ? { payments } : {}),
     ...(invoiceUrl ? { invoiceUrl } : {}),
+    ...(opts.now ? { now: opts.now } : {}),
   };
 }

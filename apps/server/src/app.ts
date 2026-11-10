@@ -46,6 +46,7 @@ export function createApp({ db, logger, webDist, auth = {}, botWebhook, services
         deck: svc.deck,
         ...(svc.rng ? { rng: svc.rng } : {}),
         ...(svc.invoiceUrl ? { invoiceUrl: svc.invoiceUrl } : {}),
+        ...(svc.now ? { now: svc.now } : {}),
       },
       questions: {
         db,

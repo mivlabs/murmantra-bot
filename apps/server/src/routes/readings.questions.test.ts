@@ -18,9 +18,8 @@ describe('POST /api/questions', () => {
       { kind: 'yesno', sku: 'yesno_extra', stars: 15, free: true, has_credit: false },
       { kind: 'tarot3', sku: 'tarot3', stars: 25, free: false, has_credit: false },
       { kind: 'tarot5', sku: 'tarot_he_thinks', stars: 50, free: false, has_credit: false },
+      { kind: 'horary', sku: 'horary1', stars: 75, free: false, has_credit: false },
     ]);
-    // хорар пока не создаётся через POST /readings (кусок 17), поэтому не предлагаем
-    expect(body.options.map((o) => o.kind)).not.toContain('horary');
     const [q] = await t.db.select().from(questions).where(eq(questions.id, body.question_id));
     expect(q).toMatchObject({ userId: USER, normalized: okClassification.normalized_question });
     // классификатор учтён в service bucket
@@ -35,7 +34,7 @@ describe('POST /api/questions', () => {
     llm.set({ json: { ...okClassification, topic: 'work', house: 10, is_yes_no: false } });
     const res = await post('/api/questions', { text: 'Что будет с работой?' });
     const body = (await res.json()) as { options: { kind: string }[] };
-    expect(body.options.map((o) => o.kind)).toEqual(['tarot3']);
+    expect(body.options.map((o) => o.kind)).toEqual(['tarot3', 'horary']);
   });
 
   it('запретная тема: 422 с текстом отказа, вопрос не сохраняется, в событии нет текста', async () => {
