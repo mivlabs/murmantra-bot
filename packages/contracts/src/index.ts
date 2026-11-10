@@ -263,3 +263,27 @@ export const CreateOrderResponse = z.object({
   invoice_url: z.string(),
 });
 export type CreateOrderResponse = z.infer<typeof CreateOrderResponse>;
+
+// ---------- SSE `GET /readings/:id/stream` ----------
+
+/** `delta`: очередной кусок текста. После переподключения сервер шлёт весь накопленный текст одной дельтой. */
+export const StreamDelta = z.object({ text: z.string() });
+export type StreamDelta = z.infer<typeof StreamDelta>;
+
+/** `done`: готовый reading. */
+export const StreamDone = z.object({ reading: Reading });
+export type StreamDone = z.infer<typeof StreamDone>;
+
+/** `error`: генерация упала (кредит уже вернулся). */
+export const StreamError = z.object({ code: z.string(), message: z.string() });
+export type StreamError = z.infer<typeof StreamError>;
+
+/**
+ * События потока по порядку: `cards` (таро) или `input` (остальное) с тем, что посчитал сервер,
+ * затем `delta`*, затем `done` или `error`. Пинги приходят SSE-комментариями.
+ */
+export type ReadingStreamEvent =
+  | { event: 'cards' | 'input'; data: Record<string, unknown> }
+  | { event: 'delta'; data: StreamDelta }
+  | { event: 'done'; data: StreamDone }
+  | { event: 'error'; data: StreamError };
