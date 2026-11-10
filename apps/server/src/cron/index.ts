@@ -12,6 +12,7 @@ import type { Logger } from '../logger';
 export const LOCK_KEYS = {
   sweeper: 9_000_001,
   expireOrders: 9_000_002,
+  push: 9_000_003,
 } as const;
 
 /** Выполняет `fn` внутри транзакции, если удалось взять advisory-lock; иначе `{ran: false}`. */

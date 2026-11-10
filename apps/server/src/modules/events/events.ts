@@ -17,7 +17,8 @@ export type ServerEventName =
   | 'onboarding_completed'
   | 'referral_rewarded'
   | 'compat_invite_created'
-  | 'compat_paired';
+  | 'compat_paired'
+  | 'push_sent';
 
 export async function recordEvent(
   db: DbOrTx,

@@ -446,6 +446,9 @@ export const COMPAT_START_PREFIX = 'compat_';
 export const REF_START_PREFIX = 'ref_';
 /** Открыть экран пары из сообщения бота: `pair_<pair_id>` (только навигация, без побочных эффектов). */
 export const PAIR_START_PREFIX = 'pair_';
+/** Утренний пуш (кусок 21): `push_<yyyymmdd>` (локальная дата получательницы), открывает карту дня. */
+export const PUSH_START_PREFIX = 'push_';
+export const PUSH_START_PARAM = /^push_(\d{8})$/;
 
 /** `POST /compat/invites`: новая ссылка-приглашение (одна ссылка = одна пара). */
 export const CompatInviteResponse = z.object({

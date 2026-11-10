@@ -1,6 +1,7 @@
 import type { Db } from '../db/client';
 import type { Logger } from '../logger';
 import { expireOrders } from '../modules/payments/payments';
+import { runPush, type PushApi } from '../modules/push/push';
 import type { ReadingBus } from '../modules/readings/bus';
 import { afterSweep, sweepStuck } from '../modules/readings/sweeper';
 import { LOCK_KEYS, runLocked, type CronJob } from './index';
@@ -29,6 +30,38 @@ export function expireOrdersJob(deps: { db: Db; logger: Logger }): CronJob {
     run: async () => {
       const res = await runLocked(deps.db, LOCK_KEYS.expireOrders, (tx) => expireOrders(tx));
       if (res.ran && res.result > 0) deps.logger.info({ expired: res.result }, 'orders expired');
+    },
+  };
+}
+
+/**
+ * Каждые 15 минут (:00, :15, :30, :45 UTC): утренние пуши тем, у кого сейчас окно
+ * `[push_hour:00, push_hour:15)` по местному времени (docs/business-processes.md 2.10).
+ * Окно считается от момента тика, округлённого вниз до 15 минут: опоздавший тик не сдвигает окно.
+ */
+export function pushJob(deps: {
+  db: Db;
+  api: PushApi;
+  logger: Logger;
+  notify: (text: string) => Promise<number>;
+  now?: () => Date;
+}): CronJob {
+  return {
+    name: 'push',
+    schedule: '*/15 * * * *',
+    run: async () => {
+      const now = deps.now?.() ?? new Date();
+      const tick = new Date(Math.floor(now.getTime() / 900_000) * 900_000);
+      await runPush(
+        {
+          db: deps.db,
+          api: deps.api,
+          logger: deps.logger,
+          notify: deps.notify,
+          lock: (fn) => runLocked(deps.db, LOCK_KEYS.push, fn),
+        },
+        tick,
+      );
     },
   };
 }
