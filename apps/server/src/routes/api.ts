@@ -1,16 +1,17 @@
-import { CitiesQuery, OnboardingRequest, PatchMeRequest } from '@ezokot/contracts';
+import {
+  CitiesQuery,
+  NEAREST_CITY_MAX_KM,
+  NearestCityQuery,
+  OnboardingRequest,
+  PatchMeRequest,
+} from '@ezokot/contracts';
 import { Hono } from 'hono';
 import { authMiddleware, readInitData, type AuthConfig } from '../auth/middleware';
 import type { Db } from '../db/client';
 import { AppError } from '../errors';
-import { searchCities } from '../modules/cities/cities';
+import { nearestCity, searchCities } from '../modules/cities/cities';
 import { getMeFull } from '../modules/users/me';
-import {
-  completeOnboarding,
-  patchUser,
-  toMe,
-  upsertUser,
-} from '../modules/users/users';
+import { completeOnboarding, patchUser, toMe, upsertUser } from '../modules/users/users';
 import type { AppEnv } from '../types';
 import { parseBody } from './parse';
 
@@ -27,7 +28,8 @@ export function apiRoutes({ db, auth }: ApiDeps) {
     }
     const init = readInitData(c.req.header('authorization'), auth);
     const user = await upsertUser(db, init.user, init.startParam);
-    if (user.deletedAt) throw new AppError('unauthorized', 'Нужно открыть приложение из Telegram', 401);
+    if (user.deletedAt)
+      throw new AppError('unauthorized', 'Нужно открыть приложение из Telegram', 401);
     return c.json(toMe(user));
   });
 
@@ -57,6 +59,17 @@ export function apiRoutes({ db, auth }: ApiDeps) {
       throw new AppError('validation_error', q.error.issues[0]?.message ?? 'Неверный запрос', 400);
     }
     return c.json({ items: await searchCities(db, q.data.q) });
+  });
+
+  // «Определить город»: точка из Telegram LocationManager → ближайший город. Координаты не храним
+  // и не логируем (логгер запросов пишет только path, без query).
+  api.use('/cities/nearest', authMiddleware(db, auth));
+  api.get('/cities/nearest', async (c) => {
+    const q = NearestCityQuery.safeParse(c.req.query());
+    if (!q.success) {
+      throw new AppError('validation_error', 'Нужны координаты lat и lon', 400);
+    }
+    return c.json({ city: await nearestCity(db, q.data.lat, q.data.lon, NEAREST_CITY_MAX_KM) });
   });
 
   return api;

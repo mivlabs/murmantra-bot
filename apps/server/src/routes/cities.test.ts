@@ -50,6 +50,25 @@ describe('GET /api/cities', () => {
     expect(await search('%_')).toEqual([]);
   });
 
+  it('nearest: ближайший город в радиусе, дальше 200 км — null, без координат 400', async () => {
+    await loadCitiesSeed(t.db, seed);
+    const nearest = async (qs: string) => {
+      const res = await app.request(`/api/cities/nearest?${qs}`);
+      return {
+        status: res.status,
+        body: (await res.json()) as { city: { name_ru: string } | null },
+      };
+    };
+    // Химки, рядом с Москвой
+    expect((await nearest('lat=55.89&lon=37.44')).body.city?.name_ru).toBe('Москва');
+    // Петергоф
+    expect((await nearest('lat=59.88&lon=29.91')).body.city?.name_ru).toBe('Санкт-Петербург');
+    // посреди Тихого океана
+    expect((await nearest('lat=0&lon=-150')).body.city).toBeNull();
+    expect((await nearest('lat=95&lon=0')).status).toBe(400);
+    expect((await nearest('lat=55')).status).toBe(400);
+  });
+
   it('пустой запрос: 400', async () => {
     expect((await app.request('/api/cities?q=')).status).toBe(400);
     expect((await app.request('/api/cities')).status).toBe(400);
@@ -69,6 +88,9 @@ describe('PATCH /api/me {city_id}', () => {
     let res = await patch({ city_id: nsk.id });
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ city_id: nsk.id, tz: 'Asia/Novosibirsk' });
+    // GET /me отдаёт город для показа
+    const me = (await (await app.request('/api/me')).json()) as { city: unknown };
+    expect(me.city).toEqual({ id: nsk.id, name_ru: 'Новосибирск', admin1_ru: null, country: 'RU' });
 
     res = await patch({ city_id: nsk.id, tz: 'Europe/Moscow' });
     expect(await res.json()).toMatchObject({ city_id: nsk.id, tz: 'Europe/Moscow' });

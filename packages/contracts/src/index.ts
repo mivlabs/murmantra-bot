@@ -53,6 +53,16 @@ export const Me = z.object({
   /** Баланс кредитов по видам (`credit_kind → количество`), только положительные. */
   balances: z.record(z.string(), z.number().int()).optional(),
   limits: FreeLimitsToday.optional(),
+  /** Город профиля (только в `GET /me`); null, если не выбран. */
+  city: z
+    .object({
+      id: z.number().int(),
+      name_ru: z.string(),
+      admin1_ru: z.string().nullable(),
+      country: z.string(),
+    })
+    .nullable()
+    .optional(),
 });
 export type Me = z.infer<typeof Me>;
 
@@ -106,6 +116,29 @@ export type City = z.infer<typeof City>;
 
 export const CitiesResponse = z.object({ items: z.array(City) });
 export type CitiesResponse = z.infer<typeof CitiesResponse>;
+
+/**
+ * `GET /cities/nearest?lat&lon`: ближайший город справочника к точке из Telegram LocationManager.
+ * Координаты нужны только для поиска, сервер их не хранит и не пишет в лог; клиент округляет
+ * их до двух знаков (около километра).
+ */
+export const NearestCityQuery = z.object({
+  lat: z.coerce.number().min(-90).max(90),
+  lon: z.coerce.number().min(-180).max(180),
+});
+export type NearestCityQuery = z.infer<typeof NearestCityQuery>;
+
+/** Дальше этого расстояния город не предлагаем: пусть найдёт поиском. */
+export const NEAREST_CITY_MAX_KM = 200;
+
+export const NearestCityResponse = z.object({
+  /** null: в радиусе `NEAREST_CITY_MAX_KM` городов справочника нет. */
+  city: City.nullable(),
+});
+export type NearestCityResponse = z.infer<typeof NearestCityResponse>;
+
+/** Город профиля для показа («Кировск, Мурманская область»), поле `Me.city`. */
+export type CityBrief = NonNullable<Me['city']>;
 
 // ---------- Вопросы и расклады (срез 09) ----------
 
@@ -272,7 +305,14 @@ export const Reading = z.object({
 });
 export type Reading = z.infer<typeof Reading>;
 
-export const ReadingResponse = z.object({ reading: Reading });
+export const ReadingResponse = z.object({
+  reading: Reading,
+  /**
+   * Только `POST /readings` хорара: тот же вопрос уже задан за последние сутки, вернули прошлый
+   * ответ, кредит не списан («один вопрос, одна карта»).
+   */
+  duplicate: z.boolean().optional(),
+});
 export type ReadingResponse = z.infer<typeof ReadingResponse>;
 
 export const ReadingsQuery = z.object({

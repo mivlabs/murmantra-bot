@@ -50,6 +50,31 @@ export async function searchCities(db: DbOrTx, q: string): Promise<City[]> {
   return rows.map(toCityView);
 }
 
+/**
+ * Ближайший город к точке (`GET /cities/nearest`) по расстоянию на сфере, не дальше `maxKm`.
+ * Координаты нигде не сохраняются: только аргументы запроса.
+ */
+export async function nearestCity(
+  db: DbOrTx,
+  lat: number,
+  lon: number,
+  maxKm: number,
+): Promise<City | null> {
+  // Гаверсинус в SQL: справочник ~30 тыс. строк, полный проход дешевле индекса по гео.
+  const km = sql<number>`(12742 * asin(sqrt(
+      power(sin(radians(${cities.lat} - ${lat}) / 2), 2) +
+      cos(radians(${lat})) * cos(radians(${cities.lat})) *
+      power(sin(radians(${cities.lon} - ${lon}) / 2), 2)
+    )))`;
+  const [row] = await db
+    .select({ city: cities, km })
+    .from(cities)
+    .orderBy(km, sql`${cities.population} desc`)
+    .limit(1);
+  if (!row || Number(row.km) > maxKm) return null;
+  return toCityView(row.city);
+}
+
 export async function getCity(db: DbOrTx, id: number): Promise<CityRow | null> {
   const [row] = await db.select().from(cities).where(eq(cities.id, id));
   return row ?? null;
