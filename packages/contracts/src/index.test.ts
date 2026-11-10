@@ -15,9 +15,16 @@ describe('OnboardingRequest', () => {
     expect(r.display_name).toBe('Маша');
   });
   it('отклоняет пустое и длинное имя, кривую дату', () => {
-    expect(OnboardingRequest.safeParse({ display_name: ' ', birth_date: '1990-05-17' }).success).toBe(false);
-    expect(OnboardingRequest.safeParse({ display_name: 'a'.repeat(41), birth_date: '1990-05-17' }).success).toBe(false);
-    expect(OnboardingRequest.safeParse({ display_name: 'Маша', birth_date: '17.05.1990' }).success).toBe(false);
+    expect(
+      OnboardingRequest.safeParse({ display_name: ' ', birth_date: '1990-05-17' }).success,
+    ).toBe(false);
+    expect(
+      OnboardingRequest.safeParse({ display_name: 'a'.repeat(41), birth_date: '1990-05-17' })
+        .success,
+    ).toBe(false);
+    expect(
+      OnboardingRequest.safeParse({ display_name: 'Маша', birth_date: '17.05.1990' }).success,
+    ).toBe(false);
   });
 });
 
@@ -34,7 +41,9 @@ describe('PatchMeRequest', () => {
 
 describe('ApiError', () => {
   it('разбирает формат ошибки', () => {
-    expect(ApiError.safeParse({ error: { code: 'unauthorized', message: 'x' } }).success).toBe(true);
+    expect(ApiError.safeParse({ error: { code: 'unauthorized', message: 'x' } }).success).toBe(
+      true,
+    );
   });
 });
 
@@ -53,7 +62,14 @@ describe('CreateReadingRequest', () => {
   it('принимает только виды MVP', () => {
     expect(ok({ kind: 'tarot3', idempotency_key: key })).toBe(true);
     expect(ok({ kind: 'horary', idempotency_key: key })).toBe(true);
-    expect(ok({ kind: 'compat_full', idempotency_key: key })).toBe(false);
+    expect(
+      ok({
+        kind: 'compat_full',
+        idempotency_key: key,
+        pair_id: '0b9e3f7a-1c2d-4e5f-8a9b-0c1d2e3f4a5b',
+      }),
+    ).toBe(true);
+    expect(ok({ kind: 'compat_teaser', idempotency_key: key })).toBe(false);
     expect(ok({ kind: 'daily_card', idempotency_key: key })).toBe(false);
   });
   it('idempotency_key обязателен и проверяется', () => {

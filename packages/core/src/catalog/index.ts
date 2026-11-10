@@ -114,16 +114,14 @@ export function isSkuId(id: string): id is SkuId {
   return (SKU_IDS as readonly string[]).includes(id);
 }
 
-/**
- * SKU, которые сейчас можно купить. Совместимость (compat_full) включится вместе с продуктом
- * в куске 19: до этого заказ на неё не создаётся и pre_checkout её не пропускает.
- */
+/** SKU, которые сейчас можно купить: заказ на остальные не создаётся и pre_checkout их не пропускает. */
 export const SKUS_ON_SALE: readonly SkuId[] = [
   'yesno_extra',
   'tarot3',
   'tarot_he_thinks',
   'followup5',
   'matrix_full',
+  'compat_full',
   'horary1',
   'horary3',
 ];
@@ -197,6 +195,23 @@ export const FREE_LIMITS: Readonly<FreeLimits> = {
   matrixPortraitTotal: 1,
   freeGenerationsPerDay: 5,
   followupsPerParent: 5,
+};
+
+/**
+ * Реферальная награда (docs/business-processes.md 2.7): обеим по кредиту `tarot3` после
+ * онбординга приглашённой. Пригласившая получает не больше `inviterLimit` наград за
+ * `windowDays` дней, приглашённая получает свой подарок всегда.
+ */
+export const REFERRAL_REWARD = {
+  creditKind: 'tarot3',
+  amount: 1,
+  inviterLimit: 20,
+  windowDays: 30,
+} as const satisfies {
+  creditKind: CreditKind;
+  amount: number;
+  inviterLimit: number;
+  windowDays: number;
 };
 
 /** Расклады, к которым можно задавать уточнения. */

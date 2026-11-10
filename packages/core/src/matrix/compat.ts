@@ -20,6 +20,11 @@ export function calcCompat(a: Matrix, b: Matrix): CompatMatrix {
   const points = Object.fromEntries(
     POINT_IDS.map((id: PointId) => [id, reduceSum(a[id], b[id])]),
   ) as Matrix;
+  return compatFromPoints(points);
+}
+
+/** Матрица пары из уже посчитанных точек (сохранённый input reading): ключевые точки как в `calcCompat`. */
+export function compatFromPoints(points: Matrix): CompatMatrix {
   return {
     points,
     key: { center: points.E, relations: points.relationsCenter, karmicTask: points.D },

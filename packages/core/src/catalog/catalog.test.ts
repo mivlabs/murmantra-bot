@@ -73,11 +73,12 @@ describe('catalog', () => {
     expect(READING_CREDIT_KIND.compat_full).toBe('compat');
   });
 
-  it('в продаже только SKU с готовыми продуктами: совместимость позже', () => {
+  it('в продаже все SKU MVP, включая совместимость', () => {
     expect([...SKUS_ON_SALE].sort()).toEqual(
       [
         'followup5',
         'matrix_full',
+        'compat_full',
         'tarot3',
         'tarot_he_thinks',
         'yesno_extra',
@@ -88,7 +89,7 @@ describe('catalog', () => {
     for (const id of SKUS_ON_SALE) expect(isSkuId(id)).toBe(true);
     expect(isOnSale('horary1')).toBe(true);
     expect(isOnSale('horary3')).toBe(true);
-    expect(isOnSale('compat_full')).toBe(false);
+    expect(isOnSale('compat_full')).toBe(true);
     expect(isOnSale('nope')).toBe(false);
     expect(isOnSale('tarot3')).toBe(true);
   });
