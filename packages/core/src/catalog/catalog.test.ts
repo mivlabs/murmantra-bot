@@ -7,7 +7,9 @@ import {
   READING_CREDIT_KIND,
   READING_KINDS,
   SKU_IDS,
+  SKUS_ON_SALE,
   getSku,
+  isOnSale,
   isSkuId,
 } from './index';
 
@@ -69,6 +71,18 @@ describe('catalog', () => {
     expect(READING_CREDIT_KIND.compat_teaser).toBeNull();
     expect(READING_CREDIT_KIND.tarot5).toBe('tarot5');
     expect(READING_CREDIT_KIND.compat_full).toBe('compat');
+  });
+
+  it('в продаже только SKU с готовыми продуктами: хорар и совместимость позже', () => {
+    expect([...SKUS_ON_SALE].sort()).toEqual(
+      ['followup5', 'matrix_full', 'tarot3', 'tarot_he_thinks', 'yesno_extra'].sort(),
+    );
+    for (const id of SKUS_ON_SALE) expect(isSkuId(id)).toBe(true);
+    expect(isOnSale('horary1')).toBe(false);
+    expect(isOnSale('horary3')).toBe(false);
+    expect(isOnSale('compat_full')).toBe(false);
+    expect(isOnSale('nope')).toBe(false);
+    expect(isOnSale('tarot3')).toBe(true);
   });
 
   it('бесплатные лимиты', () => {

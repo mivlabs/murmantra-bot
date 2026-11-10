@@ -114,6 +114,23 @@ export function isSkuId(id: string): id is SkuId {
   return (SKU_IDS as readonly string[]).includes(id);
 }
 
+/**
+ * SKU, которые сейчас можно купить. Хорар (horary1, horary3) и совместимость (compat_full)
+ * включатся вместе с продуктами в кусках 17 и 19: до этого заказ на них не создаётся и
+ * pre_checkout их не пропускает.
+ */
+export const SKUS_ON_SALE: readonly SkuId[] = [
+  'yesno_extra',
+  'tarot3',
+  'tarot_he_thinks',
+  'followup5',
+  'matrix_full',
+];
+
+export function isOnSale(id: string): id is SkuId {
+  return (SKUS_ON_SALE as readonly string[]).includes(id);
+}
+
 /** Все `reading_kind` из docs/data-model.md. */
 export const READING_KINDS = [
   'daily_card',
