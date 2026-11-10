@@ -1,5 +1,5 @@
 import type { Reading, ReadingResponse, SkuId } from '@ezokot/contracts';
-import { getSku, isSkuId } from '@ezokot/core/browser';
+import { getSku, isSkuId, READING_CREDIT_KIND, SKU_IDS } from '@ezokot/core/browser';
 import { ApiRequestError } from '../api/client';
 import type { InvoiceResult } from '../app/telegram';
 import type { ClientEventName, EventProps } from './analytics';
@@ -7,9 +7,10 @@ import { intentId, type IntentStore, type ReadingIntent } from './paidIntent';
 
 /**
  * Платный расклад (docs/business-processes.md 2.4): `POST /readings` с ключом намерения →
- * 402 → (шторка) → `openInvoice` → `paid` → тот же POST с тем же ключом. Вебхук
- * `successful_payment` может прийти позже колбэка `paid`, поэтому повтор идёт с паузами,
- * а новый инвойс по этому намерению не открываем.
+ * 402 → (шторка) → `openInvoice` → `paid` → ждём кредит → тот же POST с тем же ключом.
+ * Вебхук `successful_payment` может прийти позже колбэка `paid`, поэтому с паузами опрашиваем
+ * `GET /me` (POST на каждый повтор создавал бы на сервере новый order) и делаем один POST,
+ * когда кредит на балансе. Новый инвойс по этому намерению и этому SKU пока не открываем.
  */
 
 export interface PaidOffer {
@@ -36,6 +37,8 @@ export interface PaidDeps {
   createReading(body: ReadingIntent & { idempotency_key: string }): Promise<ReadingResponse>;
   createOrder(sku: SkuId): Promise<{ invoice_url: string }>;
   openInvoice(url: string): Promise<InvoiceResult>;
+  /** Балансы из `GET /me` (`credit_kind → количество`). */
+  fetchBalances(): Promise<Readonly<Record<string, number>> | undefined>;
   sleep(ms: number): Promise<void>;
   track(name: ClientEventName, props: EventProps): void;
   store: IntentStore;
@@ -48,7 +51,7 @@ export interface PaidOptions {
   confirm?: (offer: PaidOffer) => Promise<boolean>;
 }
 
-/** Паузы между повторами после `paid`, мс: в сумме около 17 секунд. */
+/** Паузы между опросами `/me` после `paid`, мс: в сумме около 17 секунд. */
 export const PAID_RETRY_DELAYS: readonly number[] = [600, 1000, 1500, 2500, 4000, 7000];
 
 export function offerFrom402(err: ApiRequestError): PaidOffer & { invoiceUrl: string | null } {
@@ -79,13 +82,27 @@ export async function runPaidReading(
   };
   const created = (res: ReadingResponse): PaidOutcome => {
     deps.store.clear(id);
+    // Потратили кредит этого вида: отметки оплаты его SKU больше не держат инвойс.
+    const ck = READING_CREDIT_KIND[res.reading.kind];
+    if (res.reading.source === 'credit' && ck) {
+      for (const s of SKU_IDS) if (getSku(s).creditKind === ck) deps.store.clearPaidSku(s);
+    }
     deps.onBalanceChanged?.();
     return { status: 'created', reading: res.reading };
   };
-  /** После оплаты: тот же POST, пока кредит не дойдёт. */
+  const hasCredit = async (sku: string): Promise<boolean> => {
+    if (!isSkuId(sku)) return true;
+    try {
+      return ((await deps.fetchBalances())?.[getSku(sku).creditKind] ?? 0) > 0;
+    } catch {
+      return false;
+    }
+  };
+  /** После оплаты: опрашиваем баланс и делаем POST, только когда кредит дошёл. */
   const waitForCredit = async (sku: string): Promise<PaidOutcome> => {
     for (const ms of PAID_RETRY_DELAYS) {
       await deps.sleep(ms);
+      if (!(await hasCredit(sku))) continue;
       const r = await attempt();
       if (r.ok) return created(r.res);
       if (!is402(r.error)) return { status: 'error', error: r.error };
@@ -99,7 +116,7 @@ export async function runPaidReading(
 
   const offer = offerFrom402(first.error);
   const { sku } = offer;
-  if (deps.store.paidRecently(id)) return waitForCredit(sku);
+  if (deps.store.paidRecently(id) || deps.store.paidSkuRecently(sku)) return waitForCredit(sku);
 
   deps.track('paywall_shown', { sku });
   if (opts.confirm && !(await opts.confirm({ sku, stars: offer.stars }))) {
@@ -127,6 +144,7 @@ export async function runPaidReading(
 
   // paid или pending: деньги ушли, дальше только ждём кредит.
   deps.store.markPaid(id);
+  deps.store.markPaidSku(sku);
   deps.onBalanceChanged?.();
   return waitForCredit(sku);
 }

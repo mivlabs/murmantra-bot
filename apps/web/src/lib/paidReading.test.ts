@@ -34,7 +34,10 @@ function memKv(): KeyValue & { data: Map<string, string> } {
   };
 }
 
-/** Сервер-мок: кредит появляется после `creditAfter` оплат; один ключ → один reading. */
+/**
+ * Сервер-мок: после оплаты кредит появляется на балансе через `creditLag` опросов `/me`
+ * (вебхук в пути); один ключ → один reading.
+ */
 function setup(opts: { invoice?: InvoiceResult; creditLag?: number; credit?: boolean } = {}) {
   let clock = 1_000_000;
   const kv = memKv();
@@ -45,6 +48,7 @@ function setup(opts: { invoice?: InvoiceResult; creditLag?: number; credit?: boo
     () => `key-${++keyN}-abcdef`,
   );
   let credits = opts.credit ? 1 : 0;
+  let pending = 0;
   let lag = 0;
   const byKey = new Map<string, Reading>();
   const consumed: string[] = [];
@@ -56,10 +60,6 @@ function setup(opts: { invoice?: InvoiceResult; creditLag?: number; credit?: boo
       bodies.push(body);
       const prev = byKey.get(body.idempotency_key);
       if (prev) return { reading: prev } satisfies ReadingResponse;
-      if (lag > 0) {
-        lag -= 1;
-        throw e402();
-      }
       if (credits <= 0) throw e402();
       credits -= 1;
       consumed.push(body.idempotency_key);
@@ -71,10 +71,20 @@ function setup(opts: { invoice?: InvoiceResult; creditLag?: number; credit?: boo
     openInvoice: vi.fn(async () => {
       const st = opts.invoice ?? 'paid';
       if (st === 'paid') {
-        credits += 1;
+        pending += 1;
         lag = opts.creditLag ?? 0;
       }
       return st;
+    }),
+    fetchBalances: vi.fn(async (): Promise<Record<string, number>> => {
+      if (pending > 0) {
+        if (lag > 0) lag -= 1;
+        else {
+          credits += pending;
+          pending = 0;
+        }
+      }
+      return credits > 0 ? { tarot3: credits } : {};
     }),
     sleep: vi.fn(async (ms: number) => void (clock += ms)),
     track: vi.fn((name: string) => void deps.events.push(name)),
@@ -117,7 +127,30 @@ describe('runPaidReading', () => {
     expect(out.status).toBe('created');
     expect(s.deps.openInvoice).toHaveBeenCalledTimes(1);
     expect(s.deps.sleep).toHaveBeenCalledTimes(4);
+    expect(s.deps.fetchBalances).toHaveBeenCalledTimes(4);
+    // Пока кредита нет, POST не повторяем: один до оплаты и один, когда кредит дошёл.
+    expect(s.bodies).toHaveLength(2);
     expect(s.consumed).toHaveLength(1);
+  });
+
+  it('сменила вопрос после paid без кредита: тот же SKU, второй инвойс не открывается', async () => {
+    const s = setup({ creditLag: PAID_RETRY_DELAYS.length + 2 });
+    const a = await runPaidReading(s.deps, intent);
+    expect(a.status).toBe('awaiting');
+    const other = { kind: 'tarot3' as const, question_id: '00000000-0000-4000-8000-000000000002' };
+    const b = await runPaidReading(s.deps, other);
+    expect(b.status).toBe('created');
+    expect(s.deps.openInvoice).toHaveBeenCalledTimes(1);
+    expect(s.consumed).toHaveLength(1);
+  });
+
+  it('кредит по SKU потрачен: следующая покупка снова открывает инвойс', async () => {
+    const s = setup({ creditLag: 1 });
+    expect((await runPaidReading(s.deps, intent)).status).toBe('created');
+    const other = { kind: 'tarot3' as const, question_id: '00000000-0000-4000-8000-000000000003' };
+    const out = await runPaidReading(s.deps, other);
+    expect(out.status).toBe('created');
+    expect(s.deps.openInvoice).toHaveBeenCalledTimes(2);
   });
 
   it('кредит так и не дошёл → awaiting; следующий запуск ждёт, а не платит снова', async () => {

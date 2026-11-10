@@ -25,6 +25,8 @@ interface Stored {
 }
 
 const PREFIX = 'ezokot:intent:';
+/** Отметка оплаты по SKU: общая для всех намерений этого SKU. */
+const SKU_PREFIX = 'ezokot:paid-sku:';
 /** Брошенный ключ (не дошло до успеха) живёт сутки, потом начинаем заново. */
 export const INTENT_TTL_MS = 24 * 60 * 60 * 1000;
 /** Сколько после оплаты ждём кредит, не открывая новый инвойс. */
@@ -80,6 +82,27 @@ export function createIntentStore(
     },
     clear(id: string): void {
       kv.remove(PREFIX + id);
+    },
+    /**
+     * Оплата по SKU: кредит кладётся на баланс, а не на вопрос. Сменила вопрос (новый
+     * `question_id` → новое намерение), пока вебхук в пути: второй инвойс не открываем.
+     */
+    markPaidSku(sku: string): void {
+      kv.set(SKU_PREFIX + sku, String(now()));
+    },
+    paidSkuRecently(sku: string): boolean {
+      const raw = kv.get(SKU_PREFIX + sku);
+      const at = raw === null ? NaN : Number(raw);
+      if (!Number.isFinite(at)) return false;
+      if (now() - at >= PAID_GRACE_MS) {
+        kv.remove(SKU_PREFIX + sku);
+        return false;
+      }
+      return true;
+    },
+    /** Кредит по SKU дошёл и потрачен: дальше по нему снова обычная оплата. */
+    clearPaidSku(sku: string): void {
+      kv.remove(SKU_PREFIX + sku);
     },
   };
 }

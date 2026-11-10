@@ -41,6 +41,7 @@ export function usePaidReading() {
       createReading: (body) => api.createReading(body),
       createOrder: (sku) => api.createOrder(sku),
       openInvoice: openInvoiceUrl,
+      fetchBalances: async () => (await api.me()).balances,
       sleep,
       track,
       onBalanceChanged: invalidateMe,
