@@ -1,4 +1,12 @@
-import type { ErrorCode, Me } from '@ezokot/contracts';
+import type {
+  CreateReadingRequest,
+  ErrorCode,
+  Me,
+  OnboardingRequest,
+  ReadingKind,
+  ReadingResponse,
+  ReadingsPage,
+} from '@ezokot/contracts';
 import { initDataRaw } from '../app/telegram';
 
 /** Коды ошибок API плюс клиентские: сеть недоступна, ответ не в формате `{error}`. */
@@ -115,6 +123,17 @@ export function createApiClient(opts: ApiClientOptions = {}) {
     /** Первый запрос приложения: проверка initData и upsert пользователя. */
     auth: () => request<Me>('POST', '/auth', {}),
     me: (signal?: AbortSignal) => request<Me>('GET', '/me', undefined, signal),
+    onboarding: (body: OnboardingRequest) => request<Me>('POST', '/me/onboarding', body),
+    createReading: (body: CreateReadingRequest) =>
+      request<ReadingResponse>('POST', '/readings', body),
+    listReadings: (q: { kind?: ReadingKind; limit?: number }, signal?: AbortSignal) => {
+      const qs = new URLSearchParams();
+      if (q.kind) qs.set('kind', q.kind);
+      if (q.limit) qs.set('limit', String(q.limit));
+      // qs.size нет в старых WebView iOS: проверяем строку.
+      const tail = qs.toString();
+      return request<ReadingsPage>('GET', `/readings${tail ? `?${tail}` : ''}`, undefined, signal);
+    },
   };
 }
 
