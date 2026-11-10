@@ -1,4 +1,4 @@
-import { useRef, type ClipboardEvent, type KeyboardEvent } from 'react';
+import { useRef, type ClipboardEvent, type FocusEvent, type KeyboardEvent } from 'react';
 import { digitsOnly, parsePastedDate, type DateParts } from '../lib/birthDate';
 
 export interface DateFieldsProps {
@@ -6,7 +6,10 @@ export interface DateFieldsProps {
   onChange: (v: DateParts) => void;
   /** id первого поля: на него ссылается label. */
   id: string;
+  /** id подписи «дата рождения»: группа полей ссылается на неё через `aria-labelledby`. */
+  labelledBy?: string;
   invalid?: boolean;
+  /** id подсказки или, при ошибке, элемента с текстом ошибки. */
   describedBy?: string;
 }
 
@@ -27,7 +30,22 @@ const AUTOCOMPLETE: Record<Part, string> = {
  * одинаково работают в iOS и Android Telegram. Заполнила поле → фокус на следующее, Backspace
  * в пустом → на предыдущее, вставка целой даты раскладывается по полям.
  */
-export function DateFields({ value, onChange, id, invalid, describedBy }: DateFieldsProps) {
+export function DateFields({
+  value,
+  onChange,
+  id,
+  labelledBy,
+  invalid,
+  describedBy,
+}: DateFieldsProps) {
+  // Последнее отданное значение. Переход фокуса вызывает blur предыдущего поля синхронно,
+  // до перерисовки, и `value` из пропсов там ещё старый: дополнение нулём затёрло бы ввод.
+  const latest = useRef(value);
+  latest.current = value;
+  const emit = (v: DateParts) => {
+    latest.current = v;
+    onChange(v);
+  };
   const refs = useRef<Record<Part, HTMLInputElement | null>>({
     day: null,
     month: null,
@@ -40,7 +58,7 @@ export function DateFields({ value, onChange, id, invalid, describedBy }: DateFi
 
   const set = (part: Part, raw: string) => {
     const v = digitsOnly(raw, MAX[part]);
-    onChange({ ...value, [part]: v });
+    emit({ ...latest.current, [part]: v });
     // День «4»…«9» и месяц «2»…«9» однозначны уже с одной цифры.
     const done =
       v.length === MAX[part] ||
@@ -50,26 +68,27 @@ export function DateFields({ value, onChange, id, invalid, describedBy }: DateFi
   };
 
   const onKeyDown = (part: Part) => (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Backspace' && !value[part]) focus(prev(part));
+    if (e.key === 'Backspace' && !e.currentTarget.value) focus(prev(part));
   };
 
   const onPaste = (e: ClipboardEvent<HTMLInputElement>) => {
     const parsed = parsePastedDate(e.clipboardData.getData('text'));
     if (!parsed) return;
     e.preventDefault();
-    onChange(parsed);
+    emit(parsed);
     focus('year');
   };
 
   // Однозначная цифра дня или месяца без ведущего нуля: дописываем ноль, когда поле теряет фокус.
-  const onBlur = (part: Part) => () => {
-    if (part !== 'year' && value[part].length === 1 && value[part] !== '0') {
-      onChange({ ...value, [part]: `0${value[part]}` });
+  const onBlur = (part: Part) => (e: FocusEvent<HTMLInputElement>) => {
+    const v = digitsOnly(e.currentTarget.value, MAX[part]);
+    if (part !== 'year' && v.length === 1 && v !== '0') {
+      emit({ ...latest.current, [part]: `0${v}` });
     }
   };
 
   return (
-    <div role="group" className="grid grid-cols-[1fr_1fr_1.6fr] gap-2">
+    <div role="group" aria-labelledby={labelledBy} className="grid grid-cols-[1fr_1fr_1.6fr] gap-2">
       {ORDER.map((part, i) => (
         <input
           key={part}

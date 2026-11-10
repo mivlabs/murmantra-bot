@@ -33,6 +33,9 @@ export function Onboarding() {
   const nameId = useId();
   const dateId = useId();
   const hintId = useId();
+  const dateLabelId = useId();
+  const dateErrorId = useId();
+  const nameErrorId = useId();
 
   useEffect(() => track('onboarding_started', {}, 'onboarding_started'), []);
 
@@ -120,29 +123,35 @@ export function Onboarding() {
               autoComplete="given-name"
               enterKeyHint="next"
               aria-invalid={!!nameError || undefined}
+              aria-describedby={nameError ? nameErrorId : undefined}
               onChange={(e) => {
                 setName(e.target.value);
                 setNameError(null);
               }}
             />
-            {nameError && <p className="m-0 text-[13px] text-rose-text">{nameError}</p>}
+            {nameError && (
+              <p id={nameErrorId} className="m-0 text-[13px] text-rose-text">
+                {nameError}
+              </p>
+            )}
           </div>
           <div className="flex flex-col gap-1.5">
-            <label className="caps text-ink-soft" htmlFor={dateId}>
+            <label id={dateLabelId} className="caps text-ink-soft" htmlFor={dateId}>
               дата рождения
             </label>
             <DateFields
               id={dateId}
               value={date}
+              labelledBy={dateLabelId}
               invalid={!!dateError}
-              describedBy={hintId}
+              describedBy={dateError ? dateErrorId : hintId}
               onChange={(v) => {
                 setDate(v);
                 setDateError(null);
               }}
             />
             {dateError ? (
-              <p role="alert" className="m-0 text-[13px] text-rose-text">
+              <p id={dateErrorId} role="alert" className="m-0 text-[13px] text-rose-text">
                 {dateError}
               </p>
             ) : (
