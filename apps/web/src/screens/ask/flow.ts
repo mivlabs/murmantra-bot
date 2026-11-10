@@ -34,14 +34,14 @@ export interface AskOptionView {
   kind: ReadingKind;
   title: string;
   subtitle: string;
-  /** Цена с сервера; для хорара, пока его нет в вариантах, цена каталога для показа. */
+  /** Цена с сервера; для хорара, если сервер его не предложил, цена каталога для показа. */
   stars: number;
   free: boolean;
   /** Сколько купленных кредитов этого вида на балансе. */
   credits: number;
   /** Хорар: выделен как премиум. */
   premium: boolean;
-  /** false: варианта ещё нет на сервере (хорар до куска 17–18), кнопка ведёт на заглушку. */
+  /** false: сервер этот вариант не предложил, кнопка ведёт на тост. */
   available: boolean;
 }
 
@@ -62,7 +62,7 @@ const COPY: Partial<Record<ReadingKind, { title: string; subtitle: string; credi
 
 /**
  * Варианты ответа на вопрос в порядке сервера, хорар всегда последним и премиумом.
- * Хорара в `options` пока нет (кусок 17): показываем его с ценой каталога и заглушкой.
+ * Если сервер хорар не предложил, он виден с ценой каталога, но недоступен.
  */
 export function optionViews(
   res: QuestionResponse,
@@ -98,9 +98,9 @@ export function optionViews(
       subtitle: h.subtitle,
       stars: horary?.stars ?? horaryCatalogStars,
       free: false,
-      credits: credits('horary'),
+      credits: horary?.has_credit ? Math.max(1, credits('horary')) : credits('horary'),
       premium: true,
-      available: false,
+      available: horary !== undefined,
     });
   }
   return out;

@@ -23,6 +23,7 @@ import {
   type AskOptionView,
   type AskStep,
 } from './flow';
+import { useHoraryAsk } from '../horary/useHoraryAsk';
 import { SafetyRefusal } from './SafetyRefusal';
 
 const HORARY_STARS = getSku('horary1').stars;
@@ -30,13 +31,14 @@ const HORARY_STARS = getSku('horary1').stars;
 /**
  * «Задать вопрос» (docs/business-processes.md 2.1а): свободный вопрос → `POST /questions`
  * (safety, классификация) → выбор ответа из `options` с ценами сервера → платный флоу 2.4
- * через `usePaidReading` → экран расклада. Хорар пока заглушка (кусок 18).
+ * через `usePaidReading` → экран расклада. Хорар через `useHoraryAsk` (город, шторка 1 или 3).
  */
 export function Ask() {
   const me = useMe();
   const navigate = useNavigate();
   const toast = useToast();
   const paid = usePaidReading();
+  const horary = useHoraryAsk();
   const inputId = useId();
   const [text, setText] = useState('');
   const [asked, setAsked] = useState('');
@@ -68,7 +70,11 @@ export function Ask() {
   const go = async (o: AskOptionView) => {
     if (step.step !== 'options') return;
     if (!o.available) {
-      toast.show('Точный ответ по звёздам откроется совсем скоро');
+      toast.show('Сейчас звёзды не отвечают, попробуй чуть позже');
+      return;
+    }
+    if (o.kind === 'horary') {
+      await horary.ask(step.res.question_id);
       return;
     }
     if (o.kind !== 'yesno' && o.kind !== 'tarot3' && o.kind !== 'tarot5') return;
@@ -184,17 +190,18 @@ export function Ask() {
             <Button
               size="lg"
               variant={chosen.premium ? 'premium' : 'primary'}
-              loading={paid.busy}
+              loading={paid.busy || horary.busy}
               onClick={() => void go(chosen)}
             >
               {askButtonLabel(chosen)}
             </Button>
           )}
-          <Button variant="secondary" disabled={paid.busy} onClick={reset}>
+          <Button variant="secondary" disabled={paid.busy || horary.busy} onClick={reset}>
             Изменить вопрос
           </Button>
         </div>
       )}
+      {horary.elements}
     </Screen>
   );
 }

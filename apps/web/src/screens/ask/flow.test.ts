@@ -32,7 +32,7 @@ describe('askStepFromError', () => {
 });
 
 describe('optionViews', () => {
-  it('порядок сервера, цены с сервера, хорар последним премиумом-заглушкой', () => {
+  it('порядок сервера, цены с сервера, хорар без варианта сервера недоступен', () => {
     const v = optionViews(
       res([
         { kind: 'yesno', sku: 'yesno_extra', stars: 15, free: true, has_credit: false },
@@ -47,6 +47,20 @@ describe('optionViews', () => {
       ['tarot3', 25, false, 2, false, true],
       ['tarot5', 50, false, 0, false, true],
       ['horary', 75, false, 2, true, false],
+    ]);
+  });
+  it('хорар из вариантов сервера: цена сервера, доступен, последним', () => {
+    const v = optionViews(
+      res([
+        { kind: 'horary', sku: 'horary1', stars: 80, free: false, has_credit: true },
+        { kind: 'tarot3', sku: 'tarot3', stars: 25, free: false, has_credit: false },
+      ]),
+      {},
+      75,
+    );
+    expect(v.map((o) => [o.kind, o.stars, o.credits, o.premium, o.available])).toEqual([
+      ['tarot3', 25, 0, false, true],
+      ['horary', 80, 1, true, true],
     ]);
   });
   it('has_credit с сервера важнее устаревшего /me', () => {

@@ -14,7 +14,6 @@ import { PriceTag } from '../../components/PriceTag';
 import { ReadingSections } from '../../components/ReadingSections';
 import { Screen } from '../../components/Screen';
 import { TarotCard } from '../../components/TarotCard';
-import { useToast } from '../../components/Toast';
 import { historyDate } from '../../lib/day';
 import {
   cardsFromInput,
@@ -23,6 +22,8 @@ import {
   VERDICT_LABELS,
   verdictOf,
 } from '../../lib/readings';
+import { HoraryResult } from '../horary/HoraryResult';
+import { useHoraryAsk } from '../horary/useHoraryAsk';
 import { parseReadingNavState } from '../paths';
 import { Followups } from './Followups';
 
@@ -55,12 +56,16 @@ export function ReadingScreen() {
   // перезапуск и возврат назад не проигрывали переворот снова.
   const [freshId, setFreshId] = useState<string | null>(nav.fresh ? id : null);
   const fresh = nav.fresh === true || freshId === id;
+  // «Звёзды уже ответили»: тоже только на первый показ после повторного вопроса.
+  const [repeatId, setRepeatId] = useState<string | null>(nav.repeat ? id : null);
+  const repeat = nav.repeat === true || repeatId === id;
   const { pathname, search, hash } = location;
   useEffect(() => {
-    if (!nav.fresh) return;
-    setFreshId(id);
+    if (!nav.fresh && !nav.repeat) return;
+    if (nav.fresh) setFreshId(id);
+    if (nav.repeat) setRepeatId(id);
     void navigate({ pathname, search, hash }, { replace: true, state: null });
-  }, [nav.fresh, id, navigate, pathname, search, hash]);
+  }, [nav.fresh, nav.repeat, id, navigate, pathname, search, hash]);
 
   if (q.isPending) {
     return (
@@ -98,7 +103,18 @@ export function ReadingScreen() {
         </div>
         {question && <h1 className="title-on-art mt-1 text-[32px]">«{question}»</h1>}
       </header>
-      <ReadingBody key={r.id} reading={r} live={live} fresh={fresh} />
+      {r.kind === 'horary' ? (
+        <HoraryResult
+          key={r.id}
+          reading={r}
+          live={live}
+          fresh={fresh}
+          repeat={repeat}
+          tz={me.data?.tz}
+        />
+      ) : (
+        <ReadingBody key={r.id} reading={r} live={live} fresh={fresh} />
+      )}
     </Screen>
   );
 }
@@ -113,7 +129,8 @@ function ReadingBody({
   fresh: boolean;
 }) {
   const navigate = useNavigate();
-  const toast = useToast();
+  const me = useMe();
+  const horary = useHoraryAsk();
   const cards = cardsFromInput(r.input);
   const labels = positionLabels(r.input, cards.length);
   const verdict = r.kind === 'yesno' ? verdictOf(r) : null;
@@ -191,9 +208,13 @@ function ReadingBody({
               </p>
               <Button
                 variant="premium"
-                trailing={<PriceTag stars={HORARY_STARS} className="bg-paper" />}
-                // Хорар на тот же question_id подключат куски 17–18.
-                onClick={() => toast.show('Точный ответ по звёздам откроется совсем скоро')}
+                trailing={
+                  (me.data?.balances?.horary ?? 0) > 0 ? undefined : (
+                    <PriceTag stars={HORARY_STARS} className="bg-paper" />
+                  )
+                }
+                loading={horary.busy}
+                onClick={() => r.question_id && void horary.ask(r.question_id)}
               >
                 Спросить звёзды
               </Button>
@@ -204,6 +225,7 @@ function ReadingBody({
           </Button>
         </m.div>
       )}
+      {horary.elements}
     </>
   );
 }

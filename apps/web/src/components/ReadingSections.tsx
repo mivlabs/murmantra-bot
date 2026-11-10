@@ -13,6 +13,8 @@ export interface ReadingSectionsProps {
   bodyLabel?: string;
   /** Показывать цитату (только когда текст готов). */
   showQuote?: boolean;
+  /** Заголовок ответа. Хорар показывает вердикт сам, а `# заголовок` LLM из стрима не нужен. */
+  showTitle?: boolean;
 }
 
 /** Текст ответа: заголовок и абзацы стримом, затем совет и цитата. */
@@ -22,6 +24,7 @@ export function ReadingSections({
   streaming,
   bodyLabel = 'толкование',
   showQuote = true,
+  showTitle = true,
 }: ReadingSectionsProps) {
   const s: StreamSections | null = output
     ? sectionsFromOutput(output)
@@ -32,7 +35,9 @@ export function ReadingSections({
   return (
     <>
       <Card label={bodyLabel} aria-busy={live}>
-        {s?.title && <h2 className="mb-2 text-[24px] leading-[1.05] text-ink">{s.title}</h2>}
+        {showTitle && s?.title && (
+          <h2 className="mb-2 text-[24px] leading-[1.05] text-ink">{s.title}</h2>
+        )}
         {s?.body ? (
           <StreamText text={s.body} streaming={live && s.section === 'body'} />
         ) : (
