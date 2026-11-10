@@ -9,6 +9,7 @@ import { Hono } from 'hono';
 import { authMiddleware, readInitData, type AuthConfig } from '../auth/middleware';
 import type { Db } from '../db/client';
 import { AppError } from '../errors';
+import { startParamProp, track } from '../modules/analytics/events';
 import { nearestCity, searchCities } from '../modules/cities/cities';
 import { acceptCompatStart } from '../modules/compat/compat';
 import type { UserMessenger } from '../modules/notify/messenger';
@@ -35,12 +36,15 @@ export function apiRoutes({ db, auth, runner, messenger, now }: ApiDeps) {
   api.post('/auth', async (c) => {
     if (auth.devUserId !== undefined) {
       const user = await upsertUser(db, { id: auth.devUserId, first_name: 'Dev' }, null);
+      await track(db, user.id, 'app_opened');
       return c.json(toMe(user));
     }
     const init = readInitData(c.req.header('authorization'), auth);
     const user = await upsertUser(db, init.user, init.startParam);
     if (user.deletedAt)
       throw new AppError('unauthorized', 'Нужно открыть приложение из Telegram', 401);
+    // Каждый запуск Mini App (D1/D7 и источники). start_param этого запуска, не первого входа.
+    await track(db, user.id, 'app_opened', startParamProp(init.startParam));
     // Ссылка совместимости из этого запуска: закрепить за ней invite (и сразу пара, если дата есть).
     const start = await acceptCompatStart(flow, user, init.startParam);
     return c.json({ ...toMe(user), ...(start ? { start } : {}) });

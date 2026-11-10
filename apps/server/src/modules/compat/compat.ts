@@ -13,7 +13,7 @@ import type { Db, DbOrTx, Tx } from '../../db/client';
 import { compatInvites, compatPairs, readings, users } from '../../db/schema';
 import { AppError } from '../../errors';
 import { getBalance } from '../credits/credits';
-import { recordEvent } from '../events/events';
+import { track } from '../analytics/events';
 import { compatLink } from '../notify/links';
 import type { ShareApi } from '../notify/messenger';
 import { computeCompatInput } from '../readings/compute';
@@ -101,7 +101,7 @@ export async function createInvite(
       .onConflictDoNothing()
       .returning({ code: compatInvites.code });
     if (rows.length > 0) {
-      await recordEvent(deps.db, user.id, 'compat_invite_created');
+      await track(deps.db, user.id, 'compat_invite_created');
       const link = compatLink(deps.miniAppLink, code);
       const text = inviteShareText(user.displayName);
       const prepared = deps.share
@@ -193,7 +193,7 @@ async function pairInvite(
       if (!pairId) throw new Error('insert compat pair returned nothing');
     }
     await tx.update(compatInvites).set({ pairId }).where(eq(compatInvites.code, invite.code));
-    await recordEvent(tx, invitee.id, 'compat_paired', { inviter_id: owner.id, mode: 'link' });
+    await track(tx, invitee.id, 'compat_paired', { inviter_id: owner.id, mode: 'link' });
   }
 
   const [pair] = await tx
@@ -259,6 +259,10 @@ export async function acceptCompatStart(
       teaserIds: paired.teaserId ? [paired.teaserId] : [],
     };
   });
+  // Ссылку открыла не автор (в т.ч. повторно): воронка вирусного цикла 2.6.
+  if (res.outcome.status !== 'not_found' && res.outcome.status !== 'own') {
+    await track(deps.db, user.id, 'compat_invite_opened', { status: res.outcome.status });
+  }
   for (const id of res.teaserIds) deps.runner.start(id);
   return res.outcome;
 }
@@ -344,7 +348,7 @@ export async function createManualPair(
       .values({ userA: user.id, partnerName: req.partner_name, partnerBirth: req.partner_birth })
       .returning({ id: compatPairs.id, userA: compatPairs.userA });
     if (!pair) throw new Error('insert compat pair returned nothing');
-    await recordEvent(tx, user.id, 'compat_paired', { mode: 'manual' });
+    await track(tx, user.id, 'compat_paired', { mode: 'manual' });
     const teaserId = await ensureTeaser(tx, pair, birthA, req.partner_birth);
     return { pairId: pair.id, teaserId };
   });
