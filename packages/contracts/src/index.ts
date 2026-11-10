@@ -215,6 +215,12 @@ export const Reading = z.object({
   is_fallback: z.boolean(),
   created_at: z.string(),
   completed_at: z.string().nullable(),
+  /**
+   * Вопрос в нормализованном виде (`normalized_question` классификации), без исходного текста.
+   * Есть в `GET /readings` и `GET /readings/:id`; `null`, если вопроса нет. В остальных ответах
+   * (создание, поток, карта дня) поля нет.
+   */
+  question: z.string().nullable().optional(),
 });
 export type Reading = z.infer<typeof Reading>;
 
@@ -223,6 +229,10 @@ export type ReadingResponse = z.infer<typeof ReadingResponse>;
 
 export const ReadingsQuery = z.object({
   kind: ReadingKind.optional(),
+  /** Все виды, кроме этого: общая история без уточнений (`exclude_kind=followup`). */
+  exclude_kind: ReadingKind.optional(),
+  /** Только дети этого reading (уточнения к раскладу). */
+  parent_id: z.uuid().optional(),
   cursor: z.string().max(200).optional(),
   limit: z.coerce.number().int().min(1).max(50).default(20),
 });

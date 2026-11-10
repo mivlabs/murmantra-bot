@@ -1,5 +1,5 @@
 import { and, eq, sql } from 'drizzle-orm';
-import { creditLedger, dailyCards, readings, users } from '../db/schema';
+import { creditLedger, dailyCards, questions, readings, users } from '../db/schema';
 import { LlmError } from '../llm/types';
 import { getBalance } from '../modules/credits/credits';
 import { upsertUser } from '../modules/users/users';
@@ -186,6 +186,71 @@ describe('чтение и история', () => {
     const tarot = (await (await get('/api/readings?kind=tarot3')).json()) as typeof p1;
     expect(tarot.items.map((r) => r.input.n)).toEqual([4, 2, 0]);
     expect((await get('/api/readings?cursor=bad')).status).toBe(400);
+  });
+
+  it('уточнения по parent_id, история без уточнений, нормализованный вопрос', async () => {
+    const [q] = await t.db
+      .insert(questions)
+      .values({
+        userId: USER,
+        text: 'ИСХОДНЫЙ текст вопроса',
+        normalized: 'он напишет мне',
+        classification: {},
+      })
+      .returning({ id: questions.id });
+    const base = Date.UTC(2026, 10, 2);
+    const [a, b] = await t.db
+      .insert(readings)
+      .values([
+        {
+          userId: USER,
+          kind: 'tarot3',
+          source: 'credit',
+          status: 'done',
+          input: {},
+          questionId: q!.id,
+          createdAt: new Date(base),
+        },
+        {
+          userId: USER,
+          kind: 'tarot3',
+          source: 'credit',
+          status: 'done',
+          input: {},
+          createdAt: new Date(base + 1000),
+        },
+      ])
+      .returning({ id: readings.id });
+    await t.db.insert(readings).values([
+      {
+        userId: USER,
+        kind: 'followup',
+        source: 'credit',
+        status: 'done',
+        input: { n: 1 },
+        parentId: a!.id,
+        createdAt: new Date(base + 2000),
+      },
+      {
+        userId: USER,
+        kind: 'followup',
+        source: 'credit',
+        status: 'done',
+        input: { n: 2 },
+        parentId: b!.id,
+        createdAt: new Date(base + 3000),
+      },
+    ]);
+    type Page = { items: ReadingJson[] };
+    const fu = (await (await get(`/api/readings?parent_id=${a!.id}`)).json()) as Page;
+    expect(fu.items.map((r) => r.input.n)).toEqual([1]);
+    const hist = (await (await get('/api/readings?exclude_kind=followup')).json()) as Page;
+    expect(hist.items.map((r) => r.kind)).toEqual(['tarot3', 'tarot3']);
+    expect(hist.items.map((r) => r.question)).toEqual([null, 'он напишет мне']);
+    const one = (await (await get(`/api/readings/${a!.id}`)).json()) as { reading: ReadingJson };
+    expect(one.reading.question).toBe('он напишет мне');
+    expect(JSON.stringify(one)).not.toContain('ИСХОДНЫЙ');
+    expect((await get('/api/readings?parent_id=nope')).status).toBe(400);
   });
 
   it('не прошедшей онбординг расклады недоступны', async () => {

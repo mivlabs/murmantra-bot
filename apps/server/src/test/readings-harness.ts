@@ -88,6 +88,7 @@ export type ReadingJson = {
     quote: string;
     verdict?: string;
   } | null;
+  question?: string | null;
 };
 export const readingOf = async (res: Response) =>
   ((await res.json()) as { reading: ReadingJson }).reading;

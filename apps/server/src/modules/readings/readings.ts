@@ -44,7 +44,11 @@ export interface ReadingsDeps {
 
 // ---------- представление ----------
 
-export function toReadingView(r: ReadingRow): Reading {
+/**
+ * Reading для клиента. `question` (нормализованный вопрос) передают только чтения с джойном
+ * на questions: история и `GET /readings/:id`. Без аргумента поля в ответе нет.
+ */
+export function toReadingView(r: ReadingRow, question?: string | null): Reading {
   const output = r.output === null ? null : ReadingOutput.safeParse(r.output);
   return {
     id: r.id,
@@ -58,6 +62,7 @@ export function toReadingView(r: ReadingRow): Reading {
     is_fallback: r.isFallback,
     created_at: r.createdAt.toISOString(),
     completed_at: r.completedAt ? r.completedAt.toISOString() : null,
+    ...(question !== undefined ? { question } : {}),
   };
 }
 
@@ -125,6 +130,17 @@ export async function getOwnReading(db: DbOrTx, userId: number, id: string): Pro
   return row;
 }
 
+/** Свой reading вместе с нормализованным вопросом (для `GET /readings/:id`). */
+export async function getOwnReadingView(db: DbOrTx, userId: number, id: string): Promise<Reading> {
+  const [row] = await db
+    .select({ r: readings, question: questions.normalized })
+    .from(readings)
+    .leftJoin(questions, eq(questions.id, readings.questionId))
+    .where(and(eq(readings.id, id), eq(readings.userId, userId)));
+  if (!row) throw new AppError('not_found', 'Не нашла такой расклад', 404);
+  return toReadingView(row.r, row.question);
+}
+
 function encodeCursor(r: ReadingRow): string {
   return Buffer.from(`${r.createdAt.toISOString()}|${r.id}`).toString('base64url');
 }
@@ -147,6 +163,8 @@ export async function listReadings(
 ): Promise<ReadingsPage> {
   const conds = [eq(readings.userId, userId)];
   if (q.kind) conds.push(eq(readings.kind, q.kind));
+  if (q.exclude_kind) conds.push(ne(readings.kind, q.exclude_kind));
+  if (q.parent_id) conds.push(eq(readings.parentId, q.parent_id));
   if (q.cursor) {
     const c = decodeCursor(q.cursor);
     const cond = or(
@@ -156,16 +174,17 @@ export async function listReadings(
     if (cond) conds.push(cond);
   }
   const rows = await db
-    .select()
+    .select({ r: readings, question: questions.normalized })
     .from(readings)
+    .leftJoin(questions, eq(questions.id, readings.questionId))
     .where(and(...conds))
     .orderBy(desc(readings.createdAt), desc(readings.id))
     .limit(q.limit + 1);
   const page = rows.slice(0, q.limit);
   const last = page.at(-1);
   return {
-    items: page.map(toReadingView),
-    next_cursor: rows.length > q.limit && last ? encodeCursor(last) : null,
+    items: page.map((x) => toReadingView(x.r, x.question)),
+    next_cursor: rows.length > q.limit && last ? encodeCursor(last.r) : null,
   };
 }
 

@@ -9,8 +9,8 @@ import {
   createReading,
   getOrCreateDaily,
   getOwnReading,
+  getOwnReadingView,
   listReadings,
-  toReadingView,
   type ReadingsDeps,
 } from '../modules/readings/readings';
 import { streamReading, type StreamDeps } from '../modules/readings/stream';
@@ -61,8 +61,9 @@ export function readingRoutes(deps: ReadingRoutesDeps) {
   });
 
   r.get('/readings/:id', async (c) => {
-    const row = await getOwnReading(db, c.var.user.id, parseId(c.req.param('id')));
-    return c.json({ reading: toReadingView(row) });
+    return c.json({
+      reading: await getOwnReadingView(db, c.var.user.id, parseId(c.req.param('id'))),
+    });
   });
 
   r.get('/readings/:id/stream', async (c) => {
