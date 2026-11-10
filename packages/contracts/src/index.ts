@@ -297,6 +297,8 @@ export const Reading = z.object({
   source: z.string(),
   question_id: z.uuid().nullable(),
   parent_id: z.uuid().nullable(),
+  /** Совместимость: пара, которой принадлежит reading (экран `/compat/:pair_id`). */
+  pair_id: z.uuid().nullable().optional(),
   /** Что посчитал сервер: карты, точки матрицы. Формат зависит от kind. */
   input: z.record(z.string(), z.unknown()),
   output: ReadingOutput.nullable(),

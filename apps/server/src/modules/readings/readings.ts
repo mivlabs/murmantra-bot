@@ -101,6 +101,7 @@ export function toReadingView(r: ReadingRow, question?: string | null): Reading 
     source: r.source,
     question_id: r.questionId,
     parent_id: r.parentId,
+    ...(r.pairId ? { pair_id: r.pairId } : {}),
     input: publicInput(r),
     output: output?.success ? output.data : null,
     is_fallback: r.isFallback,
