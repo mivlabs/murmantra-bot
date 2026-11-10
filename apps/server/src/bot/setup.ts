@@ -6,6 +6,7 @@ export const BOT_COMMANDS = [
   { command: 'help', description: 'Что я умею' },
   { command: 'terms', description: 'Соглашение и дисклеймер' },
   { command: 'paysupport', description: 'Вопрос по оплате' },
+  { command: 'stop', description: 'Выключить утренние сообщения' },
   { command: 'deleteme', description: 'Удалить мои данные' },
 ];
 

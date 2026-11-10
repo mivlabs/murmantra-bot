@@ -189,7 +189,12 @@ export async function patchUser(db: Db, userId: number, req: PatchMeRequest): Pr
     // Таймзона по городу, если в том же запросе её не задали явно (сутки лимитов, пуши).
     if (req.tz === undefined && isUsableZone(city.tz)) set.tz = city.tz;
   }
-  if (req.push_enabled !== undefined) set.pushEnabled = req.push_enabled;
+  if (req.push_enabled !== undefined) {
+    set.pushEnabled = req.push_enabled;
+    // Сама включила пуши: снимаем отметку о блокировке бота (иначе выбор пушей её пропустит).
+    // Если бот всё ещё заблокирован, первый же 403 снова выключит пуши.
+    if (req.push_enabled) set.blockedAt = null;
+  }
   if (req.push_hour !== undefined) set.pushHour = req.push_hour;
 
   if (Object.keys(set).length === 0) {

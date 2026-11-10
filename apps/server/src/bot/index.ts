@@ -1,16 +1,21 @@
+import { eq } from 'drizzle-orm';
 import { Bot, InlineKeyboard, type Context } from 'grammy';
 import type { UserFromGetMe } from 'grammy/types';
 import type { Db } from '../db/client';
+import { users } from '../db/schema';
 import type { Logger } from '../logger';
 import { deleteAccount } from '../modules/account/account';
 import { acceptCompatStart } from '../modules/compat/compat';
 import type { ShareApi, UserMessenger } from '../modules/notify/messenger';
+import { disablePush } from '../modules/push/push';
+import { PUSH_STOPPED } from '../modules/push/texts';
 import type { Storage } from '../modules/storage/storage';
 import { upsertUser } from '../modules/users/users';
 import { telegramPaymentsApi, type PaymentsApi } from '../modules/payments/api';
 import { notifyAdmins, type AdminDeps } from './admin';
 import { registerAdminCommands } from './adminCommands';
 import { registerPaymentHandlers } from './payments';
+import { telegramPushApi } from './push';
 import {
   DELETEME_CANCELLED,
   DELETEME_CONFIRM,
@@ -155,6 +160,10 @@ export function createBot(deps: BotDeps) {
       validPayload ?? null,
     );
     // `t.me/<bot>?start=compat_<code>`: закрепляем invite так же, как при входе в Mini App.
+    // Написала боту: значит, не заблокировала его. Пуши снова возможны (если включены).
+    if (user.blockedAt) {
+      await db.update(users).set({ blockedAt: null }).where(eq(users.id, user.id));
+    }
     if (!user.deletedAt) {
       await acceptCompatStart(
         { db, runner: deps.runner ?? { start: () => {} } },
@@ -170,6 +179,14 @@ export function createBot(deps: BotDeps) {
   priv.command('help', (ctx) =>
     ctx.reply(HELP, { reply_markup: openAppKeyboard(webAppUrl(publicUrl)) }),
   );
+
+  // Выключить утренние пуши (2.10). Включить обратно: переключатель в настройках.
+  priv.command('stop', async (ctx) => {
+    if (!ctx.from) return;
+    await disablePush(db, ctx.from.id);
+    logger.info({ userId: ctx.from.id }, 'push disabled by /stop');
+    await ctx.reply(PUSH_STOPPED);
+  });
 
   priv.command('terms', async (ctx) => {
     for (const part of splitMessage(TERMS_TEXT)) await ctx.reply(part);
@@ -224,7 +241,13 @@ export function createBot(deps: BotDeps) {
   });
   registerAdminCommands(bot, { db, logger, adminIds: deps.adminIds, api: payments });
 
-  return { bot, notify, payments, messenger, share };
+  const push = telegramPushApi(
+    { sendMessage: (...args) => bot.api.sendMessage(...args) },
+    (startParam) => webAppUrl(publicUrl, startParam),
+    logger,
+  );
+
+  return { bot, notify, payments, messenger, share, push };
 }
 
 export type EzokotBot = ReturnType<typeof createBot>;

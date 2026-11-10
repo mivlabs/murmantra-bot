@@ -16,6 +16,7 @@ import {
 import { setupTestDb } from '../test/db';
 import { isAdmin, notifyAdmins } from './admin';
 import { createBot, webAppUrl } from './index';
+import { classifySendError } from './push';
 import { ALLOWED_UPDATES, BOT_COMMANDS, setupBot } from './setup';
 import { splitMessage } from './texts';
 
@@ -31,8 +32,15 @@ const USER_ID = 100;
 
 type Call = { method: string; payload: Record<string, unknown> };
 
-function makeBot(adminIds: number[] = [ADMIN_ID]) {
-  const { bot, notify } = createBot({
+type ApiAnswer =
+  | { ok: true; result: never }
+  | { ok: false; error_code: number; description: string; parameters?: { retry_after?: number } };
+
+function makeBot(
+  adminIds: number[] = [ADMIN_ID],
+  answer?: (method: string) => ApiAnswer | undefined,
+) {
+  const { bot, notify, push } = createBot({
     db: t.db,
     logger,
     token: '123456:TEST',
@@ -57,9 +65,9 @@ function makeBot(adminIds: number[] = [ADMIN_ID]) {
   const calls: Call[] = [];
   bot.api.config.use((_prev, method, payload) => {
     calls.push({ method, payload: payload as Record<string, unknown> });
-    return Promise.resolve({ ok: true as const, result: true as never });
+    return Promise.resolve(answer?.(method) ?? { ok: true as const, result: true as never });
   });
-  return { bot, notify, calls };
+  return { bot, notify, push, calls };
 }
 
 let updateId = 1;
@@ -390,5 +398,67 @@ describe('setupBot', () => {
     ]);
     expect(calls[1]!.args[0]).toEqual(BOT_COMMANDS);
     expect(JSON.stringify(calls[2]!.args)).toContain('web_app');
+  });
+});
+
+describe('пуши: /stop, /start и Bot API', () => {
+  it('/stop выключает пуши и отвечает', async () => {
+    await t.db.insert(users).values({ id: USER_ID, firstName: 'Маша', refCode: 'MMMMMMMM' });
+    const { bot, calls } = makeBot();
+    await bot.handleUpdate(messageUpdate('/stop'));
+    const [u] = await t.db.select().from(users).where(eq(users.id, USER_ID));
+    expect(u?.pushEnabled).toBe(false);
+    expect(String(sent(calls)[0]!.payload.text)).toContain('настройках');
+  });
+
+  it('/start снимает blocked_at (написала боту, значит не заблокировала)', async () => {
+    await t.db
+      .insert(users)
+      .values({ id: USER_ID, firstName: 'Маша', refCode: 'MMMMMMMM', blockedAt: new Date() });
+    const { bot } = makeBot();
+    await bot.handleUpdate(messageUpdate('/start'));
+    const [u] = await t.db.select().from(users).where(eq(users.id, USER_ID));
+    expect(u?.blockedAt).toBeNull();
+  });
+
+  it('push.send: sendMessage с web_app-кнопкой push_<date>', async () => {
+    const { push, calls } = makeBot();
+    const res = await push.send(USER_ID, 'Доброе утро', {
+      text: 'Открыть карту дня',
+      startParam: 'push_20261110',
+    });
+    expect(res).toEqual({ ok: true });
+    const [msg] = sent(calls);
+    expect(msg!.payload.chat_id).toBe(USER_ID);
+    const markup = msg!.payload.reply_markup as {
+      inline_keyboard: { text: string; web_app?: { url: string } }[][];
+    };
+    const btn = markup.inline_keyboard[0]![0]!;
+    expect(btn.text).toBe('Открыть карту дня');
+    expect(new URL(btn.web_app!.url).searchParams.get('tgWebAppStartParam')).toBe('push_20261110');
+  });
+
+  it('push.send: 403 → blocked, 429 → retry_after, прочее → error', async () => {
+    const answers: ApiAnswer[] = [
+      { ok: false, error_code: 403, description: 'Forbidden: bot was blocked by the user' },
+      {
+        ok: false,
+        error_code: 429,
+        description: 'Too Many Requests',
+        parameters: { retry_after: 5 },
+      },
+      { ok: false, error_code: 400, description: 'Bad Request: chat not found' },
+    ];
+    let i = 0;
+    const { push } = makeBot([ADMIN_ID], () => answers[i++]);
+    const btn = { text: 'x', startParam: 'push_20261110' };
+    expect(await push.send(1, 't', btn)).toEqual({ ok: false, reason: 'blocked' });
+    expect(await push.send(1, 't', btn)).toEqual({
+      ok: false,
+      reason: 'rate_limited',
+      retryAfterSec: 5,
+    });
+    expect(await push.send(1, 't', btn)).toEqual({ ok: false, reason: 'error' });
+    expect(classifySendError(new Error('network'))).toEqual({ ok: false, reason: 'error' });
   });
 });
