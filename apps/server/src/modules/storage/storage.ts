@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { access, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { access, mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
 /**
@@ -11,6 +11,8 @@ export interface Storage {
   /** null: такого ключа нет. */
   get(key: string): Promise<Uint8Array | null>;
   has(key: string): Promise<boolean>;
+  /** Удаляет файл; несуществующий ключ не ошибка. */
+  delete(key: string): Promise<void>;
   /** Абсолютная публичная ссылка на файл. */
   publicUrl(key: string): string;
 }
@@ -64,6 +66,14 @@ export function localStorage(dir: string, publicBase: string): Storage {
         return false;
       }
     },
+    async delete(key) {
+      if (!isValidKey(key)) return;
+      try {
+        await unlink(join(root, key));
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+      }
+    },
     publicUrl(key) {
       pathOf(key);
       return `${base}/share/${key}`;
@@ -87,6 +97,9 @@ export function memoryStorage(publicBase = 'https://test.local'): Storage & {
     },
     async has(key) {
       return files.has(key);
+    },
+    async delete(key) {
+      files.delete(key);
     },
     publicUrl(key) {
       return `${publicBase}/share/${key}`;

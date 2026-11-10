@@ -5,6 +5,7 @@ import type { Logger } from '../logger';
 import { deleteAccount } from '../modules/account/account';
 import { acceptCompatStart } from '../modules/compat/compat';
 import type { ShareApi, UserMessenger } from '../modules/notify/messenger';
+import type { Storage } from '../modules/storage/storage';
 import { upsertUser } from '../modules/users/users';
 import { telegramPaymentsApi, type PaymentsApi } from '../modules/payments/api';
 import { notifyAdmins, type AdminDeps } from './admin';
@@ -37,6 +38,8 @@ export type BotDeps = {
   preCheckoutTimeoutMs?: number;
   /** Запуск генерации тизера, если `/start compat_<code>` сразу создал пару. */
   runner?: { start(readingId: string): void };
+  /** Картинки шеринга: /deleteme удаляет файлы её карточек. */
+  storage?: Pick<Storage, 'delete'>;
 };
 
 // Допустимый startapp-параметр Telegram: A-Z a-z 0-9 _ -, до 512 символов.
@@ -197,7 +200,10 @@ export function createBot(deps: BotDeps) {
   );
 
   bot.callbackQuery('deleteme:yes', async (ctx) => {
-    await deleteAccount(db, ctx.from.id);
+    await deleteAccount(db, ctx.from.id, {
+      ...(deps.storage ? { storage: deps.storage } : {}),
+      logger,
+    });
     logger.info({ userId: ctx.from.id }, 'account deleted');
     await ctx.answerCallbackQuery();
     await ctx.editMessageText(DELETEME_DONE);

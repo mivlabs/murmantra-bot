@@ -16,6 +16,7 @@ const config = loadConfig();
 const logger = createLogger(config);
 const { db, close } = createDb(config.DATABASE_URL);
 
+const storage = localStorage(config.STORAGE_DIR, config.PUBLIC_URL);
 // Из src/ и из dist/ путь до apps/web/dist один и тот же.
 const webDist = fileURLToPath(new URL('../../web/dist', import.meta.url));
 const botHandle = config.BOT_TOKEN
@@ -27,6 +28,7 @@ const botHandle = config.BOT_TOKEN
       adminIds: config.ADMIN_TELEGRAM_IDS,
       // services создаются ниже; к моменту первого апдейта они уже есть.
       runner: { start: (id: string) => services.runner.start(id) },
+      storage,
     })
   : null;
 const services = createServices({
@@ -42,7 +44,7 @@ const services = createServices({
       }
     : {}),
   miniAppLink: config.MINI_APP_LINK,
-  storage: localStorage(config.STORAGE_DIR, config.PUBLIC_URL),
+  storage,
   freeCapUsd: config.LLM_FREE_DAILY_CAP_USD,
   alertUsd: config.LLM_TOTAL_DAILY_ALERT_USD,
   overrides: modelOverridesFromConfig(config),

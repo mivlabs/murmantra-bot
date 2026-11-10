@@ -3,6 +3,7 @@ import pino from 'pino';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../app';
 import { compatPairs, readings } from '../db/schema';
+import { deleteAccount } from '../modules/account/account';
 import type { ShareApi } from '../modules/notify/messenger';
 import type { ShareCardModel } from '../modules/share/model';
 import { SOURCES } from '../modules/share/test-support';
@@ -168,6 +169,40 @@ describe('POST /api/share/:reading_id', () => {
     const [bx, by] = (await Promise.all([x.json(), y.json()])) as { image_url: string }[];
     expect(bx?.image_url).toBe(by?.image_url);
     expect(rendered).toHaveLength(1);
+  });
+});
+
+describe('/deleteme и картинки', () => {
+  const keyOf = (url: string) => url.split('/').pop() ?? '';
+  const shareUrl = async (id: number, readingId: string) =>
+    ((await (await share(id, readingId)).json()) as { image_url: string }).image_url;
+
+  it('удаляет её картинки и карточки её пар, чужие остаются', async () => {
+    const own = await insertReading(A, SOURCES.daily);
+    const [pair] = await t.db.insert(compatPairs).values({ userA: A, userB: B }).returning();
+    if (!pair) throw new Error('no pair');
+    // Полный разбор пары купила B: reading остаётся после удаления A, но с её именем на карточке.
+    const pairReading = await insertReading(B, SOURCES.compat, { pairId: pair.id });
+    const other = await insertReading(B, SOURCES.daily);
+    const ownKey = keyOf(await shareUrl(A, own.id));
+    const pairKey = keyOf(await shareUrl(B, pairReading.id));
+    const otherKey = keyOf(await shareUrl(B, other.id));
+    expect(storage.files.size).toBe(3);
+
+    await deleteAccount(t.db, A, { storage });
+
+    expect(storage.files.has(ownKey)).toBe(false);
+    expect(storage.files.has(pairKey)).toBe(false);
+    expect(storage.files.has(otherKey)).toBe(true);
+    const [kept] = await t.db.select().from(readings).where(eq(readings.id, pairReading.id));
+    expect(kept?.shareImageKey).toBeNull();
+    expect((await app.request(`/share/${pairKey}`)).status).toBe(404);
+
+    // B делится снова: новая картинка без имени удалённой.
+    rendered.length = 0;
+    await shareUrl(B, pairReading.id);
+    expect(rendered).toHaveLength(1);
+    expect(rendered[0]?.names).not.toContain('Маша');
   });
 });
 

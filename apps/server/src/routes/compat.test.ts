@@ -3,7 +3,15 @@ import { and, eq } from 'drizzle-orm';
 import pino from 'pino';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../app';
-import { compatInvites, creditLedger, events, readings, referrals, users } from '../db/schema';
+import {
+  compatInvites,
+  compatPairs,
+  creditLedger,
+  events,
+  readings,
+  referrals,
+  users,
+} from '../db/schema';
 import { deleteAccount } from '../modules/account/account';
 import { getBalance, grant } from '../modules/credits/credits';
 import type { UserMessenger } from '../modules/notify/messenger';
@@ -27,6 +35,7 @@ const BIRTH_B = '1994-11-03';
 let services: ReturnType<typeof createServices>;
 let app: ReturnType<typeof createApp>;
 let sent: { userId: number; text: string; startParam?: string }[];
+let llm: SwitchableLlm;
 
 beforeEach(async () => {
   await t.reset();
@@ -37,13 +46,14 @@ beforeEach(async () => {
       return true;
     },
   };
+  llm = new SwitchableLlm({
+    text: READING_TEXT,
+    usage: { inputTokens: 10, outputTokens: 10, cacheReadTokens: 0, cacheWriteTokens: 0 },
+  });
   services = createServices({
     db: t.db,
     logger,
-    llm: new SwitchableLlm({
-      text: READING_TEXT,
-      usage: { inputTokens: 10, outputTokens: 10, cacheReadTokens: 0, cacheWriteTokens: 0 },
-    }),
+    llm,
     rng: seededRng(7),
     messenger,
     miniAppLink: 'https://t.me/ezokot_bot/app',
@@ -378,6 +388,37 @@ describe('полный разбор пары', () => {
     expect(await t.db.select().from(readings).where(eq(readings.kind, 'compat_full'))).toHaveLength(
       1,
     );
+  });
+
+  it('/deleteme автора пары: пара остаётся у купившей, вернувшаяся автор её не видит', async () => {
+    const pairId = await linkedPair();
+    await grant(t.db, { userId: B, creditKind: 'compat', amount: 1, reason: 'admin' });
+    const res = await call(B, 'POST', '/readings', {
+      kind: 'compat_full',
+      pair_id: pairId,
+      idempotency_key: 'buy-full-b-del',
+    });
+    const full = ((await res.json()) as { reading: { id: string } }).reading;
+    await services.runner.idle();
+    expect((await call(A, 'GET', `/readings/${full.id}`)).status).toBe(200);
+
+    await deleteAccount(t.db, A);
+    const [pair] = await t.db.select().from(compatPairs).where(eq(compatPairs.id, pairId));
+    expect(pair).toMatchObject({ userA: B, userB: null });
+
+    // Вернулась тем же Telegram-аккаунтом и прошла онбординг заново.
+    await auth(A);
+    await onboardVia(A, BIRTH_A, 'Маша');
+    expect((await pairOf(A, pairId)).res.status).toBe(404);
+    expect((await call(A, 'GET', `/readings/${full.id}`)).status).toBe(404);
+    expect((await call(A, 'POST', `/share/${full.id}`)).status).toBe(404);
+    const list = (await (await call(A, 'GET', '/compat')).json()) as { items: unknown[] };
+    expect(list.items).toEqual([]);
+
+    // У купившей пара и разбор на месте.
+    const fromB = await pairOf(B, pairId);
+    expect(fromB.body).toMatchObject({ role: 'owner', full_open: true, partner_name: null });
+    expect((await call(B, 'GET', `/readings/${full.id}`)).status).toBe(200);
   });
 
   it('без кредита: 402 на compat_full', async () => {
