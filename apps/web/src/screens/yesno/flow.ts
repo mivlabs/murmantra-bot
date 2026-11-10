@@ -1,5 +1,5 @@
-import { ReadingText, type QuestionResponse, type Reading } from '@ezokot/contracts';
-import { ApiRequestError } from '../../api/client';
+import type { QuestionResponse, Reading, ReadingText } from '@ezokot/contracts';
+import { askStepFromError } from '../ask/flow';
 import { toPortraitError, type PortraitError } from '../portrait/flow';
 
 /** Короткий ввод для «да или нет»: длиннее не нужно, сервер всё равно держит свой лимит. */
@@ -10,9 +10,7 @@ export type YesNoStep =
   | { step: 'asking' }
   /** Вопрос открытый: да/нет к нему не подходит. */
   | { step: 'not_yesno' }
-  | { step: 'refused'; message: string; refusal?: ReadingText }
-  /** Кредита нет: заглушка paywall (оплату подключит кусок 14). */
-  | { step: 'paywall'; stars: number; sku: string; invoiceUrl: string | null }
+  | { step: 'refused'; message: string; refusal: ReadingText | null; crisis: boolean }
   | { step: 'creating' }
   | { step: 'result'; reading: Reading }
   | { step: 'error'; error: PortraitError };
@@ -31,18 +29,11 @@ export function yesNoOffer(res: QuestionResponse): YesNoOffer | null {
   return { questionId: res.question_id, stars: o.stars, free: o.free, hasCredit: o.has_credit };
 }
 
-/** Ошибка `POST /questions` или `POST /readings` → шаг экрана. */
-export function stepFromError(err: unknown, stars: number): YesNoStep {
-  if (err instanceof ApiRequestError) {
-    if (err.code === 'payment_required') {
-      const sku = typeof err.extra.sku === 'string' ? err.extra.sku : 'yesno_extra';
-      const url = typeof err.extra.invoice_url === 'string' ? err.extra.invoice_url : null;
-      return { step: 'paywall', stars, sku, invoiceUrl: url };
-    }
-    if (err.code === 'safety_refused') {
-      const r = ReadingText.safeParse(err.extra.refusal);
-      return { step: 'refused', message: err.message, ...(r.success ? { refusal: r.data } : {}) };
-    }
-  }
-  return { step: 'error', error: toPortraitError(err) };
+/**
+ * Ошибка `POST /questions` или `POST /readings` → шаг экрана. 402 сюда не доходит: его
+ * разбирает `usePaidReading` (шторка и оплата).
+ */
+export function stepFromError(err: unknown): YesNoStep {
+  const s = askStepFromError(err);
+  return s.step === 'refused' ? s : { step: 'error', error: toPortraitError(err) };
 }

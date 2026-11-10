@@ -10,6 +10,7 @@ import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { CardArt } from '../../components/CardArt';
 import { MatrixCounting } from '../../components/MatrixCounting';
+import { PaywallSheet } from '../../components/PaywallSheet';
 import { PriceTag } from '../../components/PriceTag';
 import { Screen } from '../../components/Screen';
 import { StreamText } from '../../components/StreamText';
@@ -22,6 +23,7 @@ import {
   splitStream,
   type StreamSections,
 } from '../../lib/portrait';
+import { useFullMatrix } from '../matrix/useFullMatrix';
 import type { PortraitError } from './flow';
 import { usePortrait } from './usePortrait';
 
@@ -41,6 +43,7 @@ export function Portrait() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const toast = useToast();
+  const fullMatrix = useFullMatrix();
 
   const portrait = portraitFromInput(p.input);
   const sections: StreamSections | null = p.reading?.output
@@ -124,7 +127,8 @@ export function Portrait() {
             <div className="mt-1 flex flex-col gap-2.5">
               <Button
                 trailing={<PriceTag stars={FULL_MATRIX_STARS} tone="lilac" className="bg-paper" />}
-                onClick={() => toast.show('Полная матрица откроется совсем скоро')}
+                loading={fullMatrix.busy}
+                onClick={() => void fullMatrix.start()}
               >
                 Полная матрица
               </Button>
@@ -143,6 +147,10 @@ export function Portrait() {
           )}
         </>
       )}
+      <PaywallSheet
+        {...fullMatrix.sheet}
+        note="Деньги, любовь, кармический хвост: вся матрица целиком."
+      />
     </Screen>
   );
 }

@@ -5,21 +5,21 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { api } from '../../api/client';
 import { useLiveReading } from '../../api/live';
-import { useInvalidateMe, useMe } from '../../app/me';
-import { haptic } from '../../app/telegram';
+import { useMe } from '../../app/me';
+import { usePaidReading, usePaywallConfirm } from '../../app/paid';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
+import { PaywallSheet } from '../../components/PaywallSheet';
 import { PriceTag } from '../../components/PriceTag';
 import { ReadingSections } from '../../components/ReadingSections';
 import { Screen } from '../../components/Screen';
-import { Sheet } from '../../components/Sheet';
 import { TarotCard } from '../../components/TarotCard';
 import { Pill } from '../../components/Tile';
 import { useToast } from '../../components/Toast';
 import { track } from '../../lib/analytics';
 import { yesNoTile } from '../../lib/home';
-import { newIdempotencyKey } from '../../lib/idempotency';
 import { cardsFromInput, VERDICT_LABELS, verdictOf } from '../../lib/readings';
+import { SafetyRefusal } from '../ask/SafetyRefusal';
 import { ASK_PATH } from '../paths';
 import { stepFromError, YESNO_MAX, yesNoOffer, type YesNoOffer, type YesNoStep } from './flow';
 
@@ -29,11 +29,12 @@ const CATALOG_STARS = getSku('yesno_extra').stars;
 /**
  * Да или нет (docs/business-processes.md 2.3): короткий вопрос → `POST /questions` (safety и
  * проверка, что вопрос закрытый) → `POST /readings {kind: yesno}`: бесплатный на сегодня или
- * кредит `yesno`. Нет кредита (402) → заглушка paywall. Вердикт считает сервер.
+ * кредит `yesno`. Нет кредита (402) → шторка и оплата через `usePaidReading`. Вердикт считает сервер.
  */
 export function YesNo() {
   const me = useMe();
-  const invalidateMe = useInvalidateMe();
+  const paid = usePaidReading();
+  const paywall = usePaywallConfirm();
   const navigate = useNavigate();
   const toast = useToast();
   const inputId = useId();
@@ -42,8 +43,6 @@ export function YesNo() {
   const [asked, setAsked] = useState('');
   const [step, setStep] = useState<YesNoStep>({ step: 'form' });
   const offer = useRef<YesNoOffer | null>(null);
-  // Один ключ на вопрос: повтор после ошибки или оплаты не спишет второй кредит.
-  const key = useRef<string>('');
   const [revealed, setRevealed] = useState(false);
 
   const reading = step.step === 'result' ? step.reading : null;
@@ -59,20 +58,24 @@ export function YesNo() {
     }
   }, [doneId, live.reading?.source]);
 
-  const create = (o: YesNoOffer) => {
+  // Ключ идемпотентности на вопрос хранит usePaidReading: повтор после ошибки или оплаты
+  // не спишет второй кредит.
+  const create = async (o: YesNoOffer) => {
     setStep({ step: 'creating' });
-    api
-      .createReading({ kind: 'yesno', question_id: o.questionId, idempotency_key: key.current })
-      .then((res) => {
-        setRevealed(false);
-        setStep({ step: 'result', reading: res.reading });
-        invalidateMe();
-      })
-      .catch((err: unknown) => {
-        const next = stepFromError(err, o.stars);
-        if (next.step === 'paywall') haptic.warning();
-        setStep(next);
-      });
+    const out = await paid.run(
+      { kind: 'yesno', question_id: o.questionId },
+      { confirm: paywall.confirm },
+    );
+    if (!out) return;
+    if (out.status === 'created') {
+      setRevealed(false);
+      setStep({ step: 'result', reading: out.reading });
+    } else if (out.status === 'error') {
+      setStep(stepFromError(out.error));
+    } else {
+      // Отказалась от оплаты или оплата не дошла: остаёмся на форме с тем же вопросом.
+      setStep({ step: 'form' });
+    }
   };
 
   const submit = (e: FormEvent) => {
@@ -93,10 +96,9 @@ export function YesNo() {
           setStep({ step: 'not_yesno' });
           return;
         }
-        key.current = newIdempotencyKey();
-        create(o);
+        void create(o);
       })
-      .catch((err: unknown) => setStep(stepFromError(err, CATALOG_STARS)));
+      .catch((err: unknown) => setStep(stepFromError(err)));
   };
 
   const again = () => {
@@ -107,7 +109,7 @@ export function YesNo() {
   };
 
   const busy = step.step === 'asking' || step.step === 'creating';
-  const onForm = step.step === 'form' || busy || step.step === 'paywall';
+  const onForm = step.step === 'form' || busy;
 
   return (
     <Screen veil="dim">
@@ -178,25 +180,13 @@ export function YesNo() {
       )}
 
       {step.step === 'refused' && (
-        <div role="alert" className="flex flex-1 flex-col gap-3.5">
-          <Card label="тут остановимся">
-            {step.refusal ? (
-              <div className="flex flex-col gap-2.5">
-                {step.refusal.paragraphs.map((p, i) => (
-                  <p key={i} className="m-0">
-                    {p}
-                  </p>
-                ))}
-              </div>
-            ) : (
-              <p className="m-0">{step.message}</p>
-            )}
-          </Card>
-          <Button onClick={again}>Другой вопрос</Button>
-          <Button variant="secondary" onClick={() => void navigate('/')}>
-            На главную
-          </Button>
-        </div>
+        <SafetyRefusal
+          message={step.message}
+          refusal={step.refusal}
+          crisis={step.crisis}
+          onAgain={again}
+          onHome={() => void navigate('/')}
+        />
       )}
 
       {step.step === 'error' && (
@@ -207,7 +197,7 @@ export function YesNo() {
           <Button
             onClick={() => {
               const o = offer.current;
-              if (o) create(o);
+              if (o) void create(o);
               else setStep({ step: 'form' });
             }}
           >
@@ -270,29 +260,11 @@ export function YesNo() {
         </>
       )}
 
-      <Sheet
-        open={step.step === 'paywall'}
-        onClose={() => setStep({ step: 'form' })}
-        caption="покупка в telegram stars"
+      <PaywallSheet
+        {...paywall.sheet}
         title="ещё один ответ"
-      >
-        {step.step === 'paywall' && (
-          <>
-            <div className="text-center font-display text-[52px] leading-none font-bold text-gold italic">
-              {step.stars} ★
-            </div>
-            <p className="m-0 text-center text-[13px] text-ink-soft">
-              Бесплатный ответ на сегодня уже был. Следующий бесплатный завтра.
-            </p>
-            <Button onClick={() => toast.show('Оплата подключится совсем скоро')}>
-              Оплатить {step.stars} ★
-            </Button>
-            <Button variant="secondary" onClick={() => setStep({ step: 'form' })}>
-              Не сейчас
-            </Button>
-          </>
-        )}
-      </Sheet>
+        note="Бесплатный ответ на сегодня уже был. Следующий бесплатный завтра."
+      />
     </Screen>
   );
 }

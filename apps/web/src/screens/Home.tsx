@@ -5,6 +5,7 @@ import { useMe } from '../app/me';
 import { useSession } from '../app/session';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
+import { PaywallSheet } from '../components/PaywallSheet';
 import { PriceTag } from '../components/PriceTag';
 import { Screen } from '../components/Screen';
 import { Pill, Tile } from '../components/Tile';
@@ -12,6 +13,7 @@ import { useToast } from '../components/Toast';
 import { dayLabel, greeting, zonedParts } from '../lib/day';
 import { dailyTile, yesNoTile } from '../lib/home';
 import { balanceItems } from '../lib/readings';
+import { useFullMatrix } from './matrix/useFullMatrix';
 import { ASK_PATH, DAILY_PATH, HISTORY_PATH, YESNO_PATH } from './paths';
 
 // Цены для показа (как на портрете: `/catalog` на сервере ещё нет). Списывает и считает сервер.
@@ -29,6 +31,7 @@ export function Home() {
   const me = useMe();
   const navigate = useNavigate();
   const toast = useToast();
+  const fullMatrix = useFullMatrix();
 
   const profile = me.data ?? session.data;
   const now = zonedParts(new Date(), profile?.tz);
@@ -108,8 +111,14 @@ export function Home() {
           icon="◉"
           title="Полная матрица"
           subtitle="Деньги, любовь, кармический хвост"
-          pill={<PriceTag stars={MATRIX_STARS} tone="lilac" />}
-          onClick={() => toast.show('Полная матрица откроется совсем скоро')}
+          pill={
+            (me.data?.balances?.matrix_full ?? 0) > 0 ? (
+              <Pill tone="lilac">кредит</Pill>
+            ) : (
+              <PriceTag stars={MATRIX_STARS} tone="lilac" />
+            )
+          }
+          onClick={() => void fullMatrix.start()}
         />
         <Tile
           icon="✦"
@@ -128,6 +137,10 @@ export function Home() {
           </Link>
         )}
       </div>
+      <PaywallSheet
+        {...fullMatrix.sheet}
+        note="Деньги, любовь, кармический хвост: вся матрица целиком."
+      />
     </Screen>
   );
 }

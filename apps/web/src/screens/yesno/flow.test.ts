@@ -34,34 +34,19 @@ describe('yesNoOffer', () => {
 });
 
 describe('stepFromError', () => {
-  it('402 → paywall с ссылкой на инвойс', () => {
-    const err = new ApiRequestError(402, 'payment_required', 'Нужна оплата', {
-      sku: 'yesno_extra',
-      invoice_url: 'https://t.me/$abc',
-    });
-    expect(stepFromError(err, 15)).toEqual({
-      step: 'paywall',
-      stars: 15,
-      sku: 'yesno_extra',
-      invoiceUrl: 'https://t.me/$abc',
-    });
-  });
-  it('402 без ссылки → paywall с null', () => {
-    const err = new ApiRequestError(402, 'payment_required', 'x', { invoice_url: null });
-    expect(stepFromError(err, 15)).toMatchObject({
-      step: 'paywall',
-      invoiceUrl: null,
-      sku: 'yesno_extra',
-    });
-  });
   it('422 safety → отказ с текстом сервера', () => {
     const refusal = { title: 'Тут не помогу', paragraphs: ['Абзац'], advice: 'Совет', quote: 'Ц' };
     const err = new ApiRequestError(422, 'safety_refused', 'Не гадаю', { refusal, crisis: false });
-    expect(stepFromError(err, 15)).toEqual({ step: 'refused', message: 'Не гадаю', refusal });
+    expect(stepFromError(err)).toEqual({
+      step: 'refused',
+      message: 'Не гадаю',
+      refusal,
+      crisis: false,
+    });
   });
   it('сеть → ошибка network', () => {
     const err = new ApiRequestError(0, 'network', 'Нет связи');
-    expect(stepFromError(err, 15)).toEqual({
+    expect(stepFromError(err)).toEqual({
       step: 'error',
       error: { kind: 'network', message: 'Нет связи' },
     });
