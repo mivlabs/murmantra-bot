@@ -65,8 +65,6 @@ describe('эталоны в промптах', () => {
     const system = PROMPTS[kind].system;
     const example = system.split('Пример ответа')[1] ?? system.split('Пример фрагмента ответа')[1];
     expect(example).toBeDefined();
-    // только эталоны с полной структурой (у фрагментов matrix_full/compat_full её нет намеренно)
-    if (kind === 'matrix_full' || kind === 'compat_full') return;
     const body = example!.replace(/^[^\n]*\n/, '').split(/\nПример входа/)[0]!;
     const parsed = parseReading(body);
     expect(parsed.title).not.toBe('');
@@ -74,6 +72,15 @@ describe('эталоны в промптах', () => {
     expect(parsed.advice).not.toBe('');
     expect(parsed.quote).not.toBe('');
     expect(parsed.quote.length).toBeLessThanOrEqual(QUOTE_MAX);
+  });
+});
+
+describe('эталоны без форм с родом', () => {
+  // Пол пользователя неизвестен (common.ts): в примерах не должно быть «тебя самого», «с самой собой» и т.п.
+  const GENDERED = /(?<![а-яё])(тебя|тебе|тобой) (самого|самой|самому|самим)(?![а-яё])|(?<![а-яё])(самим|самой) собой(?![а-яё])/iu;
+  it.each(LLM_KINDS)('%s', (kind) => {
+    const examples = PROMPTS[kind].system.split('Пример входа').slice(1).join('\n');
+    expect(examples).not.toMatch(GENDERED);
   });
 });
 
