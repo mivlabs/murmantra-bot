@@ -11,7 +11,7 @@ const envSchema = z
     PORT: z.coerce.number().int().positive().default(3000),
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).optional(),
     PUBLIC_URL: z.string().url().default('http://localhost:3000'),
-    // LLM подключается в срезе 08. Бот: токен обязателен в production, секрет вебхука тоже (в режиме webhook).
+    // Бот: токен обязателен в production, секрет вебхука тоже (в режиме webhook).
     BOT_MODE: z.enum(['webhook', 'polling']).default('webhook'),
     BOT_TOKEN: optional(z.string().min(1)),
     BOT_WEBHOOK_SECRET: optional(z.string().min(1)),
@@ -30,6 +30,18 @@ const envSchema = z
     ),
     LLM_FREE_DAILY_CAP_USD: z.coerce.number().nonnegative().default(2),
     LLM_TOTAL_DAILY_ALERT_USD: z.coerce.number().nonnegative().default(10),
+    // Переопределение модели на продукт (apps/server/src/llm/products.ts); пусто = модель по умолчанию.
+    LLM_MODEL_CLASSIFIER: optional(z.string().min(1)),
+    LLM_MODEL_DAILY_CARD: optional(z.string().min(1)),
+    LLM_MODEL_YESNO: optional(z.string().min(1)),
+    LLM_MODEL_TAROT3: optional(z.string().min(1)),
+    LLM_MODEL_TAROT5: optional(z.string().min(1)),
+    LLM_MODEL_FOLLOWUP: optional(z.string().min(1)),
+    LLM_MODEL_MATRIX_PORTRAIT: optional(z.string().min(1)),
+    LLM_MODEL_MATRIX_FULL: optional(z.string().min(1)),
+    LLM_MODEL_COMPAT_TEASER: optional(z.string().min(1)),
+    LLM_MODEL_COMPAT_FULL: optional(z.string().min(1)),
+    LLM_MODEL_HORARY: optional(z.string().min(1)),
     STORAGE_DIR: z.string().min(1).default('./.data'),
     DEV_AUTH_USER_ID: z.preprocess(
       emptyToUndefined,

@@ -13,9 +13,11 @@
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
     "bot:setup": "tsx --env-file-if-exists=../../.env scripts/bot-setup.ts",
+    "llm:try": "tsx --env-file-if-exists=../../.env scripts/llm-try.ts",
     "db:migrate": "tsx --env-file-if-exists=../../.env src/db/migrate.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.7.0",
     "@ezokot/contracts": "workspace:*",
     "@ezokot/core": "workspace:*",
     "@hono/node-server": "^2.1.5",
