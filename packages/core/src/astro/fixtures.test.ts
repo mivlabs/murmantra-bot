@@ -16,6 +16,9 @@ import { PLANET_IDS } from './zodiac';
 const TOL_PLANET = 0.02;
 const TOL_MOON = 0.05;
 const TOL_HOUSES = 0.1;
+/** Суточная скорость, градусы в сутки (Луна быстрая, её допуск шире). */
+const TOL_SPEED = 0.01;
+const TOL_SPEED_MOON = 0.05;
 
 const maxDev: Record<string, number> = {};
 const track = (key: string, dev: number) => {
@@ -32,7 +35,7 @@ afterAll(() => {
 describe.each(fixtures.charts)('$id', (fx) => {
   const date = new Date(fx.dateUtc);
 
-  it('planets: longitude, latitude, retrograde', () => {
+  it('planets: longitude, latitude, speed, retrograde', () => {
     const pos = planetPositions(date);
     for (const id of PLANET_IDS) {
       const ref = fx.planets[id];
@@ -43,6 +46,8 @@ describe.each(fixtures.charts)('$id', (fx) => {
       track(`${id}.speed`, Math.abs(got.speed - ref.speed));
       expect(dist(got.lon, ref.lon), `${id} lon`).toBeLessThanOrEqual(tol);
       expect(Math.abs(got.lat - ref.lat), `${id} lat`).toBeLessThanOrEqual(tol);
+      const tolSpeed = id === 'moon' ? TOL_SPEED_MOON : TOL_SPEED;
+      expect(Math.abs(got.speed - ref.speed), `${id} speed`).toBeLessThanOrEqual(tolSpeed);
       expect(got.retrograde, `${id} retrograde`).toBe(ref.retrograde);
     }
   });
