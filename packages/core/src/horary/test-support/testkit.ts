@@ -1,4 +1,4 @@
-import type { PlanetId } from '../astro/zodiac';
+import type { PlanetId } from '../../astro/zodiac';
 import { syntheticChart, type SyntheticBody } from './synthetic';
 
 /**

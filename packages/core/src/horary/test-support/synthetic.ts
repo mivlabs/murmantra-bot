@@ -1,6 +1,6 @@
-import { findAspects } from '../astro/aspects';
-import type { Chart, ChartPlanet } from '../astro/chart';
-import { houseOf } from '../astro/houses';
+import { findAspects } from '../../astro/aspects';
+import type { Chart, ChartPlanet } from '../../astro/chart';
+import { houseOf } from '../../astro/houses';
 import {
   PLANET_IDS,
   degreeInSign,
@@ -8,7 +8,7 @@ import {
   norm360,
   signOf,
   type PlanetId,
-} from '../astro/zodiac';
+} from '../../astro/zodiac';
 
 /**
  * Синтетические карты для тестов хорара: заданные долготы и скорости, равнодомная система от ASC

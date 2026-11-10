@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { judge } from './index';
-import { chartWith } from './testkit';
+import { chartWith } from './test-support/testkit';
 
 /**
  * Хрестоматийные разборы. Точных данных карт Лилли (Christian Astrology) с проверенными

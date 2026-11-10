@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { findSignificators } from './significators';
-import { chartWith } from './testkit';
+import { chartWith } from './test-support/testkit';
 
 describe('findSignificators', () => {
   it('querent = ruler of ASC, quesited = ruler of the house cusp, Moon co-significator', () => {

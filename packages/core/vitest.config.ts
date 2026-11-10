@@ -13,6 +13,8 @@ export default defineConfig({
       ],
       exclude: [
         'src/**/*.test.ts',
+        // Тестовые помощники (синтетические карты хорара): не код пакета.
+        'src/**/test-support/**',
         'src/tarot/index.ts',
         'src/matrix/index.ts',
         'src/astro/index.ts',

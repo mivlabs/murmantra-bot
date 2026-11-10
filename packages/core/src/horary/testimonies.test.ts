@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { PlanetId } from '../astro/zodiac';
-import type { SyntheticBody } from './synthetic';
+import type { SyntheticBody } from './test-support/synthetic';
 import { findSignificators } from './significators';
 import { collectTestimonies, receptionDignities, type Testimony } from './testimonies';
-import { chartWith } from './testkit';
+import { chartWith } from './test-support/testkit';
 
 function run(
   planets: Partial<Record<PlanetId, SyntheticBody>>,

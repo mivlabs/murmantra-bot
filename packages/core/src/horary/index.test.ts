@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AstroError } from '../astro/errors';
 import { buildChart } from '../astro/chart';
 import { houseLabelRu, horaryLlmFacts, judge } from './index';
-import { chartWith } from './testkit';
+import { chartWith } from './test-support/testkit';
 
 const TRINE = chartWith({ venus: { lon: 130 }, mars: { lon: 255 } });
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { findConsiderations, isMoonVoid } from './considerations';
-import { chartWith } from './testkit';
+import { chartWith } from './test-support/testkit';
 
 const ids = (c: ReturnType<typeof findConsiderations>) => c.map((x) => x.id);
 
