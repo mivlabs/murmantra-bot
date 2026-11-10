@@ -8,7 +8,7 @@ export type PortraitRole = (typeof PORTRAIT_ROLES)[number];
 export const PORTRAIT_POINTS: Readonly<Record<PortraitRole, PointId>> = {
   personality: 'A',
   talents: 'B',
-  task: 'E',
+  task: 'D',
 };
 
 export const PORTRAIT_TITLES_RU: Readonly<Record<PortraitRole, string>> = {

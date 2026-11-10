@@ -6,7 +6,7 @@ export interface CompatKeyPoints {
   center: ArcanaNumber;
   /** Линия отношений. */
   relations: ArcanaNumber;
-  /** Кармическая задача пары. */
+  /** Кармическая задача пары: D пары (docs/matrix-method.md, раздел 4). */
   karmicTask: ArcanaNumber;
 }
 
@@ -22,6 +22,6 @@ export function calcCompat(a: Matrix, b: Matrix): CompatMatrix {
   ) as Matrix;
   return {
     points,
-    key: { center: points.E, relations: points.relationsCenter, karmicTask: points.tail2 },
+    key: { center: points.E, relations: points.relationsCenter, karmicTask: points.D },
   };
 }

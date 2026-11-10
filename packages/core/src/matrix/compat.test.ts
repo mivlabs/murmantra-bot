@@ -28,8 +28,9 @@ describe('calcCompat', () => {
 
   it('ключевые точки пары', () => {
     const { key, points } = calcCompat(a, b);
-    // E: 11 + 3 = 14; relationsCenter: 9 + 10 = 19; tail2: 4 + 6 = 10
-    expect(key).toEqual({ center: 14, relations: 19, karmicTask: 10 });
+    // E: 11 + 3 = 14; relationsCenter: 9 + 10 = 19; D: 10 + 15 = 25 → 7
+    expect(key).toEqual({ center: 14, relations: 19, karmicTask: 7 });
     expect(key.center).toBe(points.E);
+    expect(key.karmicTask).toBe(points.D);
   });
 });
