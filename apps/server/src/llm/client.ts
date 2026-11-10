@@ -11,7 +11,10 @@ import {
   type LlmUsage,
 } from './types';
 
-const STREAM_TIMEOUT_MS = 90_000;
+/** Максимальная пауза между байтами стрима (пинги SSE тоже считаются активностью). */
+export const STREAM_IDLE_TIMEOUT_MS = 30_000;
+/** Общий дедлайн на весь стрим, от вызова `stream()` до последнего события. */
+export const STREAM_DEADLINE_MS = 90_000;
 const JSON_TIMEOUT_MS = 30_000;
 
 export interface AnthropicClientOptions {
@@ -59,8 +62,10 @@ function wrap(err: unknown): LlmError {
  */
 export class AnthropicLlmClient implements LlmClient {
   private readonly sdk: Anthropic;
+  private readonly baseFetch: typeof fetch;
 
   constructor(opts: AnthropicClientOptions) {
+    this.baseFetch = opts.fetch ?? globalThis.fetch;
     this.sdk = new Anthropic({
       apiKey: opts.apiKey,
       maxRetries: 1,
@@ -79,11 +84,65 @@ export class AnthropicLlmClient implements LlmClient {
     };
   }
 
+  /**
+   * Таймауты стрима. `timeout` SDK действует только до заголовков ответа, а тело SSE может
+   * зависнуть сколько угодно. Поэтому свои таймеры: idle (пауза между байтами тела, пинги тоже
+   * считаются, SDK их не отдаёт событиями) и общий дедлайн. По срабатыванию `ms.abort()`,
+   * наверх уходит `LlmError(..., 'api')`.
+   */
   stream(req: LlmRequest): LlmStream {
-    const ms = this.sdk.messages.stream(
-      { ...this.params(req), output_config: { effort: req.effort } },
-      { timeout: STREAM_TIMEOUT_MS },
-    );
+    let timedOut: 'idle' | 'deadline' | null = null;
+    let finished = false;
+    const fire = (reason: 'idle' | 'deadline') => {
+      if (finished || timedOut) return;
+      timedOut = reason;
+      ms.abort(); // таймеры срабатывают асинхронно, ms к этому моменту создан
+    };
+    const deadline = setTimeout(() => fire('deadline'), STREAM_DEADLINE_MS);
+    let idle = setTimeout(() => fire('idle'), STREAM_IDLE_TIMEOUT_MS);
+    const touch = () => {
+      if (finished || timedOut) return;
+      clearTimeout(idle);
+      idle = setTimeout(() => fire('idle'), STREAM_IDLE_TIMEOUT_MS);
+    };
+    const cleanup = () => {
+      finished = true;
+      clearTimeout(deadline);
+      clearTimeout(idle);
+    };
+
+    const baseFetch = this.baseFetch;
+    const watchedFetch = (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+      const res = await baseFetch(input, init);
+      touch();
+      if (!res.body) return res;
+      const body = res.body.pipeThrough(
+        new TransformStream<Uint8Array, Uint8Array>({
+          transform(chunk, controller) {
+            touch();
+            controller.enqueue(chunk);
+          },
+        }),
+      );
+      return new Response(body, { status: res.status, statusText: res.statusText, headers: res.headers });
+    }) as typeof fetch;
+
+    const ms = this.sdk
+      .withOptions({ fetch: watchedFetch })
+      .messages.stream(
+        { ...this.params(req), output_config: { effort: req.effort } },
+        { timeout: STREAM_DEADLINE_MS },
+      );
+    ms.on('end', cleanup);
+    ms.on('error', cleanup);
+    ms.on('abort', cleanup);
+
+    const toError = (err: unknown): LlmError => {
+      cleanup();
+      if (timedOut) return new LlmError(`LLM stream timeout (${timedOut})`, 'api', { cause: err });
+      return wrap(err);
+    };
+
     async function* deltas(): AsyncGenerator<string> {
       try {
         for await (const ev of ms) {
@@ -92,7 +151,7 @@ export class AnthropicLlmClient implements LlmClient {
           }
         }
       } catch (err) {
-        throw wrap(err);
+        throw toError(err);
       }
     }
     return Object.assign(deltas(), {
@@ -101,9 +160,11 @@ export class AnthropicLlmClient implements LlmClient {
         try {
           message = await ms.finalMessage();
         } catch (err) {
-          throw wrap(err);
+          throw toError(err);
         }
+        cleanup();
         if (message.stop_reason === 'refusal') throw new LlmError('LLM refusal', 'refusal');
+        if (message.stop_reason === 'max_tokens') throw new LlmError('LLM output truncated', 'truncated');
         return toResult(message);
       },
     });

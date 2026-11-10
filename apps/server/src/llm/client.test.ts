@@ -1,6 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
-import { AnthropicLlmClient, createLlmClient, UnconfiguredLlmClient } from './client';
+import {
+  AnthropicLlmClient,
+  createLlmClient,
+  STREAM_DEADLINE_MS,
+  STREAM_IDLE_TIMEOUT_MS,
+  UnconfiguredLlmClient,
+} from './client';
 import { FakeLlmClient } from './fake';
 import { parseReading } from './parse';
 import { buildReadingRequest } from './products';
@@ -151,5 +157,162 @@ describe('AnthropicLlmClient (подменённый fetch, без сети)', (
     await expect(run(message('{"ok":"yes"}'))).rejects.toMatchObject({ code: 'bad_output' });
     await expect(run(message('{"ok":tr', 'max_tokens'))).rejects.toMatchObject({ code: 'truncated' });
     await expect(run(message('', 'refusal'))).rejects.toMatchObject({ code: 'refusal' });
+  });
+});
+
+describe('AnthropicLlmClient.stream (подменённый fetch, без сети)', () => {
+  const req = {
+    model: 'claude-haiku-5-5',
+    system: 'SYSTEM',
+    user: 'USER',
+    maxTokens: 500,
+    effort: 'low' as const,
+  };
+  const sse = (event: string, data: unknown) => `event: ${event}
+data: ${JSON.stringify(data)}
+
+`;
+  const start = sse('message_start', {
+    type: 'message_start',
+    message: {
+      id: 'msg_1',
+      type: 'message',
+      role: 'assistant',
+      model: 'claude-haiku-5-5',
+      content: [],
+      stop_reason: null,
+      stop_sequence: null,
+      usage: { input_tokens: 120, output_tokens: 1, cache_read_input_tokens: 500, cache_creation_input_tokens: 0 },
+    },
+  });
+  const blockStart = sse('content_block_start', {
+    type: 'content_block_start',
+    index: 0,
+    content_block: { type: 'text', text: '' },
+  });
+  const delta = (text: string) =>
+    sse('content_block_delta', { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } });
+  const ping = sse('ping', { type: 'ping' });
+  const finish = (stop_reason: string) =>
+    sse('content_block_stop', { type: 'content_block_stop', index: 0 }) +
+    sse('message_delta', {
+      type: 'message_delta',
+      delta: { stop_reason, stop_sequence: null },
+      usage: { output_tokens: 40 },
+    }) +
+    sse('message_stop', { type: 'message_stop' });
+
+  /**
+   * Fetch, который отдаёт заданные куски SSE (каждый через `gapMs`) и, если `close=false`, дальше
+   * молчит. Как настоящий fetch, обрывает тело по `init.signal`.
+   */
+  function sseFetch(chunks: string[], opts: { close?: boolean; gapMs?: number } = {}) {
+    const { close = true, gapMs = 0 } = opts;
+    return (async (_url: unknown, init?: RequestInit) => {
+      const enc = new TextEncoder();
+      const timers: ReturnType<typeof setTimeout>[] = [];
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          init?.signal?.addEventListener('abort', () => {
+            timers.forEach(clearTimeout);
+            controller.error(new DOMException('aborted', 'AbortError'));
+          });
+          chunks.forEach((c, i) => {
+            const push = () => controller.enqueue(enc.encode(c));
+            if (gapMs === 0) push();
+            else timers.push(setTimeout(push, gapMs * i));
+          });
+          if (close) {
+            if (gapMs === 0) controller.close();
+            else timers.push(setTimeout(() => controller.close(), gapMs * chunks.length));
+          }
+        },
+      });
+      return new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } });
+    }) as typeof fetch;
+  }
+
+  async function collectStream(client: AnthropicLlmClient) {
+    const stream = client.stream(req);
+    let text = '';
+    for await (const d of stream) text += d;
+    return { text, final: await stream.final() };
+  }
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('нормальный SSE: дельты, текст, usage и stop_reason', async () => {
+    const client = new AnthropicLlmClient({
+      apiKey: 'test',
+      fetch: sseFetch([start, blockStart, delta('Привет, '), ping, delta('кот.'), finish('end_turn')]),
+    });
+    const { text, final } = await collectStream(client);
+    expect(text).toBe('Привет, кот.');
+    expect(final.text).toBe('Привет, кот.');
+    expect(final.stopReason).toBe('end_turn');
+    expect(final.usage).toEqual({ inputTokens: 120, outputTokens: 40, cacheReadTokens: 500, cacheWriteTokens: 0 });
+  });
+
+  it('refusal даёт LlmError refusal', async () => {
+    const client = new AnthropicLlmClient({
+      apiKey: 'test',
+      fetch: sseFetch([start, blockStart, delta('Не могу'), finish('refusal')]),
+    });
+    await expect(collectStream(client)).rejects.toMatchObject({ code: 'refusal' });
+  });
+
+  it('max_tokens даёт LlmError truncated', async () => {
+    const client = new AnthropicLlmClient({
+      apiKey: 'test',
+      fetch: sseFetch([start, blockStart, delta('Обрезанный текс'), finish('max_tokens')]),
+    });
+    const err = await collectStream(client).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(LlmError);
+    expect(err).toMatchObject({ code: 'truncated', message: 'LLM output truncated' });
+  });
+
+  it('стрим замолчал после части SSE: idle-таймаут, LlmError api, полученный текст отдан', async () => {
+    vi.useFakeTimers();
+    const client = new AnthropicLlmClient({
+      apiKey: 'test',
+      fetch: sseFetch([start, blockStart, delta('Начало')], { close: false }),
+    });
+    const stream = client.stream(req);
+    const received: string[] = [];
+    const run = (async () => {
+      for await (const d of stream) received.push(d);
+    })().catch((e: unknown) => e);
+    const final = stream.final().catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(STREAM_IDLE_TIMEOUT_MS - 1_000);
+    expect(received).toEqual(['Начало']);
+    await vi.advanceTimersByTimeAsync(2_000);
+    const err = await run;
+    expect(err).toBeInstanceOf(LlmError);
+    expect(err).toMatchObject({ code: 'api', message: 'LLM stream timeout (idle)' });
+    await expect(final).resolves.toMatchObject({ code: 'api' });
+  });
+
+  it('пинги продлевают idle, но общий дедлайн обрывает бесконечный стрим', async () => {
+    vi.useFakeTimers();
+    const gapMs = STREAM_IDLE_TIMEOUT_MS / 2;
+    const pings = Array.from({ length: 20 }, () => ping);
+    const client = new AnthropicLlmClient({
+      apiKey: 'test',
+      fetch: sseFetch([start, blockStart, delta('А'), ...pings], { close: false, gapMs }),
+    });
+    const stream = client.stream(req);
+    const run = (async () => {
+      for await (const _ of stream) void _;
+    })().catch((e: unknown) => e);
+    void stream.final().catch(() => undefined);
+    await vi.advanceTimersByTimeAsync(STREAM_DEADLINE_MS - 1_000);
+    let settled = false;
+    void run.then(() => (settled = true));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(await run).toMatchObject({ code: 'api', message: 'LLM stream timeout (deadline)' });
   });
 });
