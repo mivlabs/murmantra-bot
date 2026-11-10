@@ -49,9 +49,11 @@ export function Tile({ icon, title, subtitle, pill, onClick, className }: TilePr
 export function Pill({
   children,
   tone = 'gold',
+  className,
 }: {
   children: ReactNode;
   tone?: 'gold' | 'rose' | 'lilac';
+  className?: string;
 }) {
   const tones = {
     gold: 'text-gold-text border-line',
@@ -63,6 +65,7 @@ export function Pill({
       className={cx(
         'inline-block rounded-[7px] border px-[7px] py-0.5 font-mono text-[10.5px] font-semibold tracking-[0.08em] whitespace-nowrap uppercase',
         tones[tone],
+        className,
       )}
     >
       {children}

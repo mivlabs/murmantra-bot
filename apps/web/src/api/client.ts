@@ -1,4 +1,5 @@
 import type {
+  CreateOrderResponse,
   CreateReadingRequest,
   DailyResponse,
   ErrorCode,
@@ -8,6 +9,7 @@ import type {
   ReadingKind,
   ReadingResponse,
   ReadingsPage,
+  SkuId,
 } from '@ezokot/contracts';
 import { initDataRaw } from '../app/telegram';
 
@@ -144,6 +146,8 @@ export function createApiClient(opts: ApiClientOptions = {}) {
       request<ReadingResponse>('GET', `/readings/${encodeURIComponent(id)}`, undefined, signal),
     /** Карта дня: первый запрос за сутки тянет карту и запускает генерацию. */
     daily: (signal?: AbortSignal) => request<DailyResponse>('GET', '/daily', undefined, signal),
+    /** Заказ на SKU: сервер считает цену по каталогу и отдаёт ссылку на инвойс. */
+    createOrder: (sku: SkuId) => request<CreateOrderResponse>('POST', '/orders', { sku }),
     /** Вопрос: классификация и safety. Кредит не тратится. */
     ask: (text: string) => request<QuestionResponse>('POST', '/questions', { text }),
   };

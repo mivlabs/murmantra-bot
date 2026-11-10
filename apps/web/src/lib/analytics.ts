@@ -3,7 +3,13 @@
  * пока нет (кусок 22): события копятся в очереди, отправка выключена флагом `VITE_EVENTS_ENABLED`.
  * В props только виды и коды: никаких имён, дат и текстов (CLAUDE.md, правило 4).
  */
-export type ClientEventName = 'onboarding_started' | 'onboarding_completed' | 'free_result_viewed';
+export type ClientEventName =
+  | 'onboarding_started'
+  | 'onboarding_completed'
+  | 'free_result_viewed'
+  | 'paywall_shown'
+  | 'invoice_opened'
+  | 'paywall_cancelled';
 
 export type EventProps = Readonly<Record<string, string | number | boolean>>;
 

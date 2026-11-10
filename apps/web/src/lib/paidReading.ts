@@ -1,0 +1,132 @@
+import type { Reading, ReadingResponse, SkuId } from '@ezokot/contracts';
+import { getSku, isSkuId } from '@ezokot/core/browser';
+import { ApiRequestError } from '../api/client';
+import type { InvoiceResult } from '../app/telegram';
+import type { ClientEventName, EventProps } from './analytics';
+import { intentId, type IntentStore, type ReadingIntent } from './paidIntent';
+
+/**
+ * Платный расклад (docs/business-processes.md 2.4): `POST /readings` с ключом намерения →
+ * 402 → (шторка) → `openInvoice` → `paid` → тот же POST с тем же ключом. Вебхук
+ * `successful_payment` может прийти позже колбэка `paid`, поэтому повтор идёт с паузами,
+ * а новый инвойс по этому намерению не открываем.
+ */
+
+export interface PaidOffer {
+  sku: string;
+  /** Цена для показа в шторке. Списывает и проверяет сумму сервер. */
+  stars: number;
+}
+
+export type PaidOutcome =
+  | { status: 'created'; reading: Reading }
+  /** Закрыла нашу шторку до инвойса. */
+  | { status: 'declined'; sku: string }
+  /** Закрыла окно оплаты Telegram. */
+  | { status: 'cancelled'; sku: string }
+  | { status: 'failed'; sku: string }
+  /** Оплатить негде: вне Telegram. */
+  | { status: 'unsupported'; sku: string }
+  /** Оплата прошла, кредит ещё не дошёл: ключ и отметка оплаты сохранены. */
+  | { status: 'awaiting'; sku: string }
+  /** Другая ошибка API или сети. */
+  | { status: 'error'; error: unknown };
+
+export interface PaidDeps {
+  createReading(body: ReadingIntent & { idempotency_key: string }): Promise<ReadingResponse>;
+  createOrder(sku: SkuId): Promise<{ invoice_url: string }>;
+  openInvoice(url: string): Promise<InvoiceResult>;
+  sleep(ms: number): Promise<void>;
+  track(name: ClientEventName, props: EventProps): void;
+  store: IntentStore;
+  /** Оплата прошла или reading создан: перезапросить баланс. */
+  onBalanceChanged?(): void;
+}
+
+export interface PaidOptions {
+  /** Показать шторку перед инвойсом. Без неё инвойс открывается сразу (цена уже на кнопке). */
+  confirm?: (offer: PaidOffer) => Promise<boolean>;
+}
+
+/** Паузы между повторами после `paid`, мс: в сумме около 17 секунд. */
+export const PAID_RETRY_DELAYS: readonly number[] = [600, 1000, 1500, 2500, 4000, 7000];
+
+export function offerFrom402(err: ApiRequestError): PaidOffer & { invoiceUrl: string | null } {
+  const sku = typeof err.extra.sku === 'string' ? err.extra.sku : '';
+  const invoiceUrl = typeof err.extra.invoice_url === 'string' ? err.extra.invoice_url : null;
+  return { sku, stars: isSkuId(sku) ? getSku(sku).stars : 0, invoiceUrl };
+}
+
+const is402 = (e: unknown): e is ApiRequestError =>
+  e instanceof ApiRequestError && e.code === 'payment_required';
+
+type Attempt = { ok: true; res: ReadingResponse } | { ok: false; error: unknown };
+
+export async function runPaidReading(
+  deps: PaidDeps,
+  intent: ReadingIntent,
+  opts: PaidOptions = {},
+): Promise<PaidOutcome> {
+  const id = intentId(intent);
+  const body = { ...intent, idempotency_key: deps.store.key(id) };
+
+  const attempt = async (): Promise<Attempt> => {
+    try {
+      return { ok: true, res: await deps.createReading(body) };
+    } catch (error) {
+      return { ok: false, error };
+    }
+  };
+  const created = (res: ReadingResponse): PaidOutcome => {
+    deps.store.clear(id);
+    deps.onBalanceChanged?.();
+    return { status: 'created', reading: res.reading };
+  };
+  /** После оплаты: тот же POST, пока кредит не дойдёт. */
+  const waitForCredit = async (sku: string): Promise<PaidOutcome> => {
+    for (const ms of PAID_RETRY_DELAYS) {
+      await deps.sleep(ms);
+      const r = await attempt();
+      if (r.ok) return created(r.res);
+      if (!is402(r.error)) return { status: 'error', error: r.error };
+    }
+    return { status: 'awaiting', sku };
+  };
+
+  const first = await attempt();
+  if (first.ok) return created(first.res);
+  if (!is402(first.error)) return { status: 'error', error: first.error };
+
+  const offer = offerFrom402(first.error);
+  const { sku } = offer;
+  if (deps.store.paidRecently(id)) return waitForCredit(sku);
+
+  deps.track('paywall_shown', { sku });
+  if (opts.confirm && !(await opts.confirm({ sku, stars: offer.stars }))) {
+    deps.track('paywall_cancelled', { sku });
+    return { status: 'declined', sku };
+  }
+
+  let url = offer.invoiceUrl;
+  if (!url) {
+    if (!isSkuId(sku)) return { status: 'error', error: first.error };
+    try {
+      url = (await deps.createOrder(sku)).invoice_url;
+    } catch (error) {
+      return { status: 'error', error };
+    }
+  }
+
+  deps.track('invoice_opened', { sku });
+  const status = await deps.openInvoice(url);
+  if (status === 'cancelled') {
+    deps.track('paywall_cancelled', { sku });
+    return { status: 'cancelled', sku };
+  }
+  if (status === 'failed' || status === 'unsupported') return { status, sku };
+
+  // paid или pending: деньги ушли, дальше только ждём кредит.
+  deps.store.markPaid(id);
+  deps.onBalanceChanged?.();
+  return waitForCredit(sku);
+}

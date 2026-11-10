@@ -2,6 +2,7 @@ import {
   backButton,
   hapticFeedback,
   init,
+  invoice,
   isTMA,
   miniApp,
   retrieveRawInitData,
@@ -85,3 +86,31 @@ export const haptic = {
   warning: () => void hapticFeedback.notificationOccurred.ifAvailable('warning'),
   error: () => void hapticFeedback.notificationOccurred.ifAvailable('error'),
 };
+
+/** Итог окна оплаты. `unsupported`: открыть инвойс негде (вне Telegram или старый клиент). */
+export type InvoiceResult = 'paid' | 'cancelled' | 'failed' | 'pending' | 'unsupported';
+
+/** Статус от Telegram (там может прийти и незнакомая строка) → наш набор. */
+export function toInvoiceResult(status: unknown): InvoiceResult {
+  return status === 'paid' || status === 'cancelled' || status === 'pending' ? status : 'failed';
+}
+
+type InvoiceMock = (url: string) => unknown;
+
+/**
+ * Открывает нативное окно оплаты Telegram Stars по ссылке из `createInvoiceLink`.
+ * Только в dev-сборке: если в `window.__EZOKOT_INVOICE__` положена функция, зовём её вместо
+ * Telegram (моки Playwright). В продовой сборке ветка вырезается.
+ */
+export async function openInvoiceUrl(url: string): Promise<InvoiceResult> {
+  if (import.meta.env.DEV) {
+    const mock = (window as { __EZOKOT_INVOICE__?: InvoiceMock }).__EZOKOT_INVOICE__;
+    if (typeof mock === 'function') return toInvoiceResult(await mock(url));
+  }
+  if (!inTelegram || !invoice.open.isAvailable()) return 'unsupported';
+  try {
+    return toInvoiceResult(await invoice.open(url, 'url'));
+  } catch {
+    return 'failed';
+  }
+}
