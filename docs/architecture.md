@@ -101,8 +101,8 @@ cron (node-cron, в том же процессе, pg_advisory_lock):
 | GET | `/compat/:pair_id` | тизер, полный разбор (если открыт любой из пары), `offer {sku, stars, has_credit}`, имя второго человека; дат рождения нет |
 | GET | `/referrals` | `{link, share_text, invited, rewarded, rewards_left}` |
 | POST | `/referrals/share` | → `{prepared_message_id}` для `shareMessage` (или null) |
-| POST | `/share/:reading_id` | → `{image_url}` (рендер или кэш) |
-| GET | `/share/:key.png` | публичная картинка (без авторизации, ключ неугадываемый) |
+| POST | `/share/:reading_id` | → `{image_url, text, widget_link{url,name}, prepared_message_id}`: PNG 1080×1920 (рендер при первом вызове, дальше `readings.share_image_key`), подпись к сторис, реферальная ссылка для виджета, prepared-сообщение с картинкой для `shareMessage` (или null). Только своё или reading пары; чужой 404, не готовый 409 |
+| GET | `/share/:key.png` | публичная картинка (без авторизации, ключ `<reading_id>-<random>.png`, `Cache-Control: public, max-age=31536000, immutable`) |
 | POST | `/events` | события клиента (батч, белый список имён) |
 
 Ошибки: `{error: {code, message}}`, коды `unauthorized`, `not_onboarded`, `payment_required`, `limit_reached`, `safety_refused`, `not_found`, `conflict`, `city_required` (409, хорар без города), `internal`. Рядом с `error` могут идти поля: у `402 payment_required` это `sku` и `invoice_url`, у `422 safety_refused` это `refusal` (текст отказа в формате ответа) и `crisis`. Схемы в `packages/contracts`.
@@ -139,7 +139,7 @@ cron (node-cron, в том же процессе, pg_advisory_lock):
 - **Каталог:** SKU, цены, вид и количество кредитов, бесплатные лимиты. Единый источник для сервера.
 
 ## 7а. Ассеты
-- Арт карт: у каждого из 22 старших арканов свой арт кота (генерится по маскоту-эталону вне кода). Файлы `apps/web/public/assets/arcana/<cardId>.webp` (и копия для карточек сторис в `apps/server/assets/arcana/`), манифест `packages/core/src/tarot/art.ts` (`cardId → путь`, флаг `hasArt`). Нет файла → плейсхолдер в стиле бренда, приложение не ломается.
+- Арт карт: у каждого из 22 старших арканов свой арт кота (генерится по маскоту-эталону вне кода). Файлы `apps/web/public/assets/arcana/<cardId>.webp` (и JPEG-копия для карточек сторис в `apps/server/assets/arcana/<cardId>.jpg`: resvg не читает webp), манифест `packages/core/src/tarot/art.ts` (`cardId → путь`, флаг `hasArt`). Нет файла → плейсхолдер в стиле бренда, приложение не ломается.
 - **Колода MVP: только 22 старших аркана** (решение дизайна 29.10). В JSON лежат все 78 карт, активная колода задаётся конфигом `DECK=majors|full`, по умолчанию `majors`. Младшие включаются, когда будет их арт.
 - Маскот: `apps/web/public/assets/mascot/*` за компонентом `Mascot`, фоны экранов это размытый маскот.
 
