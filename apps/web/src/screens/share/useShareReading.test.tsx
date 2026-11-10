@@ -111,7 +111,7 @@ describe('useShareReading', () => {
       name: 'share_message',
       props: { kind: 'daily_card', result: 'cancelled' },
     });
-    await user.click(screen.getByRole('button', { name: 'Сохранить' }));
+    await user.click(screen.getByRole('button', { name: 'Сохранить картинку' }));
     expect(tg.saveImage).toHaveBeenCalledWith(SHARE.image_url, 'murmantra.png');
   });
 

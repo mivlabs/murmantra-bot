@@ -94,16 +94,17 @@ export function useShareReading() {
               alt={data.text}
               width={1080}
               height={1920}
-              className="aspect-[9/16] h-auto w-[44%] max-w-[200px] rounded-[14px] border border-gold object-cover shadow-[0_18px_40px_-14px_#1E2A3A99]"
+              className="aspect-[9/16] h-auto w-[38%] max-w-[180px] rounded-[14px] border border-gold object-cover shadow-[0_18px_40px_-14px_#1E2A3A99]"
             />
           </div>
           <Button onClick={() => void toStory(data, target.kind)}>Поделиться в сторис</Button>
-          <div className="flex gap-2.5 [&>*]:flex-1">
+          {/* в ряд «Отправить подруге» не влезает на 360–390 px */}
+          <div className="flex flex-col gap-2.5">
             <Button variant="secondary" onClick={() => void toFriend(data, target.kind)}>
               Отправить подруге
             </Button>
             <Button variant="secondary" onClick={() => void save(data)}>
-              Сохранить
+              Сохранить картинку
             </Button>
           </div>
         </>
