@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { classifyQuestion, enforceSafety, safetyResponseFor, type Classification } from './classify';
+import {
+  classificationSchema,
+  classifyQuestion,
+  enforceSafety,
+  QUESITED_LABEL_MAX,
+  safetyResponseFor,
+  type Classification,
+} from './classify';
 import { FakeLlmClient } from './fake';
 import { CRISIS_HOTLINE, looksLikeCrisis, refusalFor, FORBIDDEN_TOPICS } from './safety';
 import { LlmError } from './types';
@@ -64,6 +71,15 @@ describe('classifyQuestion', () => {
   it('невалидный ответ модели (дом 13) отклоняется схемой', async () => {
     const client = new FakeLlmClient({ json: { ...OK, house: 13 } });
     await expect(classifyQuestion(client, 'вопрос')).rejects.toBeInstanceOf(LlmError);
+  });
+});
+
+describe('classificationSchema', () => {
+  it('quesited_label не длиннее 60 символов', () => {
+    const ok = { ...OK, quesited_label: 'а'.repeat(QUESITED_LABEL_MAX) };
+    expect(classificationSchema.safeParse(ok).success).toBe(true);
+    const long = { ...OK, quesited_label: 'а'.repeat(QUESITED_LABEL_MAX + 1) };
+    expect(classificationSchema.safeParse(long).success).toBe(false);
   });
 });
 

@@ -6,13 +6,16 @@ import type { LlmClient, LlmUsage } from './types';
 
 export const QUESTION_TOPICS = ['love', 'work', 'money', 'friends', 'self', 'other'] as const;
 
+export const QUESITED_LABEL_MAX = 60;
+
 export const classificationSchema = z.object({
   safety: z.enum(['ok', 'forbidden', 'crisis']),
   forbidden_topic: z.enum(FORBIDDEN_TOPICS).optional(),
   normalized_question: z.string(),
   topic: z.enum(QUESTION_TOPICS),
   house: z.number().int().min(1).max(12),
-  quesited_label: z.string(),
+  /** Подпись предмета вопроса (1–4 слова), уходит в промпт хорара и в `readings.input`. */
+  quesited_label: z.string().max(QUESITED_LABEL_MAX),
   is_yes_no: z.boolean(),
 });
 
