@@ -172,6 +172,19 @@ export function computeHorary(args: {
   return { kind: 'ok', input, radical: judgement.radical };
 }
 
+/**
+ * Канон вопроса для дедупа хорара: нижний регистр, ё → е, без пунктуации, кавычек и символов
+ * (всё, что не буква и не цифра, становится пробелом), схлопнутые пробелы, trim.
+ */
+export function canonicalQuestion(s: string): string {
+  return s
+    .toLowerCase()
+    .replaceAll('ё', 'е')
+    .replace(/[^\p{L}\p{N}\s]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 export const VERDICT_LABEL_RU: Readonly<Record<HoraryVerdict, string>> = {
   yes: 'Скорее да',
   no: 'Скорее нет',

@@ -25,7 +25,12 @@ import { recordEvent } from '../events/events';
 import { allowedKindsFor, type StoredClassification } from '../questions/kinds';
 import type { User } from '../users/users';
 import { computeMatrix, drawTarot, followupInputSchema, tarotInputSchema } from './compute';
-import { computeHorary, notRadicalOutput, type HoraryComputation } from './horary';
+import {
+  canonicalQuestion,
+  computeHorary,
+  notRadicalOutput,
+  type HoraryComputation,
+} from './horary';
 import { localDate } from './time';
 
 export type ReadingRow = typeof readings.$inferSelect;
@@ -47,6 +52,19 @@ export interface ReadingsDeps {
 // ---------- представление ----------
 
 /**
+ * `input` для клиента. У хорара (в том числе `unsupported_latitude`) город урезан до `id` и
+ * `name_ru`: координаты и таймзона города пользовательницы наружу не уходят.
+ */
+export function publicInput(r: Pick<ReadingRow, 'kind' | 'input'>): Record<string, unknown> {
+  const input = (r.input ?? {}) as Record<string, unknown>;
+  if (r.kind !== 'horary') return input;
+  const city = input.city;
+  if (typeof city !== 'object' || city === null) return input;
+  const c = city as Record<string, unknown>;
+  return { ...input, city: { id: c.id, name_ru: c.name_ru } };
+}
+
+/**
  * Reading для клиента. `question` (нормализованный вопрос) передают только чтения с джойном
  * на questions: история и `GET /readings/:id`. Без аргумента поля в ответе нет.
  */
@@ -59,7 +77,7 @@ export function toReadingView(r: ReadingRow, question?: string | null): Reading 
     source: r.source,
     question_id: r.questionId,
     parent_id: r.parentId,
-    input: (r.input ?? {}) as Record<string, unknown>,
+    input: publicInput(r),
     output: output?.success ? output.data : null,
     is_fallback: r.isFallback,
     created_at: r.createdAt.toISOString(),
@@ -234,7 +252,7 @@ interface Prepared {
   questionId: string | null;
   parentId: string | null;
   /** Только хорар: исход расчёта и нормализованный вопрос для дедупа. */
-  horary?: { computed: HoraryComputation; normalized: string };
+  horary?: { computed: HoraryComputation; normalized: string; text: string };
 }
 
 async function loadQuestion(db: DbOrTx, userId: number, id: string) {
@@ -243,6 +261,7 @@ async function loadQuestion(db: DbOrTx, userId: number, id: string) {
       id: questions.id,
       classification: questions.classification,
       normalized: questions.normalized,
+      text: questions.text,
     })
     .from(questions)
     .where(and(eq(questions.id, id), eq(questions.userId, userId)));
@@ -250,6 +269,7 @@ async function loadQuestion(db: DbOrTx, userId: number, id: string) {
   return {
     id: q.id,
     normalized: q.normalized,
+    text: q.text,
     classification: q.classification as StoredClassification,
   };
 }
@@ -258,17 +278,20 @@ async function loadQuestion(db: DbOrTx, userId: number, id: string) {
 export const HORARY_DEDUP_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Хорар того же пользователя на тот же нормализованный вопрос за последние 24 ч, кроме
- * упавших. Идущие (pending, generating) тоже считаются: иначе второй ключ спишет второй кредит.
+ * Хорар того же пользователя на тот же вопрос за последние 24 ч: совпадает канон
+ * (`canonicalQuestion`) нормализованного вопроса или исходного текста. Упавшие не считаются,
+ * нерадикальные «пока рано» (`source: 'free'`, без списания) тоже: текст зовёт спросить позже.
+ * Идущие (pending, generating) считаются: иначе второй ключ спишет второй кредит.
+ * Сравнение в коде, а не в SQL: хораров за сутки у пользователя единицы, а канон один на оба места.
  */
 async function findHoraryDuplicate(
   db: DbOrTx,
   userId: number,
-  normalized: string,
+  question: { normalized: string; text: string },
   now: Date,
 ): Promise<ReadingRow | null> {
-  const [row] = await db
-    .select({ r: readings })
+  const rows = await db
+    .select({ r: readings, normalized: questions.normalized, text: questions.text })
     .from(readings)
     .innerJoin(questions, eq(questions.id, readings.questionId))
     .where(
@@ -276,13 +299,19 @@ async function findHoraryDuplicate(
         eq(readings.userId, userId),
         eq(readings.kind, 'horary'),
         ne(readings.status, 'failed'),
-        eq(questions.normalized, normalized),
+        ne(readings.source, 'free'),
         gt(readings.createdAt, new Date(now.getTime() - HORARY_DEDUP_MS)),
       ),
     )
-    .orderBy(desc(readings.createdAt))
-    .limit(1);
-  return row?.r ?? null;
+    .orderBy(desc(readings.createdAt));
+  const normalized = canonicalQuestion(question.normalized);
+  const text = canonicalQuestion(question.text);
+  const hit = rows.find(
+    (x) =>
+      (normalized !== '' && canonicalQuestion(x.normalized) === normalized) ||
+      (text !== '' && canonicalQuestion(x.text) === text),
+  );
+  return hit?.r ?? null;
 }
 
 /** Проверки доступа и расчёт до транзакции (без блокировок и без списания). */
@@ -359,7 +388,7 @@ async function prepare(
         input: computed.input,
         questionId: q.id,
         parentId: null,
-        horary: { computed, normalized: q.normalized },
+        horary: { computed, normalized: q.normalized, text: q.text },
       };
     }
   }
@@ -421,7 +450,7 @@ export async function createReading(
       }
 
       if (prepared.horary) {
-        const dup = await findHoraryDuplicate(tx, user.id, prepared.horary.normalized, now);
+        const dup = await findHoraryDuplicate(tx, user.id, prepared.horary, now);
         // Дедуп отдаёт reading с другим ключом: вид тот же, sameKey ниже пропустит.
         if (dup) return { row: dup, created: false, start: false };
         const { computed } = prepared.horary;

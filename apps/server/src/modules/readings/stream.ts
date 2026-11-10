@@ -1,7 +1,7 @@
 import type { Db } from '../../db/client';
 import { failedMessage, type BusEvent, type ReadingBus } from './bus';
 import { horaryChartView, horaryFailureSchema, horaryInputSchema } from './horary';
-import { getOwnReading, toReadingView, type ReadingRow } from './readings';
+import { getOwnReading, publicInput, toReadingView, type ReadingRow } from './readings';
 
 /**
  * События SSE `GET /readings/:id/stream` (docs/architecture.md раздел 4):
@@ -24,7 +24,7 @@ function firstEvent(row: ReadingRow): StreamEvent {
     const inp = horaryInputSchema.safeParse(row.input);
     if (inp.success) return { event: 'chart', data: horaryChartView(inp.data) };
   }
-  return { event: 'input', data: row.input };
+  return { event: 'input', data: publicInput(row) };
 }
 
 export interface StreamDeps {

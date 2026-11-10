@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { buildReadingRequest } from '../../llm/products';
 import { toProductInput } from './compute';
 import {
+  canonicalQuestion,
   computeHorary,
   horaryChartView,
   horaryVerdictFields,
@@ -19,6 +20,17 @@ const AT = {
   yes: new Date('2026-11-10T09:07:00Z'),
   no: new Date('2026-11-10T11:34:00Z'),
 };
+
+describe('canonicalQuestion', () => {
+  it('регистр, ё, пунктуация, кавычки и пробелы не важны', () => {
+    const base = canonicalQuestion('Вернётся ли Саша?');
+    expect(base).toBe('вернется ли саша');
+    for (const v of ['  вернется ЛИ «Саша»?!', 'Вернётся   ли Саша...', '"Вернется, ли — Саша"']) {
+      expect(canonicalQuestion(v)).toBe(base);
+    }
+    expect(canonicalQuestion('Вернётся ли Петя?')).not.toBe(base);
+  });
+});
 
 describe('computeHorary', () => {
   it('карта и суждение совпадают с core, input сериализуем', () => {

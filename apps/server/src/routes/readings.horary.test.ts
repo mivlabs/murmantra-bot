@@ -101,12 +101,12 @@ describe('POST /api/readings: хорар', () => {
     expect(expected.verdict).toBe('no');
     const input = created.input as {
       moment_utc: string;
-      city: { id: number };
+      city: unknown;
       judgement: { verdict: string; testimonies: unknown[] };
       chart: { asc: number };
     };
     expect(input.moment_utc).toBe(AT_NO.toISOString());
-    expect(input.city.id).toBe(MOSCOW.id);
+    expect(input.city).toEqual({ id: MOSCOW.id, name_ru: 'Москва' });
     expect(input.judgement.verdict).toBe(expected.verdict);
     expect(input.judgement.testimonies).toHaveLength(expected.testimonies.length);
     const [row] = await t.db.select().from(readings).where(eq(readings.id, created.id));
@@ -116,10 +116,11 @@ describe('POST /api/readings: хорар', () => {
     const done = await readingOf(await get(`/api/readings/${created.id}`));
     expect(done.status).toBe('done');
     expect(done.output).toMatchObject({
-      title: 'Да, точно вернётся',
+      title: 'Скорее нет',
       verdict: 'no',
       verdict_label: 'Скорее нет',
     });
+    expect(JSON.stringify(done.output)).not.toContain('Да, точно вернётся');
     expect(done.output).not.toHaveProperty('timing');
 
     // в промпт ушли вердикт движка и нормализованный вопрос, без исходного текста и карты
@@ -168,11 +169,82 @@ describe('POST /api/readings: хорар', () => {
     expect(await getBalance(t.db, USER, 'horary')).toBe(1);
   });
 
+  it('отличие только в регистре и пунктуации: дубль, кредит не списан', async () => {
+    await setup();
+    await grantCredits('horary', 3);
+    const first = await horary(await insertQuestion(), 'horary-canon-1');
+    const id = (await readingOf(first)).id;
+    await services.runner.idle();
+    expect(await getBalance(t.db, USER, 'horary')).toBe(2);
+
+    // normalized отличается регистром и пунктуацией, текст другой
+    const q2 = await insertQuestion({ text: 'Саша, ты вернёшься?' });
+    await t.db
+      .update(questions)
+      .set({ normalized: '  вернется ЛИ «бывший партнер»?!' })
+      .where(eq(questions.id, q2));
+    const again = await horary(q2, 'horary-canon-2');
+    expect(again.status).toBe(200);
+    expect((await readingOf(again)).id).toBe(id);
+
+    // normalized другой (классификатор нестабилен), исходный текст тот же с точностью до знаков
+    const q3 = await insertQuestion({ text: 'вернется ли саша' });
+    await t.db
+      .update(questions)
+      .set({ normalized: 'Вернётся ли ко мне Саша?' })
+      .where(eq(questions.id, q3));
+    const third = await horary(q3, 'horary-canon-3');
+    expect(third.status).toBe(200);
+    expect((await readingOf(third)).id).toBe(id);
+    expect(await getBalance(t.db, USER, 'horary')).toBe(2);
+  });
+
+  it('нерадикальное «пока рано» не дедупится: позже можно спросить снова', async () => {
+    const clock = await setup({ at: AT_NOT_RADICAL });
+    await grantCredits('horary', 1);
+    const early = await readingOf(await horary(await insertQuestion(), 'horary-early-dedup-1'));
+    expect(early.output).toMatchObject({ verdict: 'unclear' });
+    clock.setNow(AT_NO);
+    const res = await horary(await insertQuestion(), 'horary-early-dedup-2');
+    expect(res.status).toBe(201);
+    expect((await readingOf(res)).id).not.toBe(early.id);
+    await services.runner.idle();
+    expect(await getBalance(t.db, USER, 'horary')).toBe(0);
+  });
+
+  it('гонка: 5 параллельных POST с разными ключами на один вопрос: 1 reading, 1 кредит', async () => {
+    await setup();
+    await grantCredits('horary', 5);
+    const qid = await insertQuestion();
+    const res = await Promise.all(
+      Array.from({ length: 5 }, (_, i) => horary(qid, `horary-race-${i}`)),
+    );
+    expect(res.map((r) => r.status).sort()).toEqual([200, 200, 200, 200, 201]);
+    const ids = new Set(await Promise.all(res.map(async (r) => (await readingOf(r)).id)));
+    expect(ids.size).toBe(1);
+    await services.runner.idle();
+    expect(await t.db.select().from(readings)).toHaveLength(1);
+    expect(await getBalance(t.db, USER, 'horary')).toBe(4);
+  });
+
+  it('гонка: 3 параллельных POST с одним ключом: 1 кредит', async () => {
+    await setup();
+    await grantCredits('horary', 3);
+    const qid = await insertQuestion();
+    const res = await Promise.all(Array.from({ length: 3 }, () => horary(qid, 'horary-race-same')));
+    expect(res.map((r) => r.status).sort()).toEqual([200, 200, 201]);
+    const ids = new Set(await Promise.all(res.map(async (r) => (await readingOf(r)).id)));
+    expect(ids.size).toBe(1);
+    await services.runner.idle();
+    expect(await t.db.select().from(readings)).toHaveLength(1);
+    expect(await getBalance(t.db, USER, 'horary')).toBe(2);
+  });
+
   it('другой вопрос за сутки не дедупится', async () => {
     await setup();
     await grantCredits('horary', 2);
     await horary(await insertQuestion(), 'horary-other-1');
-    const qid = await insertQuestion();
+    const qid = await insertQuestion({ text: 'Возьмут ли меня на работу?' });
     await t.db
       .update(questions)
       .set({ normalized: 'Получу ли я эту работу?' })
@@ -211,9 +283,14 @@ describe('POST /api/readings: хорар', () => {
     const r = await readingOf(res);
     expect(r.status).toBe('failed');
     expect(r.input).toMatchObject({ failure: { code: 'unsupported_latitude' } });
+    expect(r.input.city).toEqual({ id: MURMANSK.id, name_ru: 'Мурманск' });
     expect(await getBalance(t.db, USER, 'horary')).toBe(1);
     const evs = sseEvents(await readSse(await get(`/api/readings/${r.id}/stream`)));
     expect(evs.map((e) => e.event)).toEqual(['input', 'error']);
+    expect((evs[0]?.data as { city: unknown }).city).toEqual({
+      id: MURMANSK.id,
+      name_ru: 'Мурманск',
+    });
     expect(evs[1]?.data).toMatchObject({ code: 'unsupported_latitude' });
     expect((evs[1]?.data as { message: string }).message).toContain('полярным кругом');
     // упавший не дедупится: после смены города вопрос можно задать снова

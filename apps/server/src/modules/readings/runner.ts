@@ -99,11 +99,17 @@ async function loadTexts(db: Db, row: ReadingRow): Promise<ReadingTexts> {
   return texts;
 }
 
-/** Вердикт (да/нет, хорар) всегда из расчёта в input, а не из текста LLM. */
+/**
+ * Вердикт (да/нет, хорар) всегда из расчёта в input, а не из текста LLM. У хорара и заголовок
+ * не из LLM: он мог бы противоречить движку («Да, точно вернётся» при `verdict: no`), поэтому
+ * `title` = `verdict_label`.
+ */
 function withVerdict(row: ReadingRow, text: ReturnType<typeof parseReading>): ReadingOutput {
   if (row.kind === 'horary') {
     const inp = horaryInputSchema.safeParse(row.input);
-    return inp.success ? { ...text, ...horaryVerdictFields(inp.data) } : text;
+    if (!inp.success) return text;
+    const fields = horaryVerdictFields(inp.data);
+    return { ...text, ...fields, title: fields.verdict_label ?? text.title };
   }
   if (row.kind !== 'yesno') return text;
   const inp = tarotInputSchema.safeParse(row.input);
