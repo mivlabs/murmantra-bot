@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { DAILY_PATH } from '../screens/paths';
 import { pairPath, pairTitle, startAction } from './compat';
 
 const ID = '0b9e3f7a-1c2d-4e5f-8a9b-0c1d2e3f4a5b';
@@ -26,6 +27,19 @@ describe('startAction', () => {
     expect(startAction(undefined, 'pair_../../x')).toBeNull();
     expect(startAction(undefined, 'ref_ABCDEFGH')).toBeNull();
     expect(startAction(undefined, null)).toBeNull();
+  });
+});
+
+describe('startAction: утренний пуш', () => {
+  it('push_<yyyymmdd> открывает карту дня и отдаёт дату для push_opened', () => {
+    expect(startAction(undefined, 'push_20261110')).toEqual({
+      path: DAILY_PATH,
+      pushDate: '20261110',
+    });
+  });
+  it('кривой push_ игнорируется', () => {
+    expect(startAction(undefined, 'push_2026')).toBeNull();
+    expect(startAction(undefined, 'push_20261110x')).toBeNull();
   });
 });
 

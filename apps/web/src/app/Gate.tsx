@@ -5,6 +5,7 @@ import { Card } from '../components/Card';
 import { LoadingOrb } from '../components/LoadingOrb';
 import { Screen } from '../components/Screen';
 import { useToast } from '../components/Toast';
+import { track } from '../lib/analytics';
 import { pairPath, startAction } from '../lib/compat';
 import { getStartParam } from './launch';
 import { needsOnboarding, useSession } from './session';
@@ -38,6 +39,7 @@ export function Gate() {
     startHandled = true;
     if (location.pathname === ONBOARDING_PATH) return;
     const action = startAction(session.data.start, getStartParam());
+    if (action?.pushDate) track('push_opened', { date: action.pushDate });
     if (action?.toast) toast.show(action.toast);
     if (action?.path && action.path !== location.pathname) void navigate(action.path);
   }, [ready, session.data, location.pathname, navigate, toast]);

@@ -13,7 +13,8 @@ export type ClientEventName =
   | 'compat_invite_shared'
   | 'referral_link_shared'
   | 'share_story'
-  | 'share_message';
+  | 'share_message'
+  | 'push_opened';
 
 export type EventProps = Readonly<Record<string, string | number | boolean>>;
 
