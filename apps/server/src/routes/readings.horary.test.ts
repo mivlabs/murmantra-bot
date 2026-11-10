@@ -122,6 +122,16 @@ describe('POST /api/readings: хорар', () => {
     });
     expect(JSON.stringify(done.output)).not.toContain('Да, точно вернётся');
     expect(done.output).not.toHaveProperty('timing');
+    // готовый reading несёт колесо (для экрана без стрима), город без координат
+    const wheel = (done.input as { wheel?: Record<string, unknown> }).wheel;
+    expect(wheel).toMatchObject({
+      city: { id: MOSCOW.id, name_ru: 'Москва' },
+      verdict: 'no',
+      radical: true,
+      significators: { quesited_house: 7 },
+    });
+    expect((wheel?.planets as unknown[]).length).toBe(7);
+    expect(JSON.stringify(done.input)).not.toContain(String(MOSCOW.lat));
 
     // в промпт ушли вердикт движка и нормализованный вопрос, без исходного текста и карты
     const req = llm.requests.at(-1)!;
@@ -158,13 +168,17 @@ describe('POST /api/readings: хорар', () => {
       'horary-dedup-2',
     );
     expect(again.status).toBe(200);
-    expect((await readingOf(again)).id).toBe(id);
+    const againBody = (await again.json()) as { reading: { id: string }; duplicate?: boolean };
+    expect(againBody.reading.id).toBe(id);
+    expect(againBody.duplicate).toBe(true);
     expect(await getBalance(t.db, USER, 'horary')).toBe(2);
 
     clock.setNow(new Date(AT_NO.getTime() + 25 * 3600_000));
     const later = await horary(await insertQuestion(), 'horary-dedup-3');
     expect(later.status).toBe(201);
-    expect((await readingOf(later)).id).not.toBe(id);
+    const laterBody = (await later.json()) as { reading: { id: string }; duplicate?: boolean };
+    expect(laterBody.reading.id).not.toBe(id);
+    expect(laterBody).not.toHaveProperty('duplicate');
     await services.runner.idle();
     expect(await getBalance(t.db, USER, 'horary')).toBe(1);
   });

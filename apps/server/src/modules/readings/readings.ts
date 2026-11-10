@@ -28,6 +28,8 @@ import { computeMatrix, drawTarot, followupInputSchema, tarotInputSchema } from 
 import {
   canonicalQuestion,
   computeHorary,
+  horaryChartView,
+  horaryInputSchema,
   notRadicalOutput,
   type HoraryComputation,
 } from './horary';
@@ -61,7 +63,22 @@ export function publicInput(r: Pick<ReadingRow, 'kind' | 'input'>): Record<strin
   const city = input.city;
   if (typeof city !== 'object' || city === null) return input;
   const c = city as Record<string, unknown>;
-  return { ...input, city: { id: c.id, name_ru: c.name_ru } };
+  // Колесо для готового reading (стрим отдаёт то же событием `chart`).
+  const parsed = horaryInputSchema.safeParse(input);
+  // Координаты города наружу не отдаём: ни в city, ни в карте (buildChart хранит lat/lon).
+  let chart = input.chart;
+  if (typeof chart === 'object' && chart !== null) {
+    const copy = { ...(chart as Record<string, unknown>) };
+    delete copy.lat;
+    delete copy.lon;
+    chart = copy;
+  }
+  return {
+    ...input,
+    city: { id: c.id, name_ru: c.name_ru },
+    ...(chart !== undefined ? { chart } : {}),
+    ...(parsed.success ? { wheel: horaryChartView(parsed.data) } : {}),
+  };
 }
 
 /**
@@ -398,6 +415,8 @@ export interface CreateResult {
   reading: Reading;
   /** true: создан новый reading (201), false: вернули существующий (200). */
   created: boolean;
+  /** Хорар: тот же вопрос за сутки, вернули прошлый ответ. */
+  duplicate?: boolean;
 }
 
 /**
@@ -428,7 +447,7 @@ export async function createReading(
   const prepared = await prepare(deps, user, req, now);
   const creditKind = READING_CREDIT_KIND[req.kind];
 
-  let outcome: { row: ReadingRow; created: boolean; start: boolean };
+  let outcome: { row: ReadingRow; created: boolean; start: boolean; duplicate?: boolean };
   try {
     outcome = await deps.db.transaction(async (tx) => {
       await lockUser(tx, user.id);
@@ -452,7 +471,7 @@ export async function createReading(
       if (prepared.horary) {
         const dup = await findHoraryDuplicate(tx, user.id, prepared.horary, now);
         // Дедуп отдаёт reading с другим ключом: вид тот же, sameKey ниже пропустит.
-        if (dup) return { row: dup, created: false, start: false };
+        if (dup) return { row: dup, created: false, start: false, duplicate: true };
         const { computed } = prepared.horary;
         // За полярным кругом и при нерадикальной карте кредит не списываем и LLM не зовём:
         // reading сразу закрыт (failed с понятным текстом или done с ответом «пока рано»).
@@ -549,6 +568,8 @@ export async function createReading(
   }
 
   if (outcome.start) deps.runner.start(outcome.row.id);
+  if (outcome.duplicate)
+    return { reading: toReadingView(outcome.row), created: false, duplicate: true };
   if (!outcome.created && !outcome.start) return sameKey(outcome.row);
   return { reading: toReadingView(outcome.row), created: outcome.created };
 }

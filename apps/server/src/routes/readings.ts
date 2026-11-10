@@ -49,7 +49,10 @@ export function readingRoutes(deps: ReadingRoutesDeps) {
   r.post('/readings', async (c) => {
     const req = await parseBody(c.req.raw, CreateReadingRequest);
     const res = await createReading(deps.readings, c.var.user, req);
-    return c.json({ reading: res.reading }, res.created ? 201 : 200);
+    return c.json(
+      { reading: res.reading, ...(res.duplicate ? { duplicate: true } : {}) },
+      res.created ? 201 : 200,
+    );
   });
 
   r.get('/readings', async (c) => {
