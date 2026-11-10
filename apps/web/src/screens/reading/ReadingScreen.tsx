@@ -25,6 +25,7 @@ import {
 import { HoraryResult } from '../horary/HoraryResult';
 import { useHoraryAsk } from '../horary/useHoraryAsk';
 import { parseReadingNavState } from '../paths';
+import { useShareReading } from '../share/useShareReading';
 import { Followups } from './Followups';
 
 /** Пауза до первого переворота и шаг между картами, с. */
@@ -131,6 +132,7 @@ function ReadingBody({
   const navigate = useNavigate();
   const me = useMe();
   const horary = useHoraryAsk();
+  const share = useShareReading();
   const cards = cardsFromInput(r.input);
   const labels = positionLabels(r.input, cards.length);
   const verdict = r.kind === 'yesno' ? verdictOf(r) : null;
@@ -220,12 +222,14 @@ function ReadingBody({
               </Button>
             </Card>
           )}
+          {done && <Button onClick={() => share.open(r.id, r.kind)}>В сторис</Button>}
           <Button variant="secondary" onClick={() => void navigate('/')}>
             На главную
           </Button>
         </m.div>
       )}
       {horary.elements}
+      {share.elements}
     </>
   );
 }

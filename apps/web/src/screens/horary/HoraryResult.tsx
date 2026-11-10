@@ -7,7 +7,6 @@ import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { ChartWheel } from '../../components/ChartWheel';
 import { ReadingSections } from '../../components/ReadingSections';
-import { useToast } from '../../components/Toast';
 import {
   horaryFailureOf,
   momentLabel,
@@ -18,6 +17,7 @@ import {
   type TestimonyView,
 } from '../../lib/horary';
 import { cx } from '../../lib/cx';
+import { useShareReading } from '../share/useShareReading';
 
 export interface HoraryResultProps {
   reading: Reading;
@@ -39,7 +39,7 @@ const REVEAL_AFTER_S = 2.4;
  */
 export function HoraryResult({ reading: r, live, fresh, repeat, tz }: HoraryResultProps) {
   const navigate = useNavigate();
-  const toast = useToast();
+  const share = useShareReading();
   const chart = live.chart ?? wheelFromInput(r.input);
   const failure = horaryFailureOf(r.input);
   const verdict = verdictLabelOf(r, chart);
@@ -120,13 +120,14 @@ export function HoraryResult({ reading: r, live, fresh, repeat, tz }: HoraryResu
         <p className="caps caps-on-art m-0 text-center text-[10.5px]">
           один и тот же вопрос разбираем раз в сутки
         </p>
-        <Button onClick={() => toast.show('Сторис с картой неба откроются совсем скоро')}>
-          В сторис
-        </Button>
+        {r.status === 'done' && r.output && (
+          <Button onClick={() => share.open(r.id, 'horary')}>В сторис</Button>
+        )}
         <Button variant="secondary" onClick={() => void navigate('/')}>
           На главную
         </Button>
       </m.div>
+      {share.elements}
     </>
   );
 }

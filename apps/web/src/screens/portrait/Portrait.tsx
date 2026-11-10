@@ -14,7 +14,6 @@ import { PaywallSheet } from '../../components/PaywallSheet';
 import { PriceTag } from '../../components/PriceTag';
 import { Screen } from '../../components/Screen';
 import { StreamText } from '../../components/StreamText';
-import { useToast } from '../../components/Toast';
 import { track } from '../../lib/analytics';
 import {
   energyLine,
@@ -24,6 +23,7 @@ import {
   type StreamSections,
 } from '../../lib/portrait';
 import { useFullMatrix } from '../matrix/useFullMatrix';
+import { useShareReading } from '../share/useShareReading';
 import type { PortraitError } from './flow';
 import { usePortrait } from './usePortrait';
 
@@ -49,7 +49,7 @@ export function Portrait() {
   const p = usePortrait(fresh);
   const session = useSession();
   const qc = useQueryClient();
-  const toast = useToast();
+  const share = useShareReading();
   const fullMatrix = useFullMatrix();
 
   const portrait = portraitFromInput(p.input);
@@ -142,7 +142,7 @@ export function Portrait() {
               <div className="flex gap-2.5 [&>*]:flex-1">
                 <Button
                   variant="secondary"
-                  onClick={() => toast.show('Поделиться можно будет совсем скоро')}
+                  onClick={() => readingId && share.open(readingId, 'matrix_portrait')}
                 >
                   Поделиться
                 </Button>
@@ -158,6 +158,7 @@ export function Portrait() {
         {...fullMatrix.sheet}
         note="Деньги, любовь, кармический хвост: вся матрица целиком."
       />
+      {share.elements}
     </Screen>
   );
 }

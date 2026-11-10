@@ -16,6 +16,7 @@ import { Screen } from '../../components/Screen';
 import { TarotCard } from '../../components/TarotCard';
 import { Pill } from '../../components/Tile';
 import { useToast } from '../../components/Toast';
+import { useShareReading } from '../share/useShareReading';
 import { track } from '../../lib/analytics';
 import { yesNoTile } from '../../lib/home';
 import { cardsFromInput, VERDICT_LABELS, verdictOf } from '../../lib/readings';
@@ -37,6 +38,7 @@ export function YesNo() {
   const paywall = usePaywallConfirm();
   const navigate = useNavigate();
   const toast = useToast();
+  const share = useShareReading();
   const inputId = useId();
   const hintId = useId();
   const [text, setText] = useState('');
@@ -261,6 +263,11 @@ export function YesNo() {
                   showQuote={false}
                 />
               )}
+              {live.reading?.output && (
+                <Button onClick={() => live.reading && share.open(live.reading.id, 'yesno')}>
+                  В сторис
+                </Button>
+              )}
               {(live.reading?.output || live.failed) && (
                 <div className="flex gap-2.5 [&>*]:flex-1">
                   <Button variant="secondary" onClick={() => void navigate('/')}>
@@ -274,6 +281,7 @@ export function YesNo() {
         </>
       )}
 
+      {share.elements}
       <PaywallSheet
         {...paywall.sheet}
         title="ещё один ответ"

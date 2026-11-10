@@ -17,6 +17,7 @@ import { useToast } from '../../components/Toast';
 import { track } from '../../lib/analytics';
 import { COMPAT_PATH, pairTitle } from '../../lib/compat';
 import { COMPAT_PAIRS_KEY } from './Compat';
+import { useShareReading } from '../share/useShareReading';
 
 export const pairKey = (pairId: string) => ['compat', 'pair', pairId] as const;
 
@@ -72,6 +73,7 @@ export function Pair() {
 function PairView({ pair }: { pair: CompatPair }) {
   const navigate = useNavigate();
   const toast = useToast();
+  const share = useShareReading();
   const qc = useQueryClient();
   const paid = usePaidReading();
   const paywall = usePaywallConfirm();
@@ -106,6 +108,13 @@ function PairView({ pair }: { pair: CompatPair }) {
   };
 
   const fullOpen = full !== null && full.status !== 'failed';
+  // Делимся полным разбором, если он готов, иначе тизером: картинка у reading пары одна на двоих.
+  const shareTarget =
+    fullOpen && fullLive.reading?.output
+      ? fullLive.reading
+      : teaserDone && teaser.reading?.output
+        ? teaser.reading
+        : null;
 
   return (
     <Screen veil="dim">
@@ -167,9 +176,15 @@ function PairView({ pair }: { pair: CompatPair }) {
         )
       )}
 
+      {shareTarget && (
+        <Button variant="secondary" onClick={() => share.open(shareTarget.id, shareTarget.kind)}>
+          В сторис
+        </Button>
+      )}
       <Button variant="secondary" onClick={() => void navigate('/')}>
         На главную
       </Button>
+      {share.elements}
 
       <PaywallSheet
         {...paywall.sheet}

@@ -8,11 +8,11 @@ import { Card } from '../../components/Card';
 import { ReadingSections } from '../../components/ReadingSections';
 import { Screen } from '../../components/Screen';
 import { TarotCard } from '../../components/TarotCard';
-import { useToast } from '../../components/Toast';
 import { track } from '../../lib/analytics';
 import { dayLabel, zonedParts } from '../../lib/day';
 import { cardsFromInput } from '../../lib/readings';
 import { ASK_PATH } from '../paths';
+import { useShareReading } from '../share/useShareReading';
 import { useDaily } from './useDaily';
 
 /**
@@ -23,8 +23,8 @@ export function Daily() {
   const d = useDaily();
   const me = useMe();
   const navigate = useNavigate();
-  const toast = useToast();
   const live = useLiveReading(d.reading);
+  const share = useShareReading();
   const [revealed, setRevealed] = useState(false);
 
   const card = cardsFromInput(d.reading?.input)[0] ?? null;
@@ -94,7 +94,7 @@ export function Daily() {
                 <Button variant="secondary" onClick={() => void navigate(ASK_PATH)}>
                   Задать вопрос
                 </Button>
-                <Button onClick={() => toast.show('Сторис можно будет сделать совсем скоро')}>
+                <Button onClick={() => live.reading && share.open(live.reading.id, 'daily_card')}>
                   В сторис
                 </Button>
               </div>
@@ -120,6 +120,7 @@ export function Daily() {
           </Button>
         </div>
       )}
+      {share.elements}
     </Screen>
   );
 }
