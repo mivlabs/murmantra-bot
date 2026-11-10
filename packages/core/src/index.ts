@@ -2,3 +2,4 @@
 export const placeholder = 'core';
 
 export * from './tarot';
+export * from './matrix';

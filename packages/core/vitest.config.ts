@@ -4,8 +4,8 @@ export default defineConfig({
   test: {
     coverage: {
       provider: 'v8',
-      include: ['src/tarot/**/*.ts'],
-      exclude: ['src/**/*.test.ts', 'src/tarot/index.ts'],
+      include: ['src/tarot/**/*.ts', 'src/matrix/**/*.ts'],
+      exclude: ['src/**/*.test.ts', 'src/tarot/index.ts', 'src/matrix/index.ts'],
       thresholds: { lines: 95, statements: 95, functions: 95, branches: 95 },
     },
   },
