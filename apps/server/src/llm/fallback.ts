@@ -113,7 +113,7 @@ const BUILDERS: Builders = {
     const paragraphs = [
       pointParagraph('E', compat.key.center).replace(/^[^:]+:/u, 'Центр пары:'),
       pointParagraph('relationsCenter', compat.key.relations),
-      pointParagraph('tail2', compat.key.karmicTask).replace(/^[^:]+:/u, 'Задача пары:'),
+      pointParagraph('D', compat.key.karmicTask).replace(/^[^:]+:/u, 'Задача пары:'),
     ];
     return make('Ваша совместимость', paragraphs, 'Обсудите вместе, какая из трёх тем вам ближе.', paragraphs[0] ?? '');
   },
@@ -124,7 +124,7 @@ const BUILDERS: Builders = {
       pointParagraph('relationsCenter', compat.points.relationsCenter),
       pointParagraph('moneyCenter', compat.points.moneyCenter),
       pointParagraph('wealthCross', compat.points.wealthCross),
-      pointParagraph('tail2', compat.points.tail2).replace(/^[^:]+:/u, 'Задача пары:'),
+      pointParagraph('D', compat.points.D).replace(/^[^:]+:/u, 'Задача пары:'),
       pointParagraph('purposePersonal', compat.points.purposePersonal),
     ];
     return make('Ваша совместимость: разбор', paragraphs, 'Выберите одну тему из разбора и обсудите её в ближайшие дни.', paragraphs[0] ?? '');

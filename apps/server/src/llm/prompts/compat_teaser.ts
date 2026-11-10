@@ -8,7 +8,7 @@ const EXAMPLES = `Пример входа:
 Ключевые точки пары:
 E — центр пары: 6 Влюблённые. Плюсы: выбор, близость, гармония. Минусы: сомнения, зависимость от мнений. Описание: Про выбор сердцем.
 relationsCenter — центр отношений: 14 Умеренность. Плюсы: баланс, терпение. Минусы: застой, перестраховка. Описание: Про мягкую настройку.
-tail2 — кармическая задача пары: 16 Башня. Плюсы: освобождение, честность. Минусы: резкие срывы. Описание: Про слом лишнего.
+D — кармическая задача пары: 16 Башня. Плюсы: освобождение, честность. Минусы: резкие срывы. Описание: Про слом лишнего.
 
 Пример ответа:
 # Притяжение с характером
@@ -29,7 +29,7 @@ export const compatTeaserPrompt: ProductPrompt<CompatInput> = {
       'Ключевые точки пары:',
       describePoint('E', compat.key.center, { withDescription: true, label: 'центр пары' }),
       describePoint('relationsCenter', compat.key.relations, { withDescription: true }),
-      describePoint('tail2', compat.key.karmicTask, {
+      describePoint('D', compat.key.karmicTask, {
         withDescription: true,
         label: 'кармическая задача пары',
       }),
