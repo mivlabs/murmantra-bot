@@ -2,6 +2,7 @@ import type { Reading } from '@ezokot/contracts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../../api/client';
 import { useInvalidateMe, useMe } from '../../app/me';
+import { dailyInstant } from '../../lib/daily';
 import { toPortraitError, type PortraitError } from '../portrait/flow';
 
 export type DailyPhase =
@@ -41,40 +42,37 @@ export function useDaily(): DailyState {
   const auto = useRef(false);
   const busy = useRef(false);
 
-  const load = useCallback(
-    (asOpened: boolean) => {
-      if (busy.current) return;
-      busy.current = true;
-      setLoading(true);
-      setError(null);
-      // Сброс до ответа: если сервер перезапустил упавшую карту с тем же id, стрим переподключится.
-      setReading(null);
-      api
-        .daily()
-        .then((res) => {
-          setInstant(asOpened && res.reading.status === 'done');
-          setLocalDate(res.local_date);
-          setReading(res.reading);
-          invalidateMe();
-        })
-        .catch((err: unknown) => setError(toPortraitError(err)))
-        .finally(() => {
-          busy.current = false;
-          setLoading(false);
-        });
-    },
-    [invalidateMe],
-  );
+  const load = useCallback(() => {
+    if (busy.current) return;
+    busy.current = true;
+    setLoading(true);
+    setError(null);
+    // Сброс до ответа: если сервер перезапустил упавшую карту с тем же id, стрим переподключится.
+    setReading(null);
+    api
+      .daily()
+      .then((res) => {
+        setInstant(dailyInstant(res.reading, Date.now()));
+        setLocalDate(res.local_date);
+        setReading(res.reading);
+        invalidateMe();
+      })
+      .catch((err: unknown) => setError(toPortraitError(err)))
+      .finally(() => {
+        busy.current = false;
+        setLoading(false);
+      });
+  }, [invalidateMe]);
 
   const opened = me.data?.limits ? !me.data.limits.daily_card : null;
   useEffect(() => {
     if (opened === true && !auto.current && !reading) {
       auto.current = true;
-      load(true);
+      load();
     }
   }, [opened, reading, load]);
 
-  const draw = useCallback(() => load(false), [load]);
+  const draw = useCallback(() => load(), [load]);
 
   let phase: DailyPhase;
   if (error) phase = 'error';
