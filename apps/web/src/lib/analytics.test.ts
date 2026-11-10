@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { EVENTS_BATCH_MAX } from '@ezokot/contracts';
 import { createAnalytics, type ClientEvent } from './analytics';
 
 const now = () => new Date('2026-11-10T09:00:00Z');
@@ -34,9 +35,24 @@ describe('createAnalytics', () => {
       throw new Error('offline');
     });
     const a = createAnalytics({ enabled: true, send, now });
-    a.track('onboarding_completed');
+    a.track('onboarding_started');
     await a.flush();
-    expect(a.pending().map((e) => e.name)).toEqual(['onboarding_completed']);
+    expect(a.pending().map((e) => e.name)).toEqual(['onboarding_started']);
+  });
+
+  it('шлёт пачками не больше EVENTS_BATCH_MAX и разбирает очередь целиком', async () => {
+    const sizes: number[] = [];
+    const a = createAnalytics({
+      enabled: true,
+      send: async (batch) => void sizes.push(batch.length),
+      now,
+    });
+    // Первый track запускает отправку, остальные копятся и уходят пачками того же flush.
+    for (let i = 0; i < 45; i++) a.track('onboarding_started');
+    await a.flush();
+    expect(sizes.reduce((x, y) => x + y, 0)).toBe(45);
+    expect(Math.max(...sizes)).toBeLessThanOrEqual(EVENTS_BATCH_MAX);
+    expect(a.pending()).toEqual([]);
   });
 
   it('onceKey: одно событие на ключ', () => {

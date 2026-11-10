@@ -1,20 +1,13 @@
+import { EVENTS_BATCH_MAX, type ClientEventName } from '@ezokot/contracts';
+
 /**
- * Клиентские события воронки (docs/business-processes.md, раздел 4). Эндпоинта `POST /events`
- * пока нет (кусок 22): события копятся в очереди, отправка выключена флагом `VITE_EVENTS_ENABLED`.
- * В props только виды и коды: никаких имён, дат и текстов (CLAUDE.md, правило 4).
+ * Клиентские события воронки (docs/business-processes.md, раздел 4). Отправка в `POST /api/events`
+ * батчами по 20 (выключается `VITE_EVENTS_ENABLED=0`); сервер пишет только имена из белого списка
+ * (`CLIENT_EVENT_PROPS` в contracts) с верными props, остальное молча отбрасывает.
+ * `onboarding_completed` и `app_opened` пишет сервер. В props только виды и коды: никаких имён,
+ * дат и текстов (CLAUDE.md, правило 4).
  */
-export type ClientEventName =
-  | 'onboarding_started'
-  | 'onboarding_completed'
-  | 'free_result_viewed'
-  | 'paywall_shown'
-  | 'invoice_opened'
-  | 'paywall_cancelled'
-  | 'compat_invite_shared'
-  | 'referral_link_shared'
-  | 'share_story'
-  | 'share_message'
-  | 'push_opened';
+export type { ClientEventName };
 
 export type EventProps = Readonly<Record<string, string | number | boolean>>;
 
@@ -44,20 +37,27 @@ export function createAnalytics(opts: AnalyticsOptions) {
   /** Ключи событий, которые шлём один раз за запуск (free_result_viewed на перерисовке). */
   const once = new Set<string>();
 
+  /** Шлёт очередь батчами по EVENTS_BATCH_MAX (лимит сервера), пока она не опустеет или не сбой. */
+  async function drain(): Promise<void> {
+    while (queue.length > 0) {
+      const batch = queue.slice(0, EVENTS_BATCH_MAX);
+      queue = queue.slice(batch.length);
+      try {
+        await opts.send(batch);
+      } catch {
+        // Не дошло: вернём в начало очереди, отправим со следующим событием.
+        queue = [...batch, ...queue].slice(-maxQueue);
+        return;
+      }
+    }
+  }
+
   async function flush(): Promise<void> {
     if (!opts.enabled || queue.length === 0) return;
     if (flushing) return flushing;
-    const batch = queue;
-    queue = [];
-    flushing = opts
-      .send(batch)
-      .catch(() => {
-        // Не дошло: вернём в начало очереди, отправим со следующим событием.
-        queue = [...batch, ...queue].slice(-maxQueue);
-      })
-      .finally(() => {
-        flushing = null;
-      });
+    flushing = drain().finally(() => {
+      flushing = null;
+    });
     return flushing;
   }
 
@@ -81,12 +81,10 @@ export function createAnalytics(opts: AnalyticsOptions) {
 
 export type Analytics = ReturnType<typeof createAnalytics>;
 
-const ENABLED = import.meta.env.VITE_EVENTS_ENABLED === '1';
+// Эндпоинт есть (кусок 22): отправка включена по умолчанию, `VITE_EVENTS_ENABLED=0` выключает.
+const ENABLED = import.meta.env.VITE_EVENTS_ENABLED !== '0';
 
-/**
- * Отправка батча. Подключит кусок 22 (`POST /api/events`, белый список имён на сервере).
- * Пока флаг выключен, сюда не доходит.
- */
+/** Отправка батча в `POST /api/events`. При выключенном флаге сюда не доходит. */
 const sendToServer: SendEvents = async (batch) => {
   const { api } = await import('../api/client');
   await api.post('/events', { events: batch });

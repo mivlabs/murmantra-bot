@@ -42,7 +42,7 @@ export function Onboarding() {
   const submit = useMutation({
     mutationFn: (body: { display_name: string; birth_date: string }) => api.onboarding(body),
     onSuccess: (updated) => {
-      track('onboarding_completed');
+      // onboarding_completed пишет сервер в транзакции онбординга (modules/users/onboarding.ts).
       haptic.success();
       // Профиль с датой рождения: Gate сам уводит на портрет (один переход, без лишних тапов).
       setSession(updated);
