@@ -4,7 +4,10 @@ import type { Db } from '../db/client';
 import type { Logger } from '../logger';
 import { deleteAccount } from '../modules/account/account';
 import { upsertUser } from '../modules/users/users';
+import { telegramPaymentsApi, type PaymentsApi } from '../modules/payments/api';
 import { notifyAdmins, type AdminDeps } from './admin';
+import { registerAdminCommands } from './adminCommands';
+import { registerPaymentHandlers } from './payments';
 import {
   DELETEME_CANCELLED,
   DELETEME_CONFIRM,
@@ -26,6 +29,10 @@ export type BotDeps = {
   adminIds: readonly number[];
   /** Для тестов: пропускает getMe при первом апдейте. */
   botInfo?: UserFromGetMe;
+  /** Платёжные методы Bot API; по умолчанию `bot.api`. */
+  payments?: PaymentsApi;
+  /** Для тестов: таймаут проверки pre_checkout. */
+  preCheckoutTimeoutMs?: number;
 };
 
 // Допустимый startapp-параметр Telegram: A-Z a-z 0-9 _ -, до 512 символов.
@@ -51,6 +58,7 @@ export function createBot(deps: BotDeps) {
     logger,
   });
   const notify = (text: string) => notifyAdmins(adminDeps(), text);
+  const payments = deps.payments ?? telegramPaymentsApi(bot.api);
 
   bot.catch((err) => {
     // В логи только id апдейта и тип ошибки: тексты сообщений — персданные.
@@ -129,7 +137,17 @@ export function createBot(deps: BotDeps) {
     await ctx.editMessageText(DELETEME_CANCELLED);
   });
 
-  return { bot, notify };
+  registerPaymentHandlers(bot, {
+    db,
+    logger,
+    api: payments,
+    appUrl: webAppUrl(publicUrl),
+    notify,
+    ...(deps.preCheckoutTimeoutMs ? { preCheckoutTimeoutMs: deps.preCheckoutTimeoutMs } : {}),
+  });
+  registerAdminCommands(bot, { db, logger, adminIds: deps.adminIds, api: payments });
+
+  return { bot, notify, payments };
 }
 
 export type EzokotBot = ReturnType<typeof createBot>;

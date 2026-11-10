@@ -58,3 +58,9 @@ export const DELETEME_DONE =
 export const DELETEME_CANCELLED = 'Ок, ничего не удаляю.';
 
 export const OPEN_APP = 'Открыть Эзокота';
+
+export const PAYMENT_DONE =
+  'Оплата прошла, спасибо ✨ Возвращайся в приложение, всё уже ждёт тебя.';
+
+export const PAYMENT_REJECTED =
+  'Что-то не сошлось с заказом, поэтому звёзды я вернула. Открой оплату в приложении ещё раз.';
