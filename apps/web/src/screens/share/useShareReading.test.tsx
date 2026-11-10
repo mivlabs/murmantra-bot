@@ -44,6 +44,9 @@ function Harness() {
       <button type="button" onClick={() => share.open('r1', 'daily_card')}>
         В сторис
       </button>
+      <button type="button" onClick={() => share.open('r2', 'tarot3')}>
+        Второй
+      </button>
       {share.elements}
     </>
   );
@@ -136,5 +139,43 @@ describe('useShareReading', () => {
     await user.click(screen.getByRole('button', { name: 'Попробовать ещё раз' }));
     await waitFor(() => expect(screen.getByRole('img', { name: SHARE.text })).toBeTruthy());
     expect(api.share).toHaveBeenCalledTimes(2);
+  });
+
+  it('действие идёт: двойной тап не зовёт Telegram дважды, остальные кнопки неактивны', async () => {
+    api.share.mockResolvedValue(SHARE);
+    let finish!: (v: string) => void;
+    tg.shareInvite.mockReturnValue(new Promise((r) => (finish = r)));
+    const user = userEvent.setup();
+    renderHarness();
+    await user.click(screen.getByRole('button', { name: 'В сторис' }));
+    const friend = await screen.findByRole('button', { name: 'Отправить подруге' });
+    await user.click(friend);
+    await user.click(friend);
+    expect(tg.shareInvite).toHaveBeenCalledTimes(1);
+    const story = screen.getByRole('button', { name: 'Поделиться в сторис' });
+    expect((story as HTMLButtonElement).disabled).toBe(true);
+    await user.click(story);
+    expect(tg.shareToStory).not.toHaveBeenCalled();
+
+    finish('cancelled');
+    await waitFor(() =>
+      expect(
+        (screen.getByRole('button', { name: 'Поделиться в сторис' }) as HTMLButtonElement).disabled,
+      ).toBe(false),
+    );
+  });
+
+  it('ошибка прошлого reading не показывается на другом', async () => {
+    api.share
+      .mockRejectedValueOnce(new ApiRequestError(409, 'conflict', 'Расклад ещё не готов'))
+      .mockResolvedValueOnce(SHARE);
+    const user = userEvent.setup();
+    renderHarness();
+    await user.click(screen.getByRole('button', { name: 'В сторис' }));
+    expect(await screen.findByText('Расклад ещё не готов')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Второй' }));
+    await waitFor(() => expect(screen.getByRole('img', { name: SHARE.text })).toBeTruthy());
+    expect(screen.queryByText('Расклад ещё не готов')).toBeNull();
+    expect(api.share).toHaveBeenLastCalledWith('r2');
   });
 });

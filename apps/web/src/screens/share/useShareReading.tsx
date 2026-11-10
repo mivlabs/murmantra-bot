@@ -1,6 +1,6 @@
 import type { ShareResponse } from '@ezokot/contracts';
 import { useMutation } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { api } from '../../api/client';
 import { haptic, saveImage, shareInvite, shareToStory } from '../../app/telegram';
 import { Button } from '../../components/Button';
@@ -8,6 +8,8 @@ import { LoadingOrb } from '../../components/LoadingOrb';
 import { Sheet } from '../../components/Sheet';
 import { useToast } from '../../components/Toast';
 import { track } from '../../lib/analytics';
+
+type Action = 'story' | 'friend' | 'save';
 
 interface Target {
   readingId: string;
@@ -24,6 +26,10 @@ interface Target {
 export function useShareReading() {
   const toast = useToast();
   const [target, setTarget] = useState<Target | null>(null);
+  // Идёт действие (сторис, подруге, сохранить): остальные кнопки неактивны, двойной тап не
+  // открывает второе окно Telegram. Ref на случай двух тапов до перерисовки.
+  const [action, setAction] = useState<Action | null>(null);
+  const actionRef = useRef<Action | null>(null);
 
   const card = useMutation({
     mutationFn: (readingId: string) => api.share(readingId),
@@ -37,7 +43,22 @@ export function useShareReading() {
   };
   const close = () => setTarget(null);
 
-  const data = target && card.variables === target.readingId ? card.data : undefined;
+  // Данные и ошибка только для текущего reading: ответ по прошлому не показываем.
+  const current = target !== null && card.variables === target.readingId;
+  const data = current ? card.data : undefined;
+  const failed = current && card.isError ? card.error : null;
+
+  const run = async (a: Action, fn: () => Promise<void>) => {
+    if (actionRef.current) return;
+    actionRef.current = a;
+    setAction(a);
+    try {
+      await fn();
+    } finally {
+      actionRef.current = null;
+      setAction(null);
+    }
+  };
 
   const toStory = async (d: ShareResponse, kind: string) => {
     const res = await shareToStory({
@@ -75,9 +96,9 @@ export function useShareReading() {
 
   const elements = (
     <Sheet open={target !== null} onClose={close} caption="поделиться" title="Карточка для сторис">
-      {card.isError ? (
+      {failed ? (
         <div className="flex flex-col gap-2.5">
-          <p className="m-0 text-center">{card.error.message}</p>
+          <p className="m-0 text-center">{failed.message}</p>
           <Button variant="secondary" onClick={() => target && card.mutate(target.readingId)}>
             Попробовать ещё раз
           </Button>
@@ -97,13 +118,29 @@ export function useShareReading() {
               className="aspect-[9/16] h-auto w-[38%] max-w-[180px] rounded-[14px] border border-gold object-cover shadow-[0_18px_40px_-14px_#1E2A3A99]"
             />
           </div>
-          <Button onClick={() => void toStory(data, target.kind)}>Поделиться в сторис</Button>
+          <Button
+            loading={action === 'story'}
+            disabled={action !== null}
+            onClick={() => void run('story', () => toStory(data, target.kind))}
+          >
+            Поделиться в сторис
+          </Button>
           {/* в ряд «Отправить подруге» не влезает на 360–390 px */}
           <div className="flex flex-col gap-2.5">
-            <Button variant="secondary" onClick={() => void toFriend(data, target.kind)}>
+            <Button
+              variant="secondary"
+              loading={action === 'friend'}
+              disabled={action !== null}
+              onClick={() => void run('friend', () => toFriend(data, target.kind))}
+            >
               Отправить подруге
             </Button>
-            <Button variant="secondary" onClick={() => void save(data)}>
+            <Button
+              variant="secondary"
+              loading={action === 'save'}
+              disabled={action !== null}
+              onClick={() => void run('save', () => save(data))}
+            >
               Сохранить картинку
             </Button>
           </div>
