@@ -6,8 +6,11 @@ export interface CardArt {
   hasArt: boolean;
 }
 
-/** Карты, для которых арт уже лежит в apps/web/public/assets/arcana/. Пополнять по мере появления файлов. */
-const CARDS_WITH_ART: ReadonlySet<string> = new Set<string>([]);
+/**
+ * Карты, для которых арт лежит в apps/web/public/assets/arcana/<id>.webp. Сейчас это все 22
+ * старших аркана; младшие добавлять по мере появления файлов.
+ */
+const CARDS_WITH_ART: ReadonlySet<string> = new Set<string>(MAJORS_DECK.map((c) => c.id));
 
 export const ART_MANIFEST: Readonly<Record<string, CardArt>> = Object.fromEntries(
   MAJORS_DECK.map((c) => [
