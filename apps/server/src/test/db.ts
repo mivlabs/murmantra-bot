@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { createDb } from '../db/client';
+import { withDbRetry } from './retry';
 import { currentSchema, testDbUrl } from './schemas';
 
 /**
@@ -10,11 +11,21 @@ import { currentSchema, testDbUrl } from './schemas';
 export async function setupTestDb() {
   const url = testDbUrl();
   const schema = currentSchema();
-  const handle = createDb(url, { searchPath: `${schema}, public` });
 
-  const rows = await handle.db.execute<{ tablename: string }>(
-    sql`select tablename from pg_tables where schemaname = ${schema} order by 1`,
-  );
+  // Первый запрос к удалённой БД иногда рвётся (ECONNRESET): повторяем с новым пулом.
+  // Ошибки SQL не повторяются (withDbRetry смотрит только на сетевые коды).
+  const { handle, rows } = await withDbRetry(async () => {
+    const h = createDb(url, { searchPath: `${schema}, public` });
+    try {
+      const r = await h.db.execute<{ tablename: string }>(
+        sql`select tablename from pg_tables where schemaname = ${schema} order by 1`,
+      );
+      return { handle: h, rows: r };
+    } catch (err) {
+      await h.close().catch(() => {});
+      throw err;
+    }
+  });
   if (rows.length === 0) {
     throw new Error(`В схеме ${schema} нет таблиц: global-setup не применил миграции`);
   }

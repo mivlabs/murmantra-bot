@@ -6,6 +6,7 @@ import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import { loadConfig } from '../config';
 import { createDb } from '../db/client';
 import { migrationsFolder } from '../db/migrate';
+import { withDbRetry } from './retry';
 
 /**
  * Изоляция интеграционных тестов. База одна (DATABASE_URL_TEST), но у каждого воркера Vitest
@@ -55,6 +56,12 @@ function migrationsFor(schema: string): { dir: string; cleanup: () => void } {
  * схеме `<schema>_migrations`, чтобы reset() его не очищал.
  */
 export async function migrateSchema(url: string, schema: string): Promise<void> {
+  // Сетевой сбой (ECONNRESET к Railway) повторяем целиком с новым соединением: миграции
+  // идемпотентны (журнал в <schema>_migrations), ошибки SQL пробрасываются сразу.
+  await withDbRetry(() => migrateSchemaOnce(url, schema));
+}
+
+async function migrateSchemaOnce(url: string, schema: string): Promise<void> {
   const { db, close } = createDb(url, { searchPath: `${schema}, public` });
   const m = migrationsFor(schema);
   try {
