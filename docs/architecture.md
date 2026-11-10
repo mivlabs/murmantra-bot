@@ -83,7 +83,7 @@ cron (node-cron, в том же процессе, pg_advisory_lock):
 |---|---|---|
 | POST | `/auth` | проверка initData, upsert user, возвращает `me` |
 | GET | `/me` | профиль, балансы кредитов, флаги бесплатных лимитов на сегодня, город для показа (`city`) |
-| POST | `/me/onboarding` | `{display_name, birth_date}` |
+| POST | `/me/onboarding` | `{display_name, birth_date}` → профиль + `compat_pair_id`, если пришла по ссылке совместимости; первый онбординг выдаёт реферальную награду |
 | PATCH | `/me` | `{city_id?, push_enabled?, push_hour?, tz?}` |
 | GET | `/catalog` | SKU и цены |
 | POST | `/orders` | `{sku}` → `{order_id, invoice_url}` |
@@ -95,9 +95,12 @@ cron (node-cron, в том же процессе, pg_advisory_lock):
 | GET | `/readings/:id/stream` | SSE: `cards`/`chart` → `delta`* → `done` / `error` |
 | GET | `/readings?kind=&cursor=` | история |
 | GET | `/daily` | карта дня (создаёт при первом запросе за сутки) |
-| POST | `/compat/invites` | → `{code, link}` |
-| POST | `/compat/manual` | `{partner_name, partner_birth}` → `{pair_id}` |
-| GET | `/compat/:pair_id` | тизер, флаг «полный открыт» |
+| POST | `/compat/invites` | → `{code, link, share_text, prepared_message_id}` (ссылка `MINI_APP_LINK?startapp=compat_<code>`; `prepared_message_id` для `WebApp.shareMessage`, null без бота) |
+| POST | `/compat/manual` | `{partner_name, partner_birth}` → `{pair_id}` (та же дата второго человека → та же пара) |
+| GET | `/compat` | пары участницы (без дат рождения) |
+| GET | `/compat/:pair_id` | тизер, полный разбор (если открыт любой из пары), `offer {sku, stars, has_credit}`, имя второго человека; дат рождения нет |
+| GET | `/referrals` | `{link, share_text, invited, rewarded, rewards_left}` |
+| POST | `/referrals/share` | → `{prepared_message_id}` для `shareMessage` (или null) |
 | POST | `/share/:reading_id` | → `{image_url}` (рендер или кэш) |
 | GET | `/share/:key.png` | публичная картинка (без авторизации, ключ неугадываемый) |
 | POST | `/events` | события клиента (батч, белый список имён) |

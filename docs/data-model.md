@@ -188,8 +188,11 @@ create index on events(name, ts);
   | `0001_readings_started_at` | `readings.started_at` | `alter table readings drop column started_at;` |
   | `0002_cities_search` | `cities.search` + gin-индекс по триграммам | `drop index cities_search_trgm_idx; alter table cities drop column search;` (поиск `GET /cities` перестанет работать, нужен откат кода) |
   | `0003_cities_admin1` | `cities.admin1_ru` (регион) | `alter table cities drop column admin1_ru;` (нужен откат кода: загрузчик сида и `GET /cities` пишут и читают колонку) |
+  | `0004_compat_referrals` | индексы пар/приглашений/рефералов, уникальные `readings(pair_id)` для `compat_teaser` и `compat_full` | `drop index compat_invites_owner_idx, compat_invites_invitee_idx, compat_pairs_user_a_idx, compat_pairs_user_b_idx, readings_compat_teaser_unique, readings_compat_full_unique, referrals_inviter_rewarded_idx;` (без уникальных индексов полный разбор пары держит только блокировка строки пары) |
 - Клиент никогда не ходит в БД напрямую, только сервер. БД: Railway Postgres 16, ORM Drizzle.
-- `/deleteme`: удалить `readings`, `events`, `daily_cards`, `compat_*` пользователя, обнулить персональные поля в `users`, `payments.raw` очистить от имени.
+- `/deleteme`: удалить `readings`, `events`, `daily_cards`, `compat_*` пользователя, обнулить персональные поля в `users`, `payments.raw` очистить от имени. `referrals` остаются (только id): иначе удаление и повторный вход по ссылке давали бы пригласившей вторую награду.
+- Совместимость: reading пары (`compat_teaser`, `compat_full`) один на пару, строку держит автор пары (тизер) или купившая (полный), доступ у `user_a` и `user_b`. Invite занимается атомарно (`invitee_id is null and used_at is null`), `used_at` остаётся и после /deleteme приглашённой.
+- Рефералка: `referrals` пишется только при настоящем создании пользователя (первый вход), награда в транзакции первого онбординга, лимит пригласившей 20 за 30 дней (`REFERRAL_REWARD` в core catalog); приглашённая получает подарок всегда.
 
 ## Вопросы (добавлено в v0.2)
 ```sql
