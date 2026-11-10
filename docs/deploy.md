@@ -26,6 +26,7 @@
 | `ADMIN_TELEGRAM_IDS` | твой Telegram id (несколько через запятую) |
 | `ANTHROPIC_API_KEY` | пока не нужен, понадобится со среза 08 |
 | `LLM_FREE_DAILY_CAP_USD`, `LLM_TOTAL_DAILY_ALERT_USD` | по умолчанию 2 и 10, можно не задавать |
+| `PUSH_CRON` | можно не задавать (в production пуши включены); `off` остановит утренние пуши без деплоя кода |
 
 `PORT` Railway задаёт сам. `DEV_AUTH_USER_ID` в production задавать нельзя: сервер не стартует.
 

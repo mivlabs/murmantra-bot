@@ -161,6 +161,7 @@ cron (node-cron, в том же процессе, pg_advisory_lock):
 | `LLM_FREE_DAILY_CAP_USD` | по умолчанию 2 |
 | `LLM_TOTAL_DAILY_ALERT_USD` | по умолчанию 10 |
 | `STORAGE_DIR` | `/data` (Railway Volume) |
+| `PUSH_CRON` | `on`/`off`: cron утренних пушей (пусто: `on` только в production; без бота выключен всегда) |
 | `DEV_AUTH_USER_ID` | только для локальной разработки |
 
 Окружения: `dev` (локально + отдельный бот `@ezokot_dev_bot`, туннель `cloudflared` для HTTPS Mini App) и `prod` (Railway, @ezokot_bot). Миграции применяются на старте сервиса (`drizzle-kit migrate` в pre-deploy команде Railway).
