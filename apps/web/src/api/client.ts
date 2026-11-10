@@ -1,8 +1,10 @@
 import type {
   CreateReadingRequest,
+  DailyResponse,
   ErrorCode,
   Me,
   OnboardingRequest,
+  QuestionResponse,
   ReadingKind,
   ReadingResponse,
   ReadingsPage,
@@ -126,14 +128,24 @@ export function createApiClient(opts: ApiClientOptions = {}) {
     onboarding: (body: OnboardingRequest) => request<Me>('POST', '/me/onboarding', body),
     createReading: (body: CreateReadingRequest) =>
       request<ReadingResponse>('POST', '/readings', body),
-    listReadings: (q: { kind?: ReadingKind; limit?: number }, signal?: AbortSignal) => {
+    listReadings: (
+      q: { kind?: ReadingKind; limit?: number; cursor?: string },
+      signal?: AbortSignal,
+    ) => {
       const qs = new URLSearchParams();
       if (q.kind) qs.set('kind', q.kind);
       if (q.limit) qs.set('limit', String(q.limit));
+      if (q.cursor) qs.set('cursor', q.cursor);
       // qs.size нет в старых WebView iOS: проверяем строку.
       const tail = qs.toString();
       return request<ReadingsPage>('GET', `/readings${tail ? `?${tail}` : ''}`, undefined, signal);
     },
+    getReading: (id: string, signal?: AbortSignal) =>
+      request<ReadingResponse>('GET', `/readings/${encodeURIComponent(id)}`, undefined, signal),
+    /** Карта дня: первый запрос за сутки тянет карту и запускает генерацию. */
+    daily: (signal?: AbortSignal) => request<DailyResponse>('GET', '/daily', undefined, signal),
+    /** Вопрос: классификация и safety. Кредит не тратится. */
+    ask: (text: string) => request<QuestionResponse>('POST', '/questions', { text }),
   };
 }
 
