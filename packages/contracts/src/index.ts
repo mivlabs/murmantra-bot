@@ -574,3 +574,61 @@ export const ShareResponse = z.object({
   prepared_message_id: z.string().nullable(),
 });
 export type ShareResponse = z.infer<typeof ShareResponse>;
+
+// ---------- Аналитика (срез 22) ----------
+
+/** Короткий код (вид, результат действия): буквы, цифры, `_`. Свободный текст сюда не пролезет. */
+const EventCode = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/);
+
+/**
+ * Клиентские события из docs/business-processes.md 4 и схема props каждого. Только виды, SKU и
+ * коды: никаких текстов вопросов, имён и дат рождения (CLAUDE.md, правило 4). Неизвестные ключи
+ * в props событие отклоняют. `onboarding_completed` и `app_opened` пишет сервер, клиенту нельзя.
+ */
+export const CLIENT_EVENT_PROPS = {
+  onboarding_started: z.strictObject({}),
+  free_result_viewed: z.strictObject({ kind: ReadingKind }),
+  paywall_shown: z.strictObject({ sku: SkuId }),
+  invoice_opened: z.strictObject({ sku: SkuId }),
+  paywall_cancelled: z.strictObject({ sku: SkuId }),
+  compat_invite_shared: z.strictObject({}),
+  referral_link_shared: z.strictObject({}),
+  share_story: z.strictObject({ kind: ReadingKind, result: EventCode }),
+  share_message: z.strictObject({ kind: ReadingKind, result: EventCode }),
+  /** Дата пуша из `push_<yyyymmdd>` (не дата рождения). */
+  push_opened: z.strictObject({ date: z.string().regex(/^\d{8}$/) }),
+} as const;
+
+export type ClientEventName = keyof typeof CLIENT_EVENT_PROPS;
+export const CLIENT_EVENT_NAMES = Object.keys(CLIENT_EVENT_PROPS) as ClientEventName[];
+export type ClientEventProps = {
+  [K in ClientEventName]: z.input<(typeof CLIENT_EVENT_PROPS)[K]>;
+};
+
+/** Не больше событий за один `POST /events`. */
+export const EVENTS_BATCH_MAX = 20;
+
+/**
+ * `POST /events`: батч клиентских событий. Имя и props проверяются по одному: событие с чужим
+ * именем или неверными props отбрасывается (`rejected`), остальные пишутся.
+ */
+export const EventsRequest = z.object({
+  events: z
+    .array(
+      z.object({
+        name: z.string().max(64),
+        props: z.record(z.string(), z.unknown()).default({}),
+        /** Время на клиенте (ISO). Сервер пишет свой ts, это поле справочное. */
+        ts: z.string().max(40).optional(),
+      }),
+    )
+    .min(1)
+    .max(EVENTS_BATCH_MAX),
+});
+export type EventsRequest = z.infer<typeof EventsRequest>;
+
+export const EventsResponse = z.object({
+  accepted: z.number().int().nonnegative(),
+  rejected: z.number().int().nonnegative(),
+});
+export type EventsResponse = z.infer<typeof EventsResponse>;
