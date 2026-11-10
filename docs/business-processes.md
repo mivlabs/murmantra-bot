@@ -154,7 +154,7 @@
 
 ## 4. Аналитика
 События в таблицу `events(user_id, name, props, ts)`:
-`app_opened {start_param}`, `onboarding_started`, `onboarding_completed`, `free_result_viewed {kind}`, `paywall_shown {sku}`, `invoice_opened {sku}`, `payment_succeeded {sku, stars}`, `paywall_cancelled {sku}`, `reading_created {kind, source}`, `reading_failed {kind}`, `share_story {kind}`, `share_message {kind}`, `compat_invite_created`, `compat_invite_opened`, `referral_rewarded`, `push_sent`, `push_opened`, `safety_refusal {topic}`, `safety_crisis`, `llm_fallback`.
+`app_opened {start_param}`, `onboarding_started`, `onboarding_completed`, `free_result_viewed {kind}`, `paywall_shown {sku}`, `invoice_opened {sku}`, `payment_succeeded {sku, stars}`, `payment_refunded {sku, stars, credits_debited, admin_id}`, `admin_grant {credit_kind, amount, admin_id}`, `paywall_cancelled {sku}`, `reading_created {kind, source}`, `reading_failed {kind}`, `share_story {kind}`, `share_message {kind}`, `compat_invite_created`, `compat_invite_opened`, `referral_rewarded`, `push_sent`, `push_opened`, `safety_refusal {topic}`, `safety_crisis`, `llm_fallback`.
 
 Воронка из ТЗ: `app_opened → onboarding_completed → free_result_viewed → paywall_shown → payment_succeeded`, плюс D1 и доля `share_*`. Дашборд в MVP: несколько SQL-запросов, сохранённых в репо (`docs/analytics.sql`), и админ-команда `/stats` в боте.
 

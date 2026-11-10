@@ -61,8 +61,8 @@ ezokot/
 ## 3. Компоненты рантайма (один процесс)
 ```
 Telegram ──webhook──▶ /bot/webhook (grammY)
-   │                     ├─ команды /start /terms /paysupport /deleteme /stats /refund /grant
-   │                     ├─ pre_checkout_query  ─▶ payments.validateOrder
+   │                     ├─ команды /start /terms /paysupport /deleteme /stats /refund /grant /user
+   │                     ├─ pre_checkout_query  ─▶ payments.validatePreCheckout
    │                     └─ successful_payment  ─▶ payments.fulfill (транзакция: payment + ledger)
    │
 Mini App (web) ──HTTPS──▶ /api/* (Hono)
