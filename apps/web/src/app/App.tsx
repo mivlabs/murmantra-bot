@@ -3,19 +3,31 @@ import { domAnimation, LazyMotion } from 'framer-motion';
 import { lazy, Suspense } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router';
 import { ApiRequestError } from '../api/client';
+import { LoadingOrb } from '../components/LoadingOrb';
+import { Screen } from '../components/Screen';
 import { ToastProvider } from '../components/Toast';
-import { Ask } from '../screens/ask/Ask';
-import { Daily } from '../screens/daily/Daily';
-import { History } from '../screens/history/History';
 import { Home } from '../screens/Home';
 import { NotFound } from '../screens/NotFound';
-import { Onboarding } from '../screens/Onboarding';
 import { ASK_PATH, DAILY_PATH, HISTORY_PATH, READING_PATH, YESNO_PATH } from '../screens/paths';
-import { Portrait } from '../screens/portrait/Portrait';
-import { ReadingScreen } from '../screens/reading/ReadingScreen';
-import { YesNo } from '../screens/yesno/YesNo';
 import { TelegramBackButton } from './BackButton';
 import { Gate, ONBOARDING_PATH, PORTRAIT_PATH } from './Gate';
+
+// Главная в основном чанке, остальные экраны грузятся при переходе: первый экран быстрее.
+const Onboarding = lazy(() =>
+  import('../screens/Onboarding').then((m) => ({ default: m.Onboarding })),
+);
+const Portrait = lazy(() =>
+  import('../screens/portrait/Portrait').then((m) => ({ default: m.Portrait })),
+);
+const Daily = lazy(() => import('../screens/daily/Daily').then((m) => ({ default: m.Daily })));
+const YesNo = lazy(() => import('../screens/yesno/YesNo').then((m) => ({ default: m.YesNo })));
+const Ask = lazy(() => import('../screens/ask/Ask').then((m) => ({ default: m.Ask })));
+const History = lazy(() =>
+  import('../screens/history/History').then((m) => ({ default: m.History })),
+);
+const ReadingScreen = lazy(() =>
+  import('../screens/reading/ReadingScreen').then((m) => ({ default: m.ReadingScreen })),
+);
 
 // /dev/kit только в dev: в продовой сборке импорт вырезается вместе с веткой.
 const DevKit = import.meta.env.DEV ? lazy(() => import('../screens/DevKit')) : null;
@@ -39,7 +51,7 @@ export function App() {
         <ToastProvider>
           <BrowserRouter>
             <TelegramBackButton />
-            <Suspense fallback={null}>
+            <Suspense fallback={<RouteFallback />}>
               <Routes>
                 {DevKit && <Route path="/dev/kit" element={<DevKit />} />}
                 <Route element={<Gate />}>
@@ -59,5 +71,16 @@ export function App() {
         </ToastProvider>
       </LazyMotion>
     </QueryClientProvider>
+  );
+}
+
+/** Пока грузится чанк экрана. */
+function RouteFallback() {
+  return (
+    <Screen veil="dim">
+      <div className="flex flex-1 items-center justify-center">
+        <LoadingOrb label="открываем" />
+      </div>
+    </Screen>
   );
 }
