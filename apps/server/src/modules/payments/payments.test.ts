@@ -110,7 +110,7 @@ describe('createOrder', () => {
   });
 
   it('SKU не в продаже: 400, order не создаётся', async () => {
-    for (const sku of ['horary1', 'horary3', 'compat_full'] as const) {
+    for (const sku of ['compat_full'] as const) {
       await expect(createOrder({ db: t.db, api }, USER, sku)).rejects.toMatchObject({
         code: 'validation_error',
         status: 400,
@@ -205,7 +205,7 @@ describe('validatePreCheckout', () => {
   it('order на SKU не в продаже (создан до выключения): ok=false', async () => {
     const [o] = await t.db
       .insert(orders)
-      .values({ userId: USER, sku: 'horary1', stars: 75, status: 'created' })
+      .values({ userId: USER, sku: 'compat_full', stars: 75, status: 'created' })
       .returning();
     expect(await validatePreCheckout(t.db, q(o!.id, { totalAmount: 75 }))).toEqual({
       ok: false,

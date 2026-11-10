@@ -53,9 +53,9 @@ describe('POST /api/orders', () => {
     expect(await t.db.select().from(orders)).toHaveLength(0);
   });
 
-  it('SKU не в продаже (хорар, совместимость): 400, order не создаётся', async () => {
+  it('SKU не в продаже (совместимость): 400, order не создаётся', async () => {
     const app = build();
-    for (const sku of ['horary1', 'horary3', 'compat_full']) {
+    for (const sku of ['compat_full']) {
       const res = await post(app, '/api/orders', { sku });
       expect(res.status).toBe(400);
       expect(((await res.json()) as { error: { code: string } }).error.code).toBe(
@@ -103,7 +103,6 @@ describe('402 из POST /api/readings', () => {
 
   it('402-хук не создаёт order для SKU не в продаже', async () => {
     const svc = createServices({ db: t.db, logger, payments: api });
-    expect(await svc.invoiceUrl!(USER, 'horary1')).toBeNull();
     expect(await svc.invoiceUrl!(USER, 'compat_full')).toBeNull();
     expect(await t.db.select().from(orders)).toHaveLength(0);
     expect(api.invoices).toHaveLength(0);

@@ -115,9 +115,8 @@ export function isSkuId(id: string): id is SkuId {
 }
 
 /**
- * SKU, которые сейчас можно купить. Хорар (horary1, horary3) и совместимость (compat_full)
- * включатся вместе с продуктами в кусках 17 и 19: до этого заказ на них не создаётся и
- * pre_checkout их не пропускает.
+ * SKU, которые сейчас можно купить. Совместимость (compat_full) включится вместе с продуктом
+ * в куске 19: до этого заказ на неё не создаётся и pre_checkout её не пропускает.
  */
 export const SKUS_ON_SALE: readonly SkuId[] = [
   'yesno_extra',
@@ -125,6 +124,8 @@ export const SKUS_ON_SALE: readonly SkuId[] = [
   'tarot_he_thinks',
   'followup5',
   'matrix_full',
+  'horary1',
+  'horary3',
 ];
 
 export function isOnSale(id: string): id is SkuId {
