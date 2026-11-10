@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { balanceItems, cardsFromInput, historyTitle, readingPath, verdictOf } from './readings';
+import {
+  balanceItems,
+  cardsFromInput,
+  historyTitle,
+  positionLabels,
+  readingPath,
+  verdictOf,
+} from './readings';
 
 describe('cardsFromInput', () => {
   it('достаёт карты и пропускает мусор', () => {
@@ -58,5 +65,15 @@ describe('history helpers', () => {
     expect(historyTitle({ kind: 'yesno', status: 'generating', output: null })).toBe('ещё пишется');
     expect(readingPath({ id: 'x', kind: 'matrix_portrait' })).toBe('/portrait');
     expect(readingPath({ id: 'abc', kind: 'tarot3' })).toBe('/readings/abc');
+  });
+});
+
+describe('positionLabels', () => {
+  it('подписи позиций спреда, если число карт совпадает', () => {
+    expect(positionLabels({ spread: 'tarot3' }, 3)).toEqual(['Прошлое', 'Настоящее', 'Будущее']);
+    expect(positionLabels({ spread: 'tarot5' }, 5)).toHaveLength(5);
+    expect(positionLabels({ spread: 'tarot3' }, 2)).toEqual([]);
+    expect(positionLabels({ spread: 'toString' }, 0)).toEqual([]);
+    expect(positionLabels(null, 1)).toEqual([]);
   });
 });

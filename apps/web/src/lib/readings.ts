@@ -1,4 +1,5 @@
 import type { Reading, ReadingKind } from '@ezokot/contracts';
+import { SPREADS, type SpreadId } from '@ezokot/core/browser';
 
 /** Названия видов для истории и подписей. */
 export const KIND_LABELS: Record<ReadingKind, string> = {
@@ -95,4 +96,14 @@ export function historyTitle(r: Pick<Reading, 'status' | 'output' | 'kind'>): st
 export function readingPath(r: Pick<Reading, 'id' | 'kind'>): string {
   if (r.kind === 'matrix_portrait') return '/portrait';
   return `/readings/${r.id}`;
+}
+
+/** Подписи позиций по спреду из `reading.input.spread`. Спред незнакомый или карт не столько → []. */
+export function positionLabels(input: unknown, count: number): string[] {
+  if (typeof input !== 'object' || input === null) return [];
+  const spread = (input as { spread?: unknown }).spread;
+  if (typeof spread !== 'string' || !Object.prototype.hasOwnProperty.call(SPREADS, spread))
+    return [];
+  const positions = SPREADS[spread as SpreadId].positions;
+  return positions.length === count ? positions.map((p) => p.name_ru) : [];
 }
