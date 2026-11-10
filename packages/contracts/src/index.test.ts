@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ApiError,
+  CreateOrderRequest,
   CreateReadingRequest,
   OnboardingRequest,
   PatchMeRequest,
@@ -61,5 +62,17 @@ describe('CreateReadingRequest', () => {
   });
   it('источник и цену с клиента не принимает', () => {
     expect(ok({ kind: 'tarot3', idempotency_key: key, source: 'free' })).toBe(false);
+  });
+});
+
+describe('CreateOrderRequest', () => {
+  const ok = (body: unknown) => CreateOrderRequest.safeParse(body).success;
+  it('принимает только SKU каталога', () => {
+    expect(ok({ sku: 'horary3' })).toBe(true);
+    expect(ok({ sku: 'week_unlimited' })).toBe(false);
+    expect(ok({})).toBe(false);
+  });
+  it('цену и количество с клиента не принимает', () => {
+    expect(ok({ sku: 'tarot3', stars: 1 })).toBe(false);
   });
 });

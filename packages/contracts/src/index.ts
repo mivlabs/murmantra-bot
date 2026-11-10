@@ -157,7 +157,10 @@ export const SafetyRefusedError = ApiError.extend({
 });
 export type SafetyRefusedError = z.infer<typeof SafetyRefusedError>;
 
-/** 402 payment_required: кредита нет. `invoice_url` появится в срезе 10 (оплата). */
+/**
+ * 402 payment_required: кредита нет. Сервер сразу создаёт order и кладёт ссылку на инвойс;
+ * `invoice_url: null`, если ссылку создать не удалось (тогда клиент зовёт `POST /orders`).
+ */
 export const PaymentRequiredError = ApiError.extend({
   sku: z.string(),
   invoice_url: z.string().nullable(),
@@ -236,3 +239,27 @@ export const DailyResponse = z.object({
   reading: Reading,
 });
 export type DailyResponse = z.infer<typeof DailyResponse>;
+
+/** SKU каталога (packages/core/src/catalog). Цены знает только сервер. */
+export const SkuId = z.enum([
+  'yesno_extra',
+  'tarot3',
+  'tarot_he_thinks',
+  'followup5',
+  'matrix_full',
+  'compat_full',
+  'horary1',
+  'horary3',
+]);
+export type SkuId = z.infer<typeof SkuId>;
+
+/** `POST /orders`: только SKU, сумму и кредиты сервер берёт из каталога. */
+export const CreateOrderRequest = z.object({ sku: SkuId }).strict();
+export type CreateOrderRequest = z.infer<typeof CreateOrderRequest>;
+
+export const CreateOrderResponse = z.object({
+  order_id: z.uuid(),
+  /** Ссылка для `WebApp.openInvoice`. */
+  invoice_url: z.string(),
+});
+export type CreateOrderResponse = z.infer<typeof CreateOrderResponse>;
