@@ -1,0 +1,124 @@
+import type { ErrorCode, Me } from '@ezokot/contracts';
+import { initDataRaw } from '../app/telegram';
+
+/** Коды ошибок API плюс клиентские: сеть недоступна, ответ не в формате `{error}`. */
+export type ClientErrorCode = ErrorCode | 'network' | 'bad_response';
+
+/**
+ * Ошибка API в формате `{error: {code, message}}` (docs/architecture.md, раздел 4).
+ * Поля рядом с `error` лежат в `extra`: у 402 это `sku` и `invoice_url`, у 422 `refusal` и `crisis`.
+ */
+export class ApiRequestError extends Error {
+  override readonly name = 'ApiRequestError';
+  constructor(
+    readonly status: number,
+    readonly code: ClientErrorCode,
+    message: string,
+    readonly extra: Readonly<Record<string, unknown>> = {},
+  ) {
+    super(message);
+  }
+}
+
+const GENERIC_MESSAGE = 'Что-то пошло не так, попробуй ещё раз';
+const NETWORK_MESSAGE = 'Нет связи, проверь интернет';
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+/** Разбирает тело ответа с ошибкой. Не в формате `{error}` → `bad_response` с общим текстом. */
+export function parseApiError(status: number, body: unknown): ApiRequestError {
+  if (isRecord(body) && isRecord(body.error)) {
+    const { code, message } = body.error;
+    if (typeof code === 'string' && typeof message === 'string') {
+      const extra = { ...body };
+      delete extra.error;
+      return new ApiRequestError(status, code as ErrorCode, message, extra);
+    }
+  }
+  return new ApiRequestError(status, 'bad_response', GENERIC_MESSAGE);
+}
+
+export function networkError(cause?: unknown): ApiRequestError {
+  const err = new ApiRequestError(0, 'network', NETWORK_MESSAGE);
+  if (cause !== undefined) Object.defineProperty(err, 'cause', { value: cause });
+  return err;
+}
+
+export interface ApiClientOptions {
+  /** Префикс API. В dev Vite проксирует `/api` на сервер. */
+  baseUrl?: string;
+  /** initData из Telegram. Вне Telegram undefined: сервер в dev берёт DEV_AUTH_USER_ID. */
+  getInitData?: () => string | undefined;
+  fetch?: typeof fetch;
+}
+
+export type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
+
+export function createApiClient(opts: ApiClientOptions = {}) {
+  const baseUrl = opts.baseUrl ?? '/api';
+  const getInitData = opts.getInitData ?? (() => undefined);
+  const doFetch = opts.fetch ?? ((input, init) => fetch(input, init));
+
+  function headers(extra?: HeadersInit): Headers {
+    const h = new Headers(extra);
+    const initData = getInitData();
+    if (initData) h.set('Authorization', `tma ${initData}`);
+    return h;
+  }
+
+  /** Сырой запрос с авторизацией (нужен SSE). Ошибки HTTP не разбирает. */
+  async function raw(path: string, init: RequestInit = {}): Promise<Response> {
+    try {
+      return await doFetch(`${baseUrl}${path}`, { ...init, headers: headers(init.headers) });
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') throw err;
+      throw networkError(err);
+    }
+  }
+
+  async function request<T>(
+    method: HttpMethod,
+    path: string,
+    body?: unknown,
+    signal?: AbortSignal,
+  ): Promise<T> {
+    const init: RequestInit = { method, signal, headers: { Accept: 'application/json' } };
+    if (body !== undefined) {
+      init.body = JSON.stringify(body);
+      init.headers = { ...init.headers, 'Content-Type': 'application/json' };
+    }
+    const res = await raw(path, init);
+    const text = await res.text();
+    let json: unknown = undefined;
+    if (text) {
+      try {
+        json = JSON.parse(text);
+      } catch {
+        throw new ApiRequestError(res.status, 'bad_response', GENERIC_MESSAGE);
+      }
+    }
+    if (!res.ok) throw parseApiError(res.status, json);
+    return json as T;
+  }
+
+  return {
+    raw,
+    request,
+    get: <T>(path: string, signal?: AbortSignal) => request<T>('GET', path, undefined, signal),
+    post: <T>(path: string, body?: unknown, signal?: AbortSignal) =>
+      request<T>('POST', path, body ?? {}, signal),
+    patch: <T>(path: string, body: unknown, signal?: AbortSignal) =>
+      request<T>('PATCH', path, body, signal),
+
+    /** Первый запрос приложения: проверка initData и upsert пользователя. */
+    auth: () => request<Me>('POST', '/auth', {}),
+    me: (signal?: AbortSignal) => request<Me>('GET', '/me', undefined, signal),
+  };
+}
+
+export type ApiClient = ReturnType<typeof createApiClient>;
+
+/** Клиент приложения: initData берётся из Telegram SDK. */
+export const api = createApiClient({ getInitData: initDataRaw });
