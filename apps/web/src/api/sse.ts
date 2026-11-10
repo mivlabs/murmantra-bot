@@ -261,6 +261,9 @@ export function streamReducer(s: ReadingStreamState, a: StreamAction): ReadingSt
         case 'cards':
         case 'input':
           return { ...s, input: ev.data };
+        case 'chart':
+          // Колесо хорара подключит кусок 18 (toStreamEvent пока пропускает это событие).
+          return s;
         case 'delta':
           return { ...s, text: s.text + ev.data.text };
         case 'done':

@@ -101,7 +101,7 @@ cron (node-cron, в том же процессе, pg_advisory_lock):
 | GET | `/share/:key.png` | публичная картинка (без авторизации, ключ неугадываемый) |
 | POST | `/events` | события клиента (батч, белый список имён) |
 
-Ошибки: `{error: {code, message}}`, коды `unauthorized`, `not_onboarded`, `payment_required`, `limit_reached`, `safety_refused`, `not_found`, `conflict`, `internal`. Рядом с `error` могут идти поля: у `402 payment_required` это `sku` и `invoice_url`, у `422 safety_refused` это `refusal` (текст отказа в формате ответа) и `crisis`. Схемы в `packages/contracts`.
+Ошибки: `{error: {code, message}}`, коды `unauthorized`, `not_onboarded`, `payment_required`, `limit_reached`, `safety_refused`, `not_found`, `conflict`, `city_required` (409, хорар без города), `internal`. Рядом с `error` могут идти поля: у `402 payment_required` это `sku` и `invoice_url`, у `422 safety_refused` это `refusal` (текст отказа в формате ответа) и `crisis`. Схемы в `packages/contracts`.
 
 ## 5. Авторизация
 - Клиент берёт `initData` из `@telegram-apps/sdk` и шлёт в каждом запросе.

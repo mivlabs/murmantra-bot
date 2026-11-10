@@ -11,6 +11,8 @@ export const ErrorCode = z.enum([
   'validation_error',
   'internal',
   'unavailable',
+  /** 409: для хорара нужен город (`PATCH /me {city_id}`). */
+  'city_required',
 ]);
 export type ErrorCode = z.infer<typeof ErrorCode>;
 
@@ -77,6 +79,31 @@ export const PatchMeRequest = z
   .partial()
   .strict();
 export type PatchMeRequest = z.infer<typeof PatchMeRequest>;
+
+// ---------- Города (срез 17) ----------
+
+export const CITY_QUERY_MAX = 64;
+
+/** `GET /cities?q=`: поиск по русскому названию и алиасам («питер»), топ-10 по населению. */
+export const CitiesQuery = z.object({
+  q: z.string().trim().min(1, 'Напиши хотя бы одну букву').max(CITY_QUERY_MAX),
+});
+export type CitiesQuery = z.infer<typeof CitiesQuery>;
+
+/** Город справочника (GeoNames, CC BY 4.0). Координаты клиенту не отдаём: считает сервер. */
+export const City = z.object({
+  id: z.number().int(),
+  name_ru: z.string(),
+  name_en: z.string(),
+  /** ISO 3166-1 alpha-2. */
+  country: z.string(),
+  tz: z.string(),
+  population: z.number().int().nonnegative(),
+});
+export type City = z.infer<typeof City>;
+
+export const CitiesResponse = z.object({ items: z.array(City) });
+export type CitiesResponse = z.infer<typeof CitiesResponse>;
 
 // ---------- Вопросы и расклады (срез 09) ----------
 
@@ -175,6 +202,8 @@ export const CreatableReadingKind = z.enum([
   'followup',
   'matrix_portrait',
   'matrix_full',
+  /** Нужны `question_id` и город в профиле (иначе 409 `city_required`). */
+  'horary',
 ]);
 export type CreatableReadingKind = z.infer<typeof CreatableReadingKind>;
 
@@ -196,9 +225,26 @@ export type CreateReadingRequest = z.infer<typeof CreateReadingRequest>;
 export const ReadingStatus = z.enum(['pending', 'generating', 'done', 'failed']);
 export type ReadingStatus = z.infer<typeof ReadingStatus>;
 
+/** Срок хорара от движка (`core/horary` estimateTiming), всегда ориентировочный. */
+export const HoraryTiming = z.object({
+  unit: z.enum(['days', 'weeks', 'months']),
+  low: z.number().int(),
+  high: z.number().int(),
+  /** «ориентировочно 3–4 недели». */
+  text_ru: z.string(),
+});
+export type HoraryTiming = z.infer<typeof HoraryTiming>;
+
 export const ReadingOutput = ReadingText.extend({
-  /** Только для да/нет: вердикт считает код, не LLM. */
-  verdict: z.enum(['yes', 'no', 'maybe']).optional(),
+  /**
+   * Вердикт считает код, не LLM. Да/нет: `yes | no | maybe`. Хорар: `yes | no | unclear`
+   * (вердикт движка правил).
+   */
+  verdict: z.enum(['yes', 'no', 'maybe', 'unclear']).optional(),
+  /** Хорар: подпись вердикта крупно («Скорее да», «Скорее нет», «Пока рано»). */
+  verdict_label: z.string().optional(),
+  /** Хорар: срок, если движок его дал (только при `yes`). */
+  timing: HoraryTiming.optional(),
 });
 export type ReadingOutput = z.infer<typeof ReadingOutput>;
 
@@ -288,12 +334,56 @@ export type StreamDone = z.infer<typeof StreamDone>;
 export const StreamError = z.object({ code: z.string(), message: z.string() });
 export type StreamError = z.infer<typeof StreamError>;
 
+/** Планета на колесе хорарной карты. Долготы эклиптические, градусы 0..360. */
+export const ChartWheelPlanet = z.object({
+  id: z.enum(['sun', 'moon', 'mercury', 'venus', 'mars', 'jupiter', 'saturn']),
+  lon: z.number(),
+  sign: z.string(),
+  degree_in_sign: z.number(),
+  house: z.number().int().min(1).max(12),
+  retrograde: z.boolean(),
+});
+export type ChartWheelPlanet = z.infer<typeof ChartWheelPlanet>;
+
 /**
- * События потока по порядку: `cards` (таро) или `input` (остальное) с тем, что посчитал сервер,
- * затем `delta`*, затем `done` или `error`. Пинги приходят SSE-комментариями.
+ * `chart` (хорар): данные для отрисовки колеса. `cusps[0]` = куспид 1 дома (= ASC).
+ * Аспекты карты в пределах орбов Лилли; `significators` подсвечивают планеты вопроса.
+ */
+export const StreamChart = z.object({
+  moment_utc: z.string(),
+  city: z.object({ id: z.number().int(), name_ru: z.string() }),
+  asc: z.number(),
+  mc: z.number(),
+  cusps: z.array(z.number()).length(12),
+  planets: z.array(ChartWheelPlanet),
+  aspects: z.array(
+    z.object({
+      a: z.string(),
+      b: z.string(),
+      kind: z.string(),
+      orb: z.number(),
+      applying: z.boolean(),
+    }),
+  ),
+  significators: z.object({
+    querent: z.string(),
+    quesited: z.string(),
+    quesited_house: z.number().int().min(1).max(12),
+  }),
+  verdict: z.enum(['yes', 'no', 'unclear']),
+  radical: z.boolean(),
+});
+export type StreamChart = z.infer<typeof StreamChart>;
+
+/**
+ * События потока по порядку: `cards` (таро), `chart` (хорар) или `input` (остальное) с тем, что
+ * посчитал сервер, затем `delta`*, затем `done` или `error`. Пинги приходят SSE-комментариями.
+ * Хорар, на который ответ без генерации (карта не радикальна), сразу получает `done`;
+ * за полярным кругом `error` с кодом `unsupported_latitude`.
  */
 export type ReadingStreamEvent =
   | { event: 'cards' | 'input'; data: Record<string, unknown> }
+  | { event: 'chart'; data: StreamChart }
   | { event: 'delta'; data: StreamDelta }
   | { event: 'done'; data: StreamDone }
   | { event: 'error'; data: StreamError };

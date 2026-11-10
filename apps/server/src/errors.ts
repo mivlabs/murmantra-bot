@@ -13,7 +13,8 @@ export type ErrorCode =
   | 'conflict'
   | 'validation_error'
   | 'internal'
-  | 'unavailable';
+  | 'unavailable'
+  | 'city_required';
 
 export class AppError extends Error {
   constructor(
