@@ -20,6 +20,7 @@ describe('buildShareModel', () => {
   });
 
   it('цитата: quote, иначе advice, иначе нейтральная фраза, но не первый абзац', () => {
+    // advice и quote в контракте обязательные: «нет» = пустая строка (парсер LLM без раздела).
     const out = SOURCES.daily.output as Record<string, unknown>;
     const withOutput = (o: Record<string, unknown>) =>
       buildShareModel({ ...SOURCES.daily, output: { ...out, ...o } }, { link })?.quote;
@@ -27,10 +28,8 @@ describe('buildShareModel', () => {
     expect(withOutput({ quote: 'Шаг за шагом', advice: 'Отдохни', paragraphs: [para] })).toBe(
       'Шаг за шагом',
     );
-    expect(withOutput({ quote: undefined, advice: 'Отдохни', paragraphs: [para] })).toBe('Отдохни');
-    expect(withOutput({ quote: undefined, advice: undefined, paragraphs: [para] })).toBe(
-      NEUTRAL_QUOTE,
-    );
+    expect(withOutput({ quote: '', advice: 'Отдохни', paragraphs: [para] })).toBe('Отдохни');
+    expect(withOutput({ quote: '', advice: '', paragraphs: [para] })).toBe(NEUTRAL_QUOTE);
   });
 
   it('да/нет: вердикт крупно, карта в подписи', () => {
