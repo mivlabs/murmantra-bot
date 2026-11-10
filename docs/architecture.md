@@ -88,7 +88,7 @@ cron (node-cron, в том же процессе, pg_advisory_lock):
 | GET | `/catalog` | SKU и цены |
 | POST | `/orders` | `{sku}` → `{order_id, invoice_url}` |
 | GET | `/cities?q=` | поиск города, топ-10 |
-| GET | `/cities/nearest?lat&lon` | ближайший город в радиусе 200 км или `null`; координаты не храним (клиент округляет до 0.01°) |
+| POST | `/cities/nearest {lat, lon}` | ближайший город в радиусе 200 км или `null`; координаты в теле, не в URL, не храним (клиент округляет до 0.01°) |
 | POST | `/questions` | `{text}` → `{question_id, classification, options[]}` или отказ safety |
 | POST | `/readings` | `{kind, question_id?, parent_id?, pair_id?, idempotency_key}` → `201 {reading}` или `402 {sku, invoice_url}`; хорар на тот же вопрос за сутки → `200 {reading, duplicate: true}` (прошлый ответ) |
 | GET | `/readings/:id` | готовый reading (доступ: владелец или участник пары) |

@@ -52,21 +52,28 @@ describe('GET /api/cities', () => {
 
   it('nearest: ближайший город в радиусе, дальше 200 км — null, без координат 400', async () => {
     await loadCitiesSeed(t.db, seed);
-    const nearest = async (qs: string) => {
-      const res = await app.request(`/api/cities/nearest?${qs}`);
+    const nearest = async (body: unknown) => {
+      const res = await app.request('/api/cities/nearest', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
       return {
         status: res.status,
         body: (await res.json()) as { city: { name_ru: string } | null },
       };
     };
     // Химки, рядом с Москвой
-    expect((await nearest('lat=55.89&lon=37.44')).body.city?.name_ru).toBe('Москва');
+    expect((await nearest({ lat: 55.89, lon: 37.44 })).body.city?.name_ru).toBe('Москва');
     // Петергоф
-    expect((await nearest('lat=59.88&lon=29.91')).body.city?.name_ru).toBe('Санкт-Петербург');
+    expect((await nearest({ lat: 59.88, lon: 29.91 })).body.city?.name_ru).toBe('Санкт-Петербург');
     // посреди Тихого океана
-    expect((await nearest('lat=0&lon=-150')).body.city).toBeNull();
-    expect((await nearest('lat=95&lon=0')).status).toBe(400);
-    expect((await nearest('lat=55')).status).toBe(400);
+    expect((await nearest({ lat: 0, lon: -150 })).body.city).toBeNull();
+    expect((await nearest({ lat: 95, lon: 0 })).status).toBe(400);
+    expect((await nearest({ lat: 55 })).status).toBe(400);
+    expect((await nearest({ lat: '55', lon: '37' })).status).toBe(400);
+    // Старый GET с координатами в URL больше не работает.
+    expect((await app.request('/api/cities/nearest?lat=55.89&lon=37.44')).status).toBe(404);
   });
 
   it('пустой запрос: 400', async () => {

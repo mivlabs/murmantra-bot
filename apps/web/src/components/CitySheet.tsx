@@ -24,7 +24,7 @@ const DEBOUNCE_MS = 250;
 
 /**
  * Выбор города для хорара (business-processes 2.8 п. 1): поиск по справочнику `GET /cities`
- * или «Определить» через Telegram LocationManager → `GET /cities/nearest`. Координаты уходят
+ * или «Определить» через Telegram LocationManager → `POST /cities/nearest`. Координаты уходят
  * только в этот запрос, в профиль пишется город (`PATCH /me {city_id}`, таймзона по городу).
  */
 export function CitySheet({ open, onClose, onSaved, note }: CitySheetProps) {

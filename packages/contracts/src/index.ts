@@ -118,15 +118,15 @@ export const CitiesResponse = z.object({ items: z.array(City) });
 export type CitiesResponse = z.infer<typeof CitiesResponse>;
 
 /**
- * `GET /cities/nearest?lat&lon`: ближайший город справочника к точке из Telegram LocationManager.
- * Координаты нужны только для поиска, сервер их не хранит и не пишет в лог; клиент округляет
- * их до двух знаков (около километра).
+ * `POST /cities/nearest {lat, lon}`: ближайший город справочника к точке из Telegram
+ * LocationManager. Координаты в теле, не в URL (URL попадает в логи прокси и историю). Нужны только
+ * для поиска, сервер их не хранит и не пишет в лог; клиент округляет их до двух знаков (около км).
  */
-export const NearestCityQuery = z.object({
-  lat: z.coerce.number().min(-90).max(90),
-  lon: z.coerce.number().min(-180).max(180),
+export const NearestCityRequest = z.object({
+  lat: z.number().min(-90).max(90),
+  lon: z.number().min(-180).max(180),
 });
-export type NearestCityQuery = z.infer<typeof NearestCityQuery>;
+export type NearestCityRequest = z.infer<typeof NearestCityRequest>;
 
 /** Дальше этого расстояния город не предлагаем: пусть найдёт поиском. */
 export const NEAREST_CITY_MAX_KM = 200;

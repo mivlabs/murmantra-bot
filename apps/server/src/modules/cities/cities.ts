@@ -51,7 +51,7 @@ export async function searchCities(db: DbOrTx, q: string): Promise<City[]> {
 }
 
 /**
- * Ближайший город к точке (`GET /cities/nearest`) по расстоянию на сфере, не дальше `maxKm`.
+ * Ближайший город к точке (`POST /cities/nearest`) по расстоянию на сфере, не дальше `maxKm`.
  * Координаты нигде не сохраняются: только аргументы запроса.
  */
 export async function nearestCity(

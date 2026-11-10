@@ -14,6 +14,7 @@ import type {
   DailyResponse,
   ErrorCode,
   Me,
+  NearestCityRequest,
   NearestCityResponse,
   OnboardingRequest,
   PatchMeRequest,
@@ -195,10 +196,10 @@ export function createApiClient(opts: ApiClientOptions = {}) {
      * города этого хватает, точнее серверу знать не нужно.
      */
     nearestCity: (lat: number, lon: number) =>
-      request<NearestCityResponse>(
-        'GET',
-        `/cities/nearest?lat=${lat.toFixed(2)}&lon=${lon.toFixed(2)}`,
-      ),
+      request<NearestCityResponse>('POST', '/cities/nearest', {
+        lat: Math.round(lat * 100) / 100,
+        lon: Math.round(lon * 100) / 100,
+      } satisfies NearestCityRequest),
   };
 }
 

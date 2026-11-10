@@ -37,6 +37,17 @@ describe('createApiClient', () => {
     expect(init?.body).toBe('{"display_name":"Маша"}');
   });
 
+  it('nearestCity: POST с округлёнными координатами в теле, не в URL', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => json(200, { city: null }));
+    await expect(createApiClient({ fetch }).nearestCity(55.891234, 37.444999)).resolves.toEqual({
+      city: null,
+    });
+    const [url, init] = fetch.mock.calls[0]!;
+    expect(url).toBe('/api/cities/nearest');
+    expect(init?.method).toBe('POST');
+    expect(JSON.parse(String(init?.body))).toEqual({ lat: 55.89, lon: 37.44 });
+  });
+
   it('без initData (dev вне Telegram) заголовка нет', async () => {
     const fetch = vi.fn<typeof globalThis.fetch>(async () => json(200, {}));
     await createApiClient({ fetch }).get('/me');

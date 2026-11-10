@@ -1,7 +1,7 @@
 import {
   CitiesQuery,
   NEAREST_CITY_MAX_KM,
-  NearestCityQuery,
+  NearestCityRequest,
   OnboardingRequest,
   PatchMeRequest,
 } from '@ezokot/contracts';
@@ -73,11 +73,12 @@ export function apiRoutes({ db, auth, runner, messenger, now }: ApiDeps) {
     return c.json({ items: await searchCities(db, q.data.q) });
   });
 
-  // «Определить город»: точка из Telegram LocationManager → ближайший город. Координаты не храним
-  // и не логируем (логгер запросов пишет только path, без query).
+  // «Определить город»: точка из Telegram LocationManager → ближайший город. Координаты в теле
+  // POST (не в URL), не храним и не логируем (логгер запросов пишет только path).
   api.use('/cities/nearest', authMiddleware(db, auth));
-  api.get('/cities/nearest', async (c) => {
-    const q = NearestCityQuery.safeParse(c.req.query());
+  api.post('/cities/nearest', async (c) => {
+    const body: unknown = await c.req.json().catch(() => undefined);
+    const q = NearestCityRequest.safeParse(body);
     if (!q.success) {
       throw new AppError('validation_error', 'Нужны координаты lat и lon', 400);
     }

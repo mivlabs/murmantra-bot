@@ -134,7 +134,7 @@ const isFiniteNum = (v: unknown): v is number => typeof v === 'number' && Number
 
 /**
  * Геопозиция через Telegram LocationManager (Mini Apps 8.0+). Нужна только чтобы найти ближайший
- * город: координаты сразу уходят в `GET /cities/nearest` и нигде не хранятся.
+ * город: координаты сразу уходят в `POST /cities/nearest` и нигде не хранятся.
  * В dev-сборке можно подменить `window.__EZOKOT_LOCATION__` (моки Playwright).
  */
 export async function requestLocation(): Promise<LocationResult> {
