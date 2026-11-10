@@ -13,6 +13,7 @@ export const LOCK_KEYS = {
   sweeper: 9_000_001,
   expireOrders: 9_000_002,
   push: 9_000_003,
+  dailyReport: 9_000_004,
 } as const;
 
 /** Выполняет `fn` внутри транзакции, если удалось взять advisory-lock; иначе `{ran: false}`. */

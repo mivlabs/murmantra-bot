@@ -53,6 +53,8 @@ const envSchema = z
     // Cron утренних пушей: по умолчанию on в production и off в dev/test, чтобы локальный сервер
     // с настоящим BOT_TOKEN не разослал пуши пользователям dev-базы.
     PUSH_CRON: z.preprocess(emptyToUndefined, z.enum(['on', 'off']).optional()),
+    // Ежедневный отчёт админам в 10:00 МСК: как PUSH_CRON, по умолчанию on только в production.
+    DAILY_REPORT_CRON: z.preprocess(emptyToUndefined, z.enum(['on', 'off']).optional()),
     DEV_AUTH_USER_ID: z.preprocess(emptyToUndefined, z.coerce.number().int().positive().optional()),
   })
   .superRefine((env, ctx) => {
@@ -85,6 +87,10 @@ export type Config = z.infer<typeof envSchema>;
 /** Включён ли cron пушей (PUSH_CRON или по NODE_ENV). */
 export const pushCronEnabled = (c: Pick<Config, 'PUSH_CRON' | 'NODE_ENV'>) =>
   (c.PUSH_CRON ?? (c.NODE_ENV === 'production' ? 'on' : 'off')) === 'on';
+
+/** Включён ли ежедневный отчёт админам (DAILY_REPORT_CRON или по NODE_ENV). */
+export const dailyReportCronEnabled = (c: Pick<Config, 'DAILY_REPORT_CRON' | 'NODE_ENV'>) =>
+  (c.DAILY_REPORT_CRON ?? (c.NODE_ENV === 'production' ? 'on' : 'off')) === 'on';
 
 export class ConfigError extends Error {}
 

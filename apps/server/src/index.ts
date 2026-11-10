@@ -2,10 +2,10 @@ import { serve } from '@hono/node-server';
 import { fileURLToPath } from 'node:url';
 import { createApp } from './app';
 import { createBot } from './bot';
-import { loadConfig, pushCronEnabled } from './config';
+import { dailyReportCronEnabled, loadConfig, pushCronEnabled } from './config';
 import { createDb } from './db/client';
 import { startCron } from './cron';
-import { expireOrdersJob, pushJob, sweeperJob } from './cron/jobs';
+import { dailyReportJob, expireOrdersJob, pushJob, sweeperJob } from './cron/jobs';
 import { createLlmClient } from './llm/client';
 import { modelOverridesFromConfig } from './llm/products';
 import { createLogger } from './logger';
@@ -53,6 +53,9 @@ const services = createServices({
 // Пуши только с ботом: без него «забранный» пуш (last_push_on) просто пропал бы.
 const pushOn = botHandle !== null && pushCronEnabled(config);
 if (!pushOn) logger.info('push cron disabled');
+// Отчёт админам уходит через бота: без него слать некуда.
+const reportOn = botHandle !== null && dailyReportCronEnabled(config);
+if (!reportOn) logger.info('daily report cron disabled');
 const cron = startCron(
   [
     sweeperJob({ db, bus: services.bus, notify: services.notify }),
@@ -60,6 +63,7 @@ const cron = startCron(
     ...(botHandle && pushOn
       ? [pushJob({ db, api: botHandle.push, logger, notify: services.notify })]
       : []),
+    ...(reportOn ? [dailyReportJob({ db, logger, notify: services.notify })] : []),
   ],
   logger,
 );

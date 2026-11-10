@@ -1,5 +1,6 @@
 import type { Db } from '../db/client';
 import type { Logger } from '../logger';
+import { computeDailyReport, formatDailyReport } from '../modules/analytics/stats';
 import { expireOrders } from '../modules/payments/payments';
 import { runPush, type PushApi } from '../modules/push/push';
 import type { ReadingBus } from '../modules/readings/bus';
@@ -62,6 +63,31 @@ export function pushJob(deps: {
         },
         tick,
       );
+    },
+  };
+}
+
+/**
+ * Каждый день в 10:00 МСК (07:00 UTC): отчёт админам за вчера. Считается под advisory-lock,
+ * отправка после коммита. Если доставки не было ни одному админу, только лог: повтор не делаем.
+ */
+export function dailyReportJob(deps: {
+  db: Db;
+  logger: Logger;
+  notify: (text: string) => Promise<number>;
+  now?: () => Date;
+}): CronJob {
+  return {
+    name: 'daily-report',
+    schedule: '0 7 * * *',
+    run: async () => {
+      const now = deps.now?.() ?? new Date();
+      const res = await runLocked(deps.db, LOCK_KEYS.dailyReport, (tx) =>
+        computeDailyReport(tx, now),
+      );
+      if (!res.ran) return;
+      const delivered = await deps.notify(formatDailyReport(res.result));
+      if (delivered === 0) deps.logger.warn({ day: res.result.day }, 'daily report not delivered');
     },
   };
 }

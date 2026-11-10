@@ -45,6 +45,8 @@ export type BotDeps = {
   runner?: { start(readingId: string): void };
   /** Картинки шеринга: /deleteme удаляет файлы её карточек. */
   storage?: Pick<Storage, 'delete'>;
+  /** Часы админ-команд /stats и /spend (тесты подменяют). */
+  now?: () => Date;
 };
 
 // Допустимый startapp-параметр Telegram: A-Z a-z 0-9 _ -, до 512 символов.
@@ -239,7 +241,13 @@ export function createBot(deps: BotDeps) {
     notify,
     ...(deps.preCheckoutTimeoutMs ? { preCheckoutTimeoutMs: deps.preCheckoutTimeoutMs } : {}),
   });
-  registerAdminCommands(bot, { db, logger, adminIds: deps.adminIds, api: payments });
+  registerAdminCommands(bot, {
+    db,
+    logger,
+    adminIds: deps.adminIds,
+    api: payments,
+    ...(deps.now ? { now: deps.now } : {}),
+  });
 
   const push = telegramPushApi(
     { sendMessage: (...args) => bot.api.sendMessage(...args) },

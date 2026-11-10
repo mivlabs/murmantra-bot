@@ -4,6 +4,13 @@ import type { Db } from '../db/client';
 import type { Logger } from '../logger';
 import { getBalances, grant } from '../modules/credits/credits';
 import { track } from '../modules/analytics/events';
+import {
+  computeSpend,
+  computeStats,
+  formatSpend,
+  formatStats,
+  statsRange,
+} from '../modules/analytics/stats';
 import type { PaymentsApi } from '../modules/payments/api';
 import { listUserPayments, refund } from '../modules/payments/payments';
 import { getUser } from '../modules/users/users';
@@ -14,7 +21,15 @@ export interface AdminCommandsDeps {
   logger: Logger;
   adminIds: readonly number[];
   api: PaymentsApi;
+  /** Часы для /stats и /spend (тесты подменяют). */
+  now?: () => Date;
 }
+
+/** `/stats [days]`: по умолчанию 7, не больше 90. */
+export const STATS_DEFAULT_DAYS = 7;
+export const STATS_MAX_DAYS = 90;
+/** `/spend`: расходы LLM за столько дней. */
+export const SPEND_DAYS = 7;
 
 /** Верхняя граница `/grant` за раз: защита от опечатки вроде `/grant 1 tarot3 1000`. */
 export const GRANT_MAX = 100;
@@ -41,11 +56,12 @@ const formatBalances = (b: Record<string, number>) => {
 };
 
 /**
- * Админ-команды: `/refund`, `/grant`, `/user`. Не-админам бот не отвечает вовсе, будто команды
+ * Админ-команды: `/refund`, `/grant`, `/user`, `/stats [days]`, `/spend`. Не-админам бот не отвечает вовсе, будто команды
  * нет. В меню команд их тоже нет.
  */
 export function registerAdminCommands(bot: Bot, deps: AdminCommandsDeps): void {
   const { db, logger } = deps;
+  const now = deps.now ?? (() => new Date());
   const priv = bot.chatType('private');
 
   const adminOnly =
@@ -158,6 +174,29 @@ export function registerAdminCommands(bot: Bot, deps: AdminCommandsDeps): void {
         ),
       ];
       await ctx.reply(lines.join('\n'));
+    }),
+  );
+  priv.command(
+    'stats',
+    adminOnly(async (ctx) => {
+      const [raw] = args(ctx);
+      const days =
+        raw === undefined ? STATS_DEFAULT_DAYS : /^\d{1,3}$/.test(raw) ? Number(raw) : NaN;
+      if (!Number.isInteger(days) || days < 1 || days > STATS_MAX_DAYS) {
+        await ctx.reply(
+          `Формат: /stats [дней], от 1 до ${STATS_MAX_DAYS}, по умолчанию ${STATS_DEFAULT_DAYS}.`,
+        );
+        return;
+      }
+      const stats = await computeStats(db, statsRange(days, now()));
+      await ctx.reply(formatStats(stats, days));
+    }),
+  );
+
+  priv.command(
+    'spend',
+    adminOnly(async (ctx) => {
+      await ctx.reply(formatSpend(await computeSpend(db, SPEND_DAYS, now()), SPEND_DAYS));
     }),
   );
 }
