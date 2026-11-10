@@ -20,6 +20,8 @@ export class AppError extends Error {
     public readonly code: ErrorCode,
     message: string,
     public readonly status: ContentfulStatusCode,
+    /** Доп. поля ответа рядом с `error` (например, `sku` при 402, `refusal` при 422). */
+    public readonly extra?: Record<string, unknown>,
   ) {
     super(message);
     this.name = 'AppError';
@@ -32,7 +34,7 @@ export function errorBody(code: string, message: string) {
 
 export function onError(err: Error, c: Context<AppEnv>) {
   if (err instanceof AppError) {
-    return c.json(errorBody(err.code, err.message), err.status);
+    return c.json({ ...err.extra, ...errorBody(err.code, err.message) }, err.status);
   }
   // Логируем только ошибку и id запроса, без тела и заголовков (персданные).
   c.var.log.error({ err }, 'unhandled error');
