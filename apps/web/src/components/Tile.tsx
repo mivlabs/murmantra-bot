@@ -10,15 +10,19 @@ export interface TileProps {
   /** Плашка в правом верхнем углу: цена, «бесплатно», «открыта». */
   pill?: ReactNode;
   onClick: () => void;
+  /** Идёт действие по плитке (запрос, оплата): вместо плашки индикатор, повторный тап не проходит. */
+  busy?: boolean;
   className?: string;
 }
 
 /** Плитка главной (`.tile.card` концепта): бумажная карточка-кнопка со значком и плашкой. */
-export function Tile({ icon, title, subtitle, pill, onClick, className }: TileProps) {
+export function Tile({ icon, title, subtitle, pill, onClick, busy = false, className }: TileProps) {
   return (
     <button
       type="button"
+      aria-busy={busy || undefined}
       onClick={() => {
+        if (busy) return;
         haptic.tap();
         onClick();
       }}
@@ -34,13 +38,23 @@ export function Tile({ icon, title, subtitle, pill, onClick, className }: TilePr
       >
         {icon}
       </span>
-      <span className={cx('min-w-0', pill ? 'pr-16' : undefined)}>
+      <span className={cx('min-w-0', pill || busy ? 'pr-16' : undefined)}>
         <span className="block font-display text-[25px] leading-none font-bold italic">
           {title}
         </span>
         {subtitle && <span className="mt-[3px] block text-[13px] text-ink-soft">{subtitle}</span>}
       </span>
-      {pill && <span className="absolute top-[11px] right-[11px]">{pill}</span>}
+      {busy ? (
+        <span className="absolute top-[11px] right-[11px]">
+          <Pill>
+            <span className="tracking-[0.3em]" aria-label="Загрузка">
+              ···
+            </span>
+          </Pill>
+        </span>
+      ) : (
+        pill && <span className="absolute top-[11px] right-[11px]">{pill}</span>
+      )}
     </button>
   );
 }

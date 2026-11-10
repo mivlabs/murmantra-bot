@@ -42,7 +42,7 @@ export function Daily() {
     <Screen veil={d.phase === 'drawn' ? 'dim' : 'none'}>
       <header className="mt-1.5 text-center">
         <div className="caps caps-on-art">{today} · карта дня</div>
-        <h2 className="title-on-art mt-1 text-[30px]">Твоя карта на сегодня</h2>
+        <h1 className="title-on-art mt-1 text-[30px]">Твоя карта на сегодня</h1>
       </header>
 
       <div className="flex justify-center">

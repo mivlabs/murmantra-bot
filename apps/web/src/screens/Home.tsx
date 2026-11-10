@@ -118,6 +118,7 @@ export function Home() {
               <PriceTag stars={MATRIX_STARS} tone="lilac" />
             )
           }
+          busy={fullMatrix.busy}
           onClick={() => void fullMatrix.start()}
         />
         <Tile

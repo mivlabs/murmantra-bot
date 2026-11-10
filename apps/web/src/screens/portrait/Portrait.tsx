@@ -1,7 +1,7 @@
 import { getSku, type Portrait as PortraitData } from '@ezokot/core/browser';
 import { useQueryClient } from '@tanstack/react-query';
 import { m } from 'framer-motion';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router';
 import { ONBOARDING_PATH, type PortraitLocationState } from '../../app/Gate';
 import { SESSION_KEY, useSession } from '../../app/session';
@@ -37,11 +37,18 @@ const FULL_MATRIX_STARS = getSku('matrix_full').stars;
  */
 export function Portrait() {
   const location = useLocation();
-  const fresh = (location.state as PortraitLocationState | null)?.fresh === true;
+  const navigate = useNavigate();
+  // `fresh` только на первый показ: запоминаем и сразу сбрасываем в history.state, иначе
+  // перезапуск или возврат назад снова пошли бы по ветке «портрета ещё нет».
+  const [fresh] = useState(() => (location.state as PortraitLocationState | null)?.fresh === true);
+  const stateFresh = (location.state as PortraitLocationState | null)?.fresh === true;
+  const { pathname } = location;
+  useEffect(() => {
+    if (stateFresh) void navigate(pathname, { replace: true, state: null });
+  }, [stateFresh, pathname, navigate]);
   const p = usePortrait(fresh);
   const session = useSession();
   const qc = useQueryClient();
-  const navigate = useNavigate();
   const toast = useToast();
   const fullMatrix = useFullMatrix();
 
