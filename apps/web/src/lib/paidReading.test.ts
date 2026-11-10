@@ -197,6 +197,73 @@ describe('runPaidReading', () => {
     expect(s.bodies).toHaveLength(1);
   });
 
+  it('шторка выбрала пакет horary3: свой заказ вместо ссылки из 402, ждём кредит horary', async () => {
+    const s = setup();
+    let paid = false;
+    const deps: PaidDeps = {
+      ...s.deps,
+      createReading: vi.fn(async () => {
+        if (!paid) {
+          throw new ApiRequestError(402, 'payment_required', 'Нужна оплата', {
+            sku: 'horary1',
+            invoice_url: 'https://t.me/$h1',
+          });
+        }
+        return { reading: { ...reading(), kind: 'horary' as const }, duplicate: false };
+      }),
+      openInvoice: vi.fn(async () => {
+        paid = true;
+        return 'paid' as const;
+      }),
+      fetchBalances: vi.fn(async (): Promise<Record<string, number>> =>
+        paid ? { horary: 3 } : {},
+      ),
+    };
+    const confirm = vi.fn(async () => ({ sku: 'horary3' as const }));
+    const out = await runPaidReading(deps, { kind: 'horary', question_id: QID }, { confirm });
+    expect(confirm).toHaveBeenCalledWith({ sku: 'horary1', stars: 75 });
+    expect(deps.createOrder).toHaveBeenCalledWith('horary3');
+    expect(deps.openInvoice).toHaveBeenCalledWith('https://t.me/$order');
+    expect(out).toMatchObject({ status: 'created', duplicate: false });
+  });
+
+  it('оплатила пакет, кредит в пути: 402 по horary1 на другой вопрос не открывает инвойс', async () => {
+    const s = setup();
+    const deps: PaidDeps = {
+      ...s.deps,
+      createReading: vi.fn(async () => {
+        throw new ApiRequestError(402, 'payment_required', 'Нужна оплата', {
+          sku: 'horary1',
+          invoice_url: 'https://t.me/$h1',
+        });
+      }),
+      fetchBalances: vi.fn(async () => ({})),
+    };
+    const confirm = vi.fn(async () => ({ sku: 'horary3' as const }));
+    const a = await runPaidReading(deps, { kind: 'horary', question_id: QID }, { confirm });
+    expect(a.status).toBe('awaiting');
+    const b = await runPaidReading(
+      deps,
+      { kind: 'horary', question_id: '00000000-0000-4000-8000-000000000009' },
+      { confirm },
+    );
+    expect(b.status).toBe('awaiting');
+    expect(deps.openInvoice).toHaveBeenCalledTimes(1);
+    expect(confirm).toHaveBeenCalledTimes(1);
+  });
+
+  it('хорар-дубль: created с duplicate', async () => {
+    const s = setup();
+    const out = await runPaidReading(
+      {
+        ...s.deps,
+        createReading: vi.fn(async () => ({ reading: reading(), duplicate: true })),
+      },
+      intent,
+    );
+    expect(out).toMatchObject({ status: 'created', duplicate: true });
+  });
+
   it('шторка: «Не сейчас» → declined без инвойса', async () => {
     const s = setup();
     const confirm = vi.fn(async () => false);

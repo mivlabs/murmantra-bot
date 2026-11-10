@@ -35,6 +35,30 @@ describe('createSseParser', () => {
 });
 
 describe('toStreamEvent', () => {
+  it('chart хорара по схеме StreamChart, кривой пропускается', () => {
+    const chart = {
+      moment_utc: '2026-10-29T14:26:00Z',
+      city: { id: 1, name_ru: 'Москва' },
+      asc: 200,
+      mc: 110,
+      cusps: Array.from({ length: 12 }, (_, i) => (200 + i * 30) % 360),
+      planets: [],
+      aspects: [],
+      significators: { querent: 'venus', quesited: 'mars', quesited_house: 7 },
+      verdict: 'yes',
+      radical: true,
+    };
+    expect(toStreamEvent({ event: 'chart', data: JSON.stringify(chart) })).toEqual({
+      event: 'chart',
+      data: chart,
+    });
+    expect(toStreamEvent({ event: 'chart', data: '{"asc":1}' })).toBeNull();
+    const s = streamReducer(initialStreamState, {
+      type: 'event',
+      ev: { event: 'chart', data: chart as never },
+    });
+    expect(s.chart).toEqual(chart);
+  });
   it('знакомое событие с JSON', () =>
     expect(toStreamEvent({ event: 'delta', data: '{"text":"a"}' })).toEqual({
       event: 'delta',

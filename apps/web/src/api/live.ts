@@ -1,4 +1,4 @@
-import type { Reading, StreamError } from '@ezokot/contracts';
+import type { Reading, StreamChart, StreamError } from '@ezokot/contracts';
 import { useReadingStream } from './sse';
 
 export interface LiveReading {
@@ -11,6 +11,8 @@ export interface LiveReading {
   /** Генерация упала или стрим не смог подключиться. */
   failed: boolean;
   error: StreamError | null;
+  /** Хорар: колесо из стрима (у готового reading оно в `input.wheel`). */
+  chart: StreamChart | null;
 }
 
 /**
@@ -24,5 +26,12 @@ export function useLiveReading(base: Reading | null): LiveReading {
   const reading = stream.reading ?? base;
   const failed = base?.status === 'failed' || stream.status === 'error';
   const streaming = needsStream && !failed && stream.status !== 'done';
-  return { reading, text: stream.text, streaming, failed, error: stream.error };
+  return {
+    reading,
+    text: stream.text,
+    streaming,
+    failed,
+    error: stream.error,
+    chart: stream.chart,
+  };
 }

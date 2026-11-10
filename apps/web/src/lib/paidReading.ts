@@ -20,7 +20,8 @@ export interface PaidOffer {
 }
 
 export type PaidOutcome =
-  | { status: 'created'; reading: Reading }
+  /** `duplicate`: хорар на этот вопрос уже был за сутки, вернулся прошлый ответ. */
+  | { status: 'created'; reading: Reading; duplicate: boolean }
   /** Закрыла нашу шторку до инвойса. */
   | { status: 'declined'; sku: string }
   /** Закрыла окно оплаты Telegram. */
@@ -46,9 +47,17 @@ export interface PaidDeps {
   onBalanceChanged?(): void;
 }
 
+/** Выбор в шторке: другой SKU того же вида кредита (пакет `horary3` вместо `horary1`). */
+export interface PaidChoice {
+  sku: SkuId;
+}
+
 export interface PaidOptions {
-  /** Показать шторку перед инвойсом. Без неё инвойс открывается сразу (цена уже на кнопке). */
-  confirm?: (offer: PaidOffer) => Promise<boolean>;
+  /**
+   * Показать шторку перед инвойсом. Без неё инвойс открывается сразу (цена уже на кнопке).
+   * `true` — оплатить предложенный сервером SKU, `{sku}` — другой SKU с тем же видом кредита.
+   */
+  confirm?: (offer: PaidOffer) => Promise<boolean | PaidChoice>;
 }
 
 /** Паузы между опросами `/me` после `paid`, мс: в сумме около 17 секунд. */
@@ -58,6 +67,18 @@ export function offerFrom402(err: ApiRequestError): PaidOffer & { invoiceUrl: st
   const sku = typeof err.extra.sku === 'string' ? err.extra.sku : '';
   const invoiceUrl = typeof err.extra.invoice_url === 'string' ? err.extra.invoice_url : null;
   return { sku, stars: isSkuId(sku) ? getSku(sku).stars : 0, invoiceUrl };
+}
+
+/** Два SKU кладут кредит одного вида (`horary1` и `horary3`). */
+function sameCredit(a: string, b: string): boolean {
+  return isSkuId(a) && isSkuId(b) && getSku(a).creditKind === getSku(b).creditKind;
+}
+
+/** Недавно оплачен этот SKU или любой другой с тем же видом кредита (купила пакет). */
+function paidAnySkuOf(deps: PaidDeps, sku: string): boolean {
+  if (deps.store.paidSkuRecently(sku)) return true;
+  if (!isSkuId(sku)) return false;
+  return SKU_IDS.some((s) => s !== sku && sameCredit(s, sku) && deps.store.paidSkuRecently(s));
 }
 
 const is402 = (e: unknown): e is ApiRequestError =>
@@ -88,7 +109,7 @@ export async function runPaidReading(
       for (const s of SKU_IDS) if (getSku(s).creditKind === ck) deps.store.clearPaidSku(s);
     }
     deps.onBalanceChanged?.();
-    return { status: 'created', reading: res.reading };
+    return { status: 'created', reading: res.reading, duplicate: res.duplicate === true };
   };
   const hasCredit = async (sku: string): Promise<boolean> => {
     if (!isSkuId(sku)) return true;
@@ -115,16 +136,26 @@ export async function runPaidReading(
   if (!is402(first.error)) return { status: 'error', error: first.error };
 
   const offer = offerFrom402(first.error);
-  const { sku } = offer;
-  if (deps.store.paidRecently(id) || deps.store.paidSkuRecently(sku)) return waitForCredit(sku);
-
-  deps.track('paywall_shown', { sku });
-  if (opts.confirm && !(await opts.confirm({ sku, stars: offer.stars }))) {
-    deps.track('paywall_cancelled', { sku });
-    return { status: 'declined', sku };
+  if (deps.store.paidRecently(id) || paidAnySkuOf(deps, offer.sku)) {
+    return waitForCredit(offer.sku);
   }
 
+  deps.track('paywall_shown', { sku: offer.sku });
+  let sku = offer.sku;
   let url = offer.invoiceUrl;
+  if (opts.confirm) {
+    const answer = await opts.confirm({ sku, stars: offer.stars });
+    if (!answer) {
+      deps.track('paywall_cancelled', { sku });
+      return { status: 'declined', sku };
+    }
+    // Другой SKU того же кредита (пакет): ссылка из 402 не подходит, нужен свой заказ.
+    if (answer !== true && answer.sku !== sku && sameCredit(answer.sku, sku)) {
+      sku = answer.sku;
+      url = null;
+    }
+  }
+
   if (!url) {
     if (!isSkuId(sku)) return { status: 'error', error: first.error };
     try {

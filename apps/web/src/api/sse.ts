@@ -1,4 +1,5 @@
 import {
+  StreamChart,
   StreamDelta,
   StreamDone,
   StreamError,
@@ -77,6 +78,10 @@ export function toStreamEvent(msg: SseMessage): ReadingStreamEvent | null {
     case 'cards':
     case 'input':
       return isRecord(data) ? { event: msg.event, data } : null;
+    case 'chart': {
+      const r = StreamChart.safeParse(data);
+      return r.success ? { event: 'chart', data: r.data } : null;
+    }
     case 'delta': {
       const r = StreamDelta.safeParse(data);
       return r.success ? { event: 'delta', data: r.data } : null;
@@ -223,6 +228,8 @@ export interface ReadingStreamState {
   status: ReadingStreamStatus;
   /** Что посчитал сервер (карты или точки матрицы), приходит первым событием. */
   input: Record<string, unknown> | null;
+  /** Хорар: колесо карты (событие `chart`). */
+  chart: StreamChart | null;
   /** Текст, накопленный из дельт. */
   text: string;
   reading: Reading | null;
@@ -234,6 +241,7 @@ export interface ReadingStreamState {
 export const initialStreamState: ReadingStreamState = {
   status: 'idle',
   input: null,
+  chart: null,
   text: '',
   reading: null,
   error: null,
@@ -262,8 +270,7 @@ export function streamReducer(s: ReadingStreamState, a: StreamAction): ReadingSt
         case 'input':
           return { ...s, input: ev.data };
         case 'chart':
-          // Колесо хорара подключит кусок 18 (toStreamEvent пока пропускает это событие).
-          return s;
+          return { ...s, chart: ev.data };
         case 'delta':
           return { ...s, text: s.text + ev.data.text };
         case 'done':

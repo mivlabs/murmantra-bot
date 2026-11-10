@@ -4,6 +4,7 @@ import {
   init,
   invoice,
   isTMA,
+  locationManager,
   miniApp,
   retrieveRawInitData,
   swipeBehavior,
@@ -113,4 +114,55 @@ export async function openInvoiceUrl(url: string): Promise<InvoiceResult> {
   } catch {
     return 'failed';
   }
+}
+
+/** Итог запроса геопозиции. `denied`: отказала или доступ выключен в настройках бота. */
+export type LocationResult =
+  | { status: 'ok'; lat: number; lon: number }
+  | { status: 'denied' }
+  | { status: 'unsupported' }
+  | { status: 'failed' };
+
+type LocationMock = () => unknown;
+
+const isFiniteNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+/**
+ * Геопозиция через Telegram LocationManager (Mini Apps 8.0+). Нужна только чтобы найти ближайший
+ * город: координаты сразу уходят в `GET /cities/nearest` и нигде не хранятся.
+ * В dev-сборке можно подменить `window.__EZOKOT_LOCATION__` (моки Playwright).
+ */
+export async function requestLocation(): Promise<LocationResult> {
+  let raw: unknown;
+  if (import.meta.env.DEV) {
+    const mock = (window as { __EZOKOT_LOCATION__?: LocationMock }).__EZOKOT_LOCATION__;
+    if (typeof mock === 'function') raw = await mock();
+  }
+  if (raw === undefined) {
+    if (!inTelegram || !locationManager.mount.isAvailable()) return { status: 'unsupported' };
+    try {
+      if (!locationManager.isMounted()) await locationManager.mount();
+      if (!locationManager.isAvailable()) return { status: 'unsupported' };
+      raw = await locationManager.requestLocation();
+    } catch {
+      // Отказ приходит как «недоступно»: отличаем по флагам доступа.
+      const denied = locationManager.isAccessRequested() && !locationManager.isAccessGranted();
+      return { status: denied ? 'denied' : 'failed' };
+    }
+  }
+  if (raw === null) return { status: 'denied' };
+  if (typeof raw === 'object') {
+    const { latitude, longitude } = raw as { latitude?: unknown; longitude?: unknown };
+    if (isFiniteNum(latitude) && isFiniteNum(longitude)) {
+      return { status: 'ok', lat: latitude, lon: longitude };
+    }
+  }
+  return { status: 'denied' };
+}
+
+/** Настройки доступа к геопозиции для бота (после отказа). Только по тапу пользовательницы. */
+export function openLocationSettings(): boolean {
+  if (!inTelegram || !locationManager.openSettings.isAvailable()) return false;
+  locationManager.openSettings();
+  return true;
 }

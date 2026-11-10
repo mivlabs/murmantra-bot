@@ -1,10 +1,13 @@
 import type {
+  CitiesResponse,
   CreateOrderResponse,
   CreateReadingRequest,
   DailyResponse,
   ErrorCode,
   Me,
+  NearestCityResponse,
   OnboardingRequest,
+  PatchMeRequest,
   QuestionResponse,
   ReadingKind,
   ReadingResponse,
@@ -158,6 +161,20 @@ export function createApiClient(opts: ApiClientOptions = {}) {
     createOrder: (sku: SkuId) => request<CreateOrderResponse>('POST', '/orders', { sku }),
     /** Вопрос: классификация и safety. Кредит не тратится. */
     ask: (text: string) => request<QuestionResponse>('POST', '/questions', { text }),
+    /** Профиль: город (таймзона ставится по городу), пуши. */
+    patchMe: (body: PatchMeRequest) => request<Me>('PATCH', '/me', body),
+    /** Поиск города по названию и алиасам, топ-10. */
+    cities: (q: string, signal?: AbortSignal) =>
+      request<CitiesResponse>('GET', `/cities?q=${encodeURIComponent(q)}`, undefined, signal),
+    /**
+     * Ближайший город к точке. Координаты округляем до двух знаков (около километра): для поиска
+     * города этого хватает, точнее серверу знать не нужно.
+     */
+    nearestCity: (lat: number, lon: number) =>
+      request<NearestCityResponse>(
+        'GET',
+        `/cities/nearest?lat=${lat.toFixed(2)}&lon=${lon.toFixed(2)}`,
+      ),
   };
 }
 
