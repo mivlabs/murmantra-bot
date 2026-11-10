@@ -166,25 +166,31 @@ async function pairInvite(
 
   let pairId = invite.pairId;
   if (!pairId) {
-    const [existing] = await tx
-      .select({ id: compatPairs.id })
-      .from(compatPairs)
-      .where(
-        or(
-          and(eq(compatPairs.userA, owner.id), eq(compatPairs.userB, invitee.id)),
-          and(eq(compatPairs.userA, invitee.id), eq(compatPairs.userB, owner.id)),
-        ),
-      )
-      .orderBy(compatPairs.createdAt)
-      .limit(1);
-    pairId = existing?.id ?? null;
+    const findPair = async () => {
+      const [existing] = await tx
+        .select({ id: compatPairs.id })
+        .from(compatPairs)
+        .where(
+          or(
+            and(eq(compatPairs.userA, owner.id), eq(compatPairs.userB, invitee.id)),
+            and(eq(compatPairs.userA, invitee.id), eq(compatPairs.userB, owner.id)),
+          ),
+        )
+        .orderBy(compatPairs.createdAt)
+        .limit(1);
+      return existing?.id ?? null;
+    };
+    pairId = await findPair();
     if (!pairId) {
+      // Уникальный индекс compat_pairs_link_unique (least/greatest): параллельная вставка той же
+      // пары (две ссылки в обе стороны одновременно) не создаст вторую, берём уже вставленную.
       const [created] = await tx
         .insert(compatPairs)
         .values({ userA: owner.id, userB: invitee.id })
+        .onConflictDoNothing()
         .returning({ id: compatPairs.id });
-      if (!created) throw new Error('insert compat pair returned nothing');
-      pairId = created.id;
+      pairId = created?.id ?? (await findPair());
+      if (!pairId) throw new Error('insert compat pair returned nothing');
     }
     await tx.update(compatInvites).set({ pairId }).where(eq(compatInvites.code, invite.code));
     await recordEvent(tx, invitee.id, 'compat_paired', { inviter_id: owner.id, mode: 'link' });

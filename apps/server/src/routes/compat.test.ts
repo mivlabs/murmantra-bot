@@ -13,6 +13,7 @@ import {
   users,
 } from '../db/schema';
 import { deleteAccount } from '../modules/account/account';
+import { spentToday } from '../llm/spend';
 import { getBalance, grant } from '../modules/credits/credits';
 import type { UserMessenger } from '../modules/notify/messenger';
 import { completeOnboarding, upsertUser } from '../modules/users/users';
@@ -321,6 +322,45 @@ describe('совместимость по ссылке', () => {
     });
     expect(buy.status).toBe(404);
     expect(await getBalance(t.db, C, 'compat')).toBe(1);
+  });
+});
+
+describe('пары: ограничения', () => {
+  it('вторая пара по ссылке на тех же двоих (в любом порядке) не вставляется', async () => {
+    await existing(A, BIRTH_A, 'Маша');
+    await existing(B, BIRTH_B, 'Катя');
+    await t.db.insert(compatPairs).values({ userA: A, userB: B });
+    await expect(t.db.insert(compatPairs).values({ userA: B, userB: A })).rejects.toThrow();
+    // Ручные пары (user_b null) индекс не ограничивает.
+    await t.db.insert(compatPairs).values([{ userA: A }, { userA: A }]);
+  });
+
+  it('тизер идёт в общий бесплатный потолок LLM: расход в bucket free, сверх потолка шаблон', async () => {
+    await existing(A, BIRTH_A, 'Маша');
+    await existing(B, BIRTH_B, 'Катя');
+    const code = await inviteFromA();
+    await auth(B, `compat_${code}`);
+    await services.runner.idle();
+    expect(llm.requests).toHaveLength(1);
+    expect(await spentToday(t.db, 'free')).toBeGreaterThan(0);
+
+    // Потолок исчерпан (0 $): следующий тизер без LLM, шаблоном.
+    services = createServices({
+      db: t.db,
+      logger,
+      llm,
+      rng: seededRng(7),
+      freeCapUsd: 0,
+      miniAppLink: 'https://t.me/ezokot_bot/app',
+    });
+    app = createApp({ db: t.db, logger, auth: { botToken: TEST_BOT_TOKEN }, services });
+    await existing(C, '1985-01-20', 'Оля');
+    const code2 = await inviteFromA();
+    await auth(C, `compat_${code2}`);
+    await services.runner.idle();
+    expect(llm.requests).toHaveLength(1);
+    const teasers = await t.db.select().from(readings).where(eq(readings.kind, 'compat_teaser'));
+    expect(teasers.map((x) => x.isFallback).sort()).toEqual([false, true]);
   });
 });
 

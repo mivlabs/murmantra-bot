@@ -111,6 +111,10 @@ export const compatPairs = pgTable(
   (t) => [
     index('compat_pairs_user_a_idx').on(t.userA),
     index('compat_pairs_user_b_idx').on(t.userB),
+    // Одна пара по ссылке на двоих людей в любом порядке: гонка двух ссылок не создаст вторую.
+    uniqueIndex('compat_pairs_link_unique')
+      .on(sql`least(${t.userA}, ${t.userB})`, sql`greatest(${t.userA}, ${t.userB})`)
+      .where(sql`${t.userB} is not null`),
   ],
 );
 
