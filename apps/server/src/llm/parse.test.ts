@@ -60,6 +60,26 @@ describe('parseReading', () => {
     expect(r.quote).toBe('Кратко');
   });
 
+  it('текст в строке маркера: `## Совет: …` и `## Цитата: «…»`', () => {
+    const r = parseReading('# Т\n\nАбзац.\n\n## Совет: Сделай шаг.\nИ второй.\n\n## Цитата: «Текст»');
+    expect(r.advice).toBe('Сделай шаг. И второй.');
+    expect(r.quote).toBe('Текст');
+    expect(r.paragraphs).toEqual(['Абзац.']);
+  });
+
+  it('текст после маркера через тире или без разделителя', () => {
+    expect(parseReading('## Совет — Не спеши.').advice).toBe('Не спеши.');
+    expect(parseReading('## Совет Не спеши.').advice).toBe('Не спеши.');
+    expect(parseReading('## Цитата — "Кратко"').quote).toBe('Кратко');
+    // слово, начинающееся с маркера, маркером не считается
+    expect(parseReading('## Советы друзей').advice).toBe('');
+  });
+
+  it('в цитату идёт только первый абзац, кавычки снимаются после выбора абзаца', () => {
+    const r = parseReading('# Т\n\nАбзац.\n\n## Цитата\n«Главное.»\n\nНадеюсь, это поможет!');
+    expect(r.quote).toBe('Главное.');
+  });
+
   it('второй # внутри текста не затирает заголовок', () => {
     const r = parseReading('# Первый\n\nАбзац\n\n# Второй');
     expect(r.title).toBe('Первый');

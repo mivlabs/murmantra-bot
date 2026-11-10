@@ -38,8 +38,9 @@ function stripQuoteMarks(s: string): string {
 type Section = 'body' | 'advice' | 'quote';
 
 // `\b` в JS не понимает кириллицу, поэтому граница слова через lookahead.
-const H2_ADVICE = /^##\s*совет(?![\p{L}\p{N}_])/iu;
-const H2_QUOTE = /^##\s*цитата(?![\p{L}\p{N}_])/iu;
+// Текст после маркера в той же строке (`## Совет: Сделай шаг.`, `## Цитата — «…»`) ловится группой.
+const H2_ADVICE = /^##\s*совет(?![\p{L}\p{N}_])\s*[:.—–-]?\s*(.*)$/iu;
+const H2_QUOTE = /^##\s*цитата(?![\p{L}\p{N}_])\s*[:.—–-]?\s*(.*)$/iu;
 const H1 = /^#(?!#)\s*(.*)$/u;
 
 /**
@@ -57,12 +58,16 @@ export function parseReading(raw: string): ParsedReading {
 
   for (const line of lines) {
     const trimmed = line.trim();
-    if (H2_ADVICE.test(trimmed)) {
+    const adviceHead = H2_ADVICE.exec(trimmed);
+    if (adviceHead) {
       section = 'advice';
+      if (adviceHead[1]) advice.push(adviceHead[1].trim());
       continue;
     }
-    if (H2_QUOTE.test(trimmed)) {
+    const quoteHead = H2_QUOTE.exec(trimmed);
+    if (quoteHead) {
       section = 'quote';
+      if (quoteHead[1]) quote.push(quoteHead[1].trim());
       continue;
     }
     const h1 = H1.exec(trimmed);
@@ -89,7 +94,8 @@ export function parseReading(raw: string): ParsedReading {
 
   const paragraphs = toParagraphs(body);
   const adviceText = toParagraphs(advice).join(' ');
-  let quoteText = stripQuoteMarks(toParagraphs(quote).join(' '));
+  // В цитату идёт только первый абзац секции: приписки модели после неё на карточку не попадают.
+  let quoteText = stripQuoteMarks(toParagraphs(quote)[0] ?? '');
   if (!quoteText && paragraphs[0]) quoteText = firstSentence(paragraphs[0]);
 
   return {
