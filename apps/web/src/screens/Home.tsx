@@ -1,34 +1,127 @@
+import { getSku } from '@ezokot/core/browser';
 import { Link, useNavigate } from 'react-router';
 import { PORTRAIT_PATH } from '../app/Gate';
+import { useMe } from '../app/me';
 import { useSession } from '../app/session';
-import { isTelegram } from '../app/telegram';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
+import { PriceTag } from '../components/PriceTag';
 import { Screen } from '../components/Screen';
+import { Pill, Tile } from '../components/Tile';
+import { useToast } from '../components/Toast';
+import { dayLabel, greeting, zonedParts } from '../lib/day';
+import { dailyTile, yesNoTile } from '../lib/home';
+import { balanceItems } from '../lib/readings';
+import { ASK_PATH, DAILY_PATH, HISTORY_PATH, YESNO_PATH } from './paths';
+
+// Цены для показа (как на портрете: `/catalog` на сервере ещё нет). Списывает и считает сервер.
+const YESNO_STARS = getSku('yesno_extra').stars;
+const COMPAT_STARS = getSku('compat_full').stars;
+const MATRIX_STARS = getSku('matrix_full').stars;
 
 /**
- * Временная главная до куска 13. Вход уже проверил Gate; здесь путь к сохранённому портрету
- * и служебная строка без персданных (только id).
+ * Главная (концепт v6, экран home): приветствие по времени суток и дата, главное действие
+ * «Задать вопрос», плитки бесплатных и платных продуктов, балансы кредитов. Лимиты и балансы
+ * из `GET /me`, он перезапрашивается при открытии и после полуночи.
  */
 export function Home() {
   const session = useSession();
+  const me = useMe();
   const navigate = useNavigate();
-  const where = isTelegram() ? 'telegram' : 'браузер';
+  const toast = useToast();
+
+  const profile = me.data ?? session.data;
+  const now = zonedParts(new Date(), profile?.tz);
+  const daily = dailyTile(me.data);
+  const yesno = yesNoTile(me.data, YESNO_STARS);
+  const balances = balanceItems(me.data?.balances);
 
   return (
     <Screen>
-      <div className="flex flex-1 flex-col justify-end gap-3.5">
-        <div>
-          <div className="caps caps-on-art">таро · матрица судьбы · хорар</div>
-          <h1 className="title-on-art mt-1 text-[44px]">мурмантра</h1>
-        </div>
-        <Card label="скоро">
-          <p className="m-0">Здесь появится главная. Пока можно открыть свой портрет по матрице.</p>
-        </Card>
-        <Button onClick={() => void navigate(PORTRAIT_PATH)}>Мой портрет ✦</Button>
-        <div className="caps caps-on-art text-center text-[10.5px]">
-          {where} · id {session.data?.id ?? '—'}
-        </div>
+      <header className="mt-2">
+        <div className="caps caps-on-art">{dayLabel(now)}</div>
+        <h1 className="title-on-art mt-1 text-[36px]">
+          {greeting(now.hour, profile?.display_name ?? profile?.first_name)}
+        </h1>
+      </header>
+
+      <div className="mt-auto flex flex-col gap-3">
+        {balances.length > 0 && (
+          <Card variant="solid" label="твои кредиты" className="py-3">
+            <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
+              {balances.map((b) => (
+                <li
+                  key={b.kind}
+                  className="rounded-full border border-line px-2.5 py-0.5 text-[13px] font-semibold"
+                >
+                  {b.label} <span className="font-mono text-gold-text">×{b.count}</span>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )}
+
+        <Button size="lg" onClick={() => void navigate(ASK_PATH)}>
+          Задать вопрос ✦
+        </Button>
+
+        <Tile
+          icon="☀︎"
+          title="Карта дня"
+          subtitle={
+            daily.state === 'opened'
+              ? 'Сегодня уже открыта, загляни ещё раз'
+              : 'Тяни и узнай, чего ждать сегодня'
+          }
+          pill={
+            daily.state === 'free' ? (
+              <Pill>бесплатно</Pill>
+            ) : daily.state === 'opened' ? (
+              <Pill>открыта</Pill>
+            ) : undefined
+          }
+          onClick={() => void navigate(DAILY_PATH)}
+        />
+        <Tile
+          icon="◐"
+          title="Да или нет"
+          subtitle="Короткий ответ одной картой"
+          pill={
+            yesno.state === 'free' ? (
+              <Pill>1 бесплатно</Pill>
+            ) : yesno.state === 'credit' ? (
+              <Pill>кредит ×{yesno.count}</Pill>
+            ) : yesno.state === 'paid' ? (
+              <PriceTag stars={yesno.stars} />
+            ) : undefined
+          }
+          onClick={() => void navigate(YESNO_PATH)}
+        />
+        <Tile
+          icon="♡"
+          title="Совместимость"
+          subtitle="Две даты и разбор вашей пары"
+          pill={<PriceTag stars={COMPAT_STARS} tone="rose" />}
+          onClick={() => toast.show('Совместимость откроется совсем скоро')}
+        />
+        <Tile
+          icon="◉"
+          title="Полная матрица"
+          subtitle="Деньги, любовь, кармический хвост"
+          pill={<PriceTag stars={MATRIX_STARS} tone="lilac" />}
+          onClick={() => toast.show('Полная матрица откроется совсем скоро')}
+        />
+        <Tile
+          icon="✦"
+          title="Мой портрет"
+          subtitle="Три энергии твоей даты рождения"
+          onClick={() => void navigate(PORTRAIT_PATH)}
+        />
+
+        <Button variant="secondary" onClick={() => void navigate(HISTORY_PATH)}>
+          История раскладов
+        </Button>
+
         {import.meta.env.DEV && (
           <Link to="/dev/kit" className="caps caps-on-art text-center underline">
             дизайн-система
