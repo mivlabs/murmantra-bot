@@ -59,7 +59,12 @@ describe('telegramPaymentsApi', () => {
       return Promise.resolve({ ok: true as const, result: result as never });
     });
     const p = telegramPaymentsApi(tg);
-    const url = await p.createInvoiceLink({ title: 'T', description: 'D', payload: 'o1', stars: 25 });
+    const url = await p.createInvoiceLink({
+      title: 'T',
+      description: 'D',
+      payload: 'o1',
+      stars: 25,
+    });
     await p.refundStarPayment(USER, 'ch');
     expect(url).toBe('https://t.me/$abc');
     expect(calls).toEqual([
@@ -83,7 +88,13 @@ describe('createOrder', () => {
   it('order created с ценой из каталога, payload инвойса = order_id', async () => {
     const res = await createOrder({ db: t.db, api }, USER, 'horary3');
     const [o] = await t.db.select().from(orders);
-    expect(o).toMatchObject({ id: res.orderId, userId: USER, sku: 'horary3', stars: 179, status: 'created' });
+    expect(o).toMatchObject({
+      id: res.orderId,
+      userId: USER,
+      sku: 'horary3',
+      stars: 179,
+      status: 'created',
+    });
     expect(api.invoices).toEqual([
       {
         title: CATALOG.horary3.title_ru,
@@ -100,7 +111,10 @@ describe('validatePreCheckout', () => {
   async function order() {
     return (await createOrder({ db: t.db, api }, USER, 'tarot3')).orderId;
   }
-  const q = (payload: string, over: Partial<{ userId: number; totalAmount: number; currency: string }> = {}) => ({
+  const q = (
+    payload: string,
+    over: Partial<{ userId: number; totalAmount: number; currency: string }> = {},
+  ) => ({
     userId: USER,
     currency: STARS_CURRENCY,
     totalAmount: 25,
@@ -118,7 +132,9 @@ describe('validatePreCheckout', () => {
       ok: false,
       message: PRE_CHECKOUT_ERRORS.wrongAmount,
     });
-    expect(await validatePreCheckout(t.db, q(id, { currency: 'USD' }))).toMatchObject({ ok: false });
+    expect(await validatePreCheckout(t.db, q(id, { currency: 'USD' }))).toMatchObject({
+      ok: false,
+    });
     expect(await validatePreCheckout(t.db, q(id, { userId: OTHER }))).toEqual({
       ok: false,
       message: PRE_CHECKOUT_ERRORS.wrongUser,
@@ -127,7 +143,9 @@ describe('validatePreCheckout', () => {
       ok: false,
       message: PRE_CHECKOUT_ERRORS.notFound,
     });
-    expect(await validatePreCheckout(t.db, q('6f1c2b4e-0000-4000-8000-000000000000'))).toMatchObject({
+    expect(
+      await validatePreCheckout(t.db, q('6f1c2b4e-0000-4000-8000-000000000000')),
+    ).toMatchObject({
       ok: false,
     });
   });
@@ -151,7 +169,9 @@ describe('validatePreCheckout', () => {
       .insert(orders)
       .values({ userId: USER, sku: 'tarot3', stars: 1, status: 'created' })
       .returning();
-    expect(await validatePreCheckout(t.db, q(o!.id, { totalAmount: 1 }))).toMatchObject({ ok: false });
+    expect(await validatePreCheckout(t.db, q(o!.id, { totalAmount: 1 }))).toMatchObject({
+      ok: false,
+    });
   });
 });
 
@@ -164,7 +184,13 @@ describe('fulfill', () => {
     const [o] = await t.db.select().from(orders);
     expect(o?.status).toBe('paid');
     const [p] = await t.db.select().from(payments);
-    expect(p).toMatchObject({ orderId, userId: USER, stars: 179, status: 'paid', telegramPaymentChargeId: 'charge-1' });
+    expect(p).toMatchObject({
+      orderId,
+      userId: USER,
+      stars: 179,
+      status: 'paid',
+      telegramPaymentChargeId: 'charge-1',
+    });
     const ev = await t.db.select().from(events).where(eq(events.name, 'payment_succeeded'));
     expect(ev.map((e) => e.props)).toEqual([{ sku: 'horary3', stars: 179 }]);
   });
@@ -183,7 +209,9 @@ describe('fulfill', () => {
   it('просроченный order всё равно принимается: звёзды уже списаны', async () => {
     const { orderId } = await createOrder({ db: t.db, api }, USER, 'tarot3');
     await t.db.update(orders).set({ status: 'expired' });
-    expect((await fulfill(t.db, { userId: USER, payment: paymentOf(orderId, 25) })).status).toBe('paid');
+    expect((await fulfill(t.db, { userId: USER, payment: paymentOf(orderId, 25) })).status).toBe(
+      'paid',
+    );
   });
 
   it('несходящийся платёж не начисляет: чужой order, другая сумма, второй charge на order', async () => {
@@ -212,7 +240,10 @@ describe('fulfill', () => {
 describe('refund', () => {
   async function buy(sku: 'horary3' | 'horary1', chargeId: string) {
     const { orderId } = await createOrder({ db: t.db, api }, USER, sku);
-    await fulfill(t.db, { userId: USER, payment: paymentOf(orderId, CATALOG[sku].stars, chargeId) });
+    await fulfill(t.db, {
+      userId: USER,
+      payment: paymentOf(orderId, CATALOG[sku].stars, chargeId),
+    });
   }
   async function spend(n: number) {
     for (let i = 0; i < n; i++) {
@@ -230,7 +261,13 @@ describe('refund', () => {
     await buy('horary3', 'ch-pack');
     await spend(1);
     const res = await refund({ db: t.db, api }, 'ch-pack', 900);
-    expect(res).toEqual({ status: 'refunded', userId: USER, sku: 'horary3', stars: 179, debited: 2 });
+    expect(res).toEqual({
+      status: 'refunded',
+      userId: USER,
+      sku: 'horary3',
+      stars: 179,
+      debited: 2,
+    });
     expect(api.refunds).toEqual([{ userId: USER, chargeId: 'ch-pack' }]);
     expect(await getBalance(t.db, USER, 'horary')).toBe(0);
     const [p] = await t.db.select().from(payments);
@@ -245,7 +282,10 @@ describe('refund', () => {
   it('пакет потрачен полностью: звёзды возвращаем, баланс не уходит в минус', async () => {
     await buy('horary1', 'ch-1');
     await spend(1);
-    expect(await refund({ db: t.db, api }, 'ch-1', 900)).toMatchObject({ status: 'refunded', debited: 0 });
+    expect(await refund({ db: t.db, api }, 'ch-1', 900)).toMatchObject({
+      status: 'refunded',
+      debited: 0,
+    });
     expect(await getBalance(t.db, USER, 'horary')).toBe(0);
   });
 
@@ -276,8 +316,13 @@ describe('refund', () => {
 
   it('CHARGE_ALREADY_REFUNDED от Telegram: довершаем возврат в базе', async () => {
     await buy('horary1', 'ch-1');
-    api.failNext = new Error("Call to 'refundStarPayment' failed! (400: Bad Request: CHARGE_ALREADY_REFUNDED)");
-    expect(await refund({ db: t.db, api }, 'ch-1', 900)).toMatchObject({ status: 'refunded', debited: 1 });
+    api.failNext = new Error(
+      "Call to 'refundStarPayment' failed! (400: Bad Request: CHARGE_ALREADY_REFUNDED)",
+    );
+    expect(await refund({ db: t.db, api }, 'ch-1', 900)).toMatchObject({
+      status: 'refunded',
+      debited: 1,
+    });
   });
 });
 
