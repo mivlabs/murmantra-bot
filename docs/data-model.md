@@ -151,11 +151,15 @@ create index on credit_ledger(user_id, credit_kind);
 ```sql
 llm_spend_daily (
   day      date,
-  bucket   text,              -- free | paid | service
+  bucket   text,              -- free | paid | service | alert_sent (служебная, см. ниже)
   cost_usd numeric(12,6) not null default 0,
   calls    int not null default 0,
   primary key (day, bucket)
 )
+-- bucket = 'alert_sent': служебная строка-флаг «алерт о дневном расходе уже доставлен админам»
+-- (apps/server/src/llm/spend.ts). cost_usd = 0, calls = 0, на суммы не влияет. Ставится через
+-- insert ... on conflict do nothing (один алерт в сутки даже при гонке); если ни одному админу
+-- не доставлено или отправка упала, строка удаляется, и алерт повторится при следующей трате.
 
 events (
   id      bigserial primary key,
