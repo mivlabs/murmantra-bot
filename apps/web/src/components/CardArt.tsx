@@ -1,6 +1,4 @@
-// Глубокий импорт: корень @ezokot/core тянет node:crypto (tarot/rng), в браузере его нет.
-import { getCardArt } from '@ezokot/core/src/tarot/art';
-import { getCard } from '@ezokot/core/src/tarot/deck';
+import { getCard, getCardArt } from '@ezokot/core/browser';
 import { useState } from 'react';
 import { cx } from '../lib/cx';
 import { toRoman } from '../lib/roman';

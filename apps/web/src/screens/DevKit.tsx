@@ -1,4 +1,4 @@
-import { MAJORS_DECK } from '@ezokot/core/src/tarot/deck';
+import { MAJORS_DECK } from '@ezokot/core/browser';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { haptic, isTelegram } from '../app/telegram';
 import { Aura } from '../components/Aura';

@@ -17,6 +17,7 @@
     "baseUrl": ".",
     "paths": {
       "@ezokot/core": ["packages/core/src/index.ts"],
+      "@ezokot/core/browser": ["packages/core/src/browser.ts"],
       "@ezokot/contracts": ["packages/contracts/src/index.ts"]
     }
   }
