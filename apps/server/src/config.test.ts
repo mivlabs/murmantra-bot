@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ConfigError, parseConfig } from './config';
+import { ConfigError, parseConfig, pushCronEnabled } from './config';
 
 const base = { DATABASE_URL: 'postgres://u:p@localhost:5432/db' };
 
@@ -55,5 +55,17 @@ describe('parseConfig', () => {
     expect(() =>
       parseConfig({ ...base, NODE_ENV: 'production', BOT_TOKEN: 't', BOT_MODE: 'polling' }),
     ).toThrow(/BOT_MODE/);
+  });
+});
+
+describe('pushCronEnabled', () => {
+  it('по умолчанию on только в production, PUSH_CRON переопределяет', () => {
+    const prod = { ...base, NODE_ENV: 'production', BOT_TOKEN: 't', BOT_WEBHOOK_SECRET: 's' };
+    expect(pushCronEnabled(parseConfig(base))).toBe(false);
+    expect(pushCronEnabled(parseConfig({ ...base, PUSH_CRON: '' }))).toBe(false);
+    expect(pushCronEnabled(parseConfig(prod))).toBe(true);
+    expect(pushCronEnabled(parseConfig({ ...prod, PUSH_CRON: 'off' }))).toBe(false);
+    expect(pushCronEnabled(parseConfig({ ...base, PUSH_CRON: 'on' }))).toBe(true);
+    expect(() => parseConfig({ ...base, PUSH_CRON: 'yes' })).toThrow(/PUSH_CRON/);
   });
 });

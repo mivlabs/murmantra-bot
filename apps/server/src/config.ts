@@ -50,6 +50,9 @@ const envSchema = z
     // Активная колода таро (docs/architecture.md 7а): в MVP только старшие арканы.
     DECK: z.preprocess(emptyToUndefined, z.enum(['majors', 'full']).default('majors')),
     STORAGE_DIR: z.string().min(1).default('./.data'),
+    // Cron утренних пушей: по умолчанию on в production и off в dev/test, чтобы локальный сервер
+    // с настоящим BOT_TOKEN не разослал пуши пользователям dev-базы.
+    PUSH_CRON: z.preprocess(emptyToUndefined, z.enum(['on', 'off']).optional()),
     DEV_AUTH_USER_ID: z.preprocess(emptyToUndefined, z.coerce.number().int().positive().optional()),
   })
   .superRefine((env, ctx) => {
@@ -78,6 +81,10 @@ const envSchema = z
   });
 
 export type Config = z.infer<typeof envSchema>;
+
+/** Включён ли cron пушей (PUSH_CRON или по NODE_ENV). */
+export const pushCronEnabled = (c: Pick<Config, 'PUSH_CRON' | 'NODE_ENV'>) =>
+  (c.PUSH_CRON ?? (c.NODE_ENV === 'production' ? 'on' : 'off')) === 'on';
 
 export class ConfigError extends Error {}
 

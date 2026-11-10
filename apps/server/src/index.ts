@@ -2,10 +2,10 @@ import { serve } from '@hono/node-server';
 import { fileURLToPath } from 'node:url';
 import { createApp } from './app';
 import { createBot } from './bot';
-import { loadConfig } from './config';
+import { loadConfig, pushCronEnabled } from './config';
 import { createDb } from './db/client';
 import { startCron } from './cron';
-import { expireOrdersJob, sweeperJob } from './cron/jobs';
+import { expireOrdersJob, pushJob, sweeperJob } from './cron/jobs';
 import { createLlmClient } from './llm/client';
 import { modelOverridesFromConfig } from './llm/products';
 import { createLogger } from './logger';
@@ -50,8 +50,17 @@ const services = createServices({
   overrides: modelOverridesFromConfig(config),
   deck: config.DECK,
 });
+// Пуши только с ботом: без него «забранный» пуш (last_push_on) просто пропал бы.
+const pushOn = botHandle !== null && pushCronEnabled(config);
+if (!pushOn) logger.info('push cron disabled');
 const cron = startCron(
-  [sweeperJob({ db, bus: services.bus, notify: services.notify }), expireOrdersJob({ db, logger })],
+  [
+    sweeperJob({ db, bus: services.bus, notify: services.notify }),
+    expireOrdersJob({ db, logger }),
+    ...(botHandle && pushOn
+      ? [pushJob({ db, api: botHandle.push, logger, notify: services.notify })]
+      : []),
+  ],
   logger,
 );
 const app = createApp({
