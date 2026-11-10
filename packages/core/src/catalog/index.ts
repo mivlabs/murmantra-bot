@@ -28,7 +28,10 @@ export type SkuId = (typeof SKU_IDS)[number];
 
 export interface Sku {
   id: SkuId;
+  /** Заголовок инвойса Telegram: до 32 символов. */
   title_ru: string;
+  /** Описание инвойса Telegram: до 255 символов. */
+  description_ru: string;
   /** Цена в Telegram Stars. */
   stars: number;
   creditKind: CreditKind;
@@ -40,6 +43,7 @@ export const CATALOG: Readonly<Record<SkuId, Sku>> = {
   yesno_extra: {
     id: 'yesno_extra',
     title_ru: 'Ещё один «да или нет»',
+    description_ru: 'Ещё один ответ «да или нет» сверх бесплатного на сегодня.',
     stars: 15,
     creditKind: 'yesno',
     credits: 1,
@@ -47,6 +51,7 @@ export const CATALOG: Readonly<Record<SkuId, Sku>> = {
   tarot3: {
     id: 'tarot3',
     title_ru: 'Расклад «Три карты»',
+    description_ru: 'Расклад на три карты: прошлое, настоящее и куда всё идёт.',
     stars: 25,
     creditKind: 'tarot3',
     credits: 1,
@@ -54,6 +59,7 @@ export const CATALOG: Readonly<Record<SkuId, Sku>> = {
   tarot_he_thinks: {
     id: 'tarot_he_thinks',
     title_ru: 'Расклад «Что он думает»',
+    description_ru: 'Расклад на пять карт о том, что он думает и чувствует.',
     stars: 50,
     creditKind: 'tarot5',
     credits: 1,
@@ -61,6 +67,7 @@ export const CATALOG: Readonly<Record<SkuId, Sku>> = {
   followup5: {
     id: 'followup5',
     title_ru: '5 уточняющих вопросов',
+    description_ru: 'Пять уточняющих вопросов к своему раскладу.',
     stars: 20,
     creditKind: 'followup',
     credits: 5,
@@ -68,6 +75,7 @@ export const CATALOG: Readonly<Record<SkuId, Sku>> = {
   matrix_full: {
     id: 'matrix_full',
     title_ru: 'Полная матрица судьбы',
+    description_ru: 'Полный разбор матрицы судьбы по дате рождения.',
     stars: 99,
     creditKind: 'matrix_full',
     credits: 1,
@@ -75,6 +83,7 @@ export const CATALOG: Readonly<Record<SkuId, Sku>> = {
   compat_full: {
     id: 'compat_full',
     title_ru: 'Совместимость: полный разбор',
+    description_ru: 'Полный разбор совместимости пары по матрице судьбы.',
     stars: 75,
     creditKind: 'compat',
     credits: 1,
@@ -82,6 +91,7 @@ export const CATALOG: Readonly<Record<SkuId, Sku>> = {
   horary1: {
     id: 'horary1',
     title_ru: 'Хорарный вопрос',
+    description_ru: 'Один вопрос звёздам: хорарная карта на момент вопроса и ответ.',
     stars: 75,
     creditKind: 'horary',
     credits: 1,
@@ -89,6 +99,7 @@ export const CATALOG: Readonly<Record<SkuId, Sku>> = {
   horary3: {
     id: 'horary3',
     title_ru: '3 хорарных вопроса',
+    description_ru: 'Три вопроса звёздам: хорарная карта и ответ на каждый.',
     stars: 179,
     creditKind: 'horary',
     credits: 3,

@@ -20,6 +20,10 @@ describe('catalog', () => {
       expect(Number.isInteger(sku.credits) && sku.credits > 0).toBe(true);
       expect(CREDIT_KINDS).toContain(sku.creditKind);
       expect(sku.title_ru.length).toBeGreaterThan(0);
+      // Лимиты createInvoiceLink: title 1–32, description 1–255.
+      expect(sku.title_ru.length).toBeLessThanOrEqual(32);
+      expect(sku.description_ru.length).toBeGreaterThan(0);
+      expect(sku.description_ru.length).toBeLessThanOrEqual(255);
     }
     expect(Object.keys(CATALOG).sort()).toEqual([...SKU_IDS].sort());
   });
