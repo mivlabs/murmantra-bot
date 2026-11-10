@@ -1,4 +1,4 @@
-import type { DeckKind, Rng, SkuId } from '@ezokot/core';
+import { isOnSale, type DeckKind, type Rng, type SkuId } from '@ezokot/core';
 import type { Db } from './db/client';
 import { UnconfiguredLlmClient } from './llm/client';
 import type { ModelOverrides } from './llm/products';
@@ -70,6 +70,8 @@ export function createServices(opts: ServicesOptions): AppServices {
     opts.invoiceUrl ??
     (payments
       ? async (userId: number, sku: SkuId) => {
+          // SKU не в продаже: order не создаём, клиент получит invoice_url: null.
+          if (!isOnSale(sku)) return null;
           try {
             return (await createOrder({ db: opts.db, api: payments }, userId, sku)).invoiceUrl;
           } catch (err) {

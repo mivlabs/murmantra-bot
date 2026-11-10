@@ -53,6 +53,31 @@ describe('POST /api/orders', () => {
     expect(await t.db.select().from(orders)).toHaveLength(0);
   });
 
+  it('SKU не в продаже (хорар, совместимость): 400, order не создаётся', async () => {
+    const app = build();
+    for (const sku of ['horary1', 'horary3', 'compat_full']) {
+      const res = await post(app, '/api/orders', { sku });
+      expect(res.status).toBe(400);
+      expect(((await res.json()) as { error: { code: string } }).error.code).toBe(
+        'validation_error',
+      );
+    }
+    expect(await t.db.select().from(orders)).toHaveLength(0);
+    expect(api.invoices).toHaveLength(0);
+  });
+
+  it('повторный POST /orders на тот же SKU отдаёт тот же order', async () => {
+    const app = build();
+    const a = (await (await post(app, '/api/orders', { sku: 'tarot3' })).json()) as {
+      order_id: string;
+    };
+    const b = (await (await post(app, '/api/orders', { sku: 'tarot3' })).json()) as {
+      order_id: string;
+    };
+    expect(b.order_id).toBe(a.order_id);
+    expect(await t.db.select().from(orders)).toHaveLength(1);
+  });
+
   it('Telegram не ответил или бот не настроен: 503', async () => {
     api.failNext = new Error('network');
     const res = await post(build(), '/api/orders', { sku: 'tarot3' });
@@ -74,6 +99,23 @@ describe('402 из POST /api/readings', () => {
     const [o] = await t.db.select().from(orders);
     expect(o).toMatchObject({ sku: 'matrix_full', stars: 99, status: 'created' });
     expect(body.invoice_url).toContain(o!.id);
+  });
+
+  it('402-хук не создаёт order для SKU не в продаже', async () => {
+    const svc = createServices({ db: t.db, logger, payments: api });
+    expect(await svc.invoiceUrl!(USER, 'horary1')).toBeNull();
+    expect(await svc.invoiceUrl!(USER, 'compat_full')).toBeNull();
+    expect(await t.db.select().from(orders)).toHaveLength(0);
+    expect(api.invoices).toHaveLength(0);
+  });
+
+  it('повторный 402 на тот же SKU не плодит orders', async () => {
+    const app = build();
+    for (const key of ['key-402-a', 'key-402-b']) {
+      const res = await post(app, '/api/readings', { kind: 'matrix_full', idempotency_key: key });
+      expect(res.status).toBe(402);
+    }
+    expect(await t.db.select().from(orders)).toHaveLength(1);
   });
 
   it('если инвойс не создался, 402 всё равно уходит с invoice_url: null', async () => {

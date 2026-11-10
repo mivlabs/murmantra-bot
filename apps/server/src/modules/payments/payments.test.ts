@@ -16,6 +16,7 @@ import {
   createOrder,
   expireOrders,
   fulfill,
+  ORDER_REUSE_MS,
   ORDER_TTL_MS,
   PRE_CHECKOUT_ERRORS,
   refund,
@@ -88,24 +89,59 @@ describe('telegramPaymentsApi', () => {
 
 describe('createOrder', () => {
   it('order created с ценой из каталога, payload инвойса = order_id', async () => {
-    const res = await createOrder({ db: t.db, api }, USER, 'horary3');
+    const res = await createOrder({ db: t.db, api }, USER, 'followup5');
     const [o] = await t.db.select().from(orders);
     expect(o).toMatchObject({
       id: res.orderId,
       userId: USER,
-      sku: 'horary3',
-      stars: 179,
+      sku: 'followup5',
+      stars: 20,
       status: 'created',
     });
     expect(api.invoices).toEqual([
       {
-        title: CATALOG.horary3.title_ru,
-        description: CATALOG.horary3.description_ru,
+        title: CATALOG.followup5.title_ru,
+        description: CATALOG.followup5.description_ru,
         payload: res.orderId,
-        stars: 179,
+        stars: 20,
       },
     ]);
     expect(res.invoiceUrl).toContain(res.orderId);
+  });
+
+  it('SKU не в продаже: 400, order не создаётся', async () => {
+    for (const sku of ['horary1', 'horary3', 'compat_full'] as const) {
+      await expect(createOrder({ db: t.db, api }, USER, sku)).rejects.toMatchObject({
+        code: 'validation_error',
+        status: 400,
+      });
+    }
+    expect(await t.db.select().from(orders)).toHaveLength(0);
+    expect(api.invoices).toHaveLength(0);
+  });
+
+  it('свежий created order на тот же SKU переиспользуется, ссылка выпускается заново', async () => {
+    const a = await createOrder({ db: t.db, api }, USER, 'tarot3');
+    const b = await createOrder({ db: t.db, api }, USER, 'tarot3');
+    expect(b.orderId).toBe(a.orderId);
+    expect(api.invoices.map((i) => i.payload)).toEqual([a.orderId, a.orderId]);
+    // другой SKU, другой пользователь: новый order
+    const c = await createOrder({ db: t.db, api }, USER, 'followup5');
+    const d = await createOrder({ db: t.db, api }, OTHER, 'tarot3');
+    expect(new Set([a.orderId, c.orderId, d.orderId]).size).toBe(3);
+  });
+
+  it('старше 15 минут, оплаченный или по старой цене: новый order', async () => {
+    const old = new Date(Date.now() - ORDER_REUSE_MS - 60_000);
+    await t.db.insert(orders).values([
+      { userId: USER, sku: 'tarot3', stars: 25, status: 'created', createdAt: old },
+      { userId: USER, sku: 'tarot3', stars: 25, status: 'paid' },
+      { userId: USER, sku: 'tarot3', stars: 10, status: 'created' },
+    ]);
+    const res = await createOrder({ db: t.db, api }, USER, 'tarot3');
+    expect(await t.db.select().from(orders)).toHaveLength(4);
+    const [o] = await t.db.select().from(orders).where(eq(orders.id, res.orderId));
+    expect(o).toMatchObject({ status: 'created', stars: 25 });
   });
 });
 
@@ -166,6 +202,17 @@ describe('validatePreCheckout', () => {
     });
   });
 
+  it('order на SKU не в продаже (создан до выключения): ok=false', async () => {
+    const [o] = await t.db
+      .insert(orders)
+      .values({ userId: USER, sku: 'horary1', stars: 75, status: 'created' })
+      .returning();
+    expect(await validatePreCheckout(t.db, q(o!.id, { totalAmount: 75 }))).toEqual({
+      ok: false,
+      message: PRE_CHECKOUT_ERRORS.notOnSale,
+    });
+  });
+
   it('цена в order разошлась с каталогом: ok=false', async () => {
     const [o] = await t.db
       .insert(orders)
@@ -178,23 +225,23 @@ describe('validatePreCheckout', () => {
 });
 
 describe('fulfill', () => {
-  it('horary3 начисляет 3 кредита, order paid, событие payment_succeeded', async () => {
-    const { orderId } = await createOrder({ db: t.db, api }, USER, 'horary3');
-    const res = await fulfill(t.db, { userId: USER, payment: paymentOf(orderId, 179) });
-    expect(res).toMatchObject({ status: 'paid', sku: 'horary3', credits: 3 });
-    expect(await getBalance(t.db, USER, 'horary')).toBe(3);
+  it('followup5 начисляет 5 кредитов, order paid, событие payment_succeeded', async () => {
+    const { orderId } = await createOrder({ db: t.db, api }, USER, 'followup5');
+    const res = await fulfill(t.db, { userId: USER, payment: paymentOf(orderId, 20) });
+    expect(res).toMatchObject({ status: 'paid', sku: 'followup5', credits: 5 });
+    expect(await getBalance(t.db, USER, 'followup')).toBe(5);
     const [o] = await t.db.select().from(orders);
     expect(o?.status).toBe('paid');
     const [p] = await t.db.select().from(payments);
     expect(p).toMatchObject({
       orderId,
       userId: USER,
-      stars: 179,
+      stars: 20,
       status: 'paid',
       telegramPaymentChargeId: 'charge-1',
     });
     const ev = await t.db.select().from(events).where(eq(events.name, 'payment_succeeded'));
-    expect(ev.map((e) => e.props)).toEqual([{ sku: 'horary3', stars: 179 }]);
+    expect(ev.map((e) => e.props)).toEqual([{ sku: 'followup5', stars: 20 }]);
   });
 
   it('повторный successful_payment с тем же charge_id не начисляет второй раз', async () => {
@@ -240,8 +287,13 @@ describe('fulfill', () => {
 });
 
 describe('refund', () => {
+  // Возврат работает по любому SKU каталога, даже снятому с продажи: order кладём напрямую.
   async function buy(sku: 'horary3' | 'horary1', chargeId: string) {
-    const { orderId } = await createOrder({ db: t.db, api }, USER, sku);
+    const [o] = await t.db
+      .insert(orders)
+      .values({ userId: USER, sku, stars: CATALOG[sku].stars, status: 'created' })
+      .returning({ id: orders.id });
+    const orderId = o!.id;
     await fulfill(t.db, {
       userId: USER,
       payment: paymentOf(orderId, CATALOG[sku].stars, chargeId),

@@ -1,9 +1,10 @@
-import { getSku, isSkuId, type SkuId } from '@ezokot/core';
+import { getSku, isOnSale, isSkuId, type SkuId } from '@ezokot/core';
 import type { SuccessfulPayment } from 'grammy/types';
-import { and, desc, eq, lt } from 'drizzle-orm';
+import { and, desc, eq, gt, lt } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db, DbOrTx } from '../../db/client';
 import { orders, payments } from '../../db/schema';
+import { AppError } from '../../errors';
 import { debitForPaymentRefund, grant } from '../credits/credits';
 import { recordEvent } from '../events/events';
 import { STARS_CURRENCY, type PaymentsApi } from './api';
@@ -34,17 +35,46 @@ export interface CreatedOrder {
   invoiceUrl: string;
 }
 
-/** Order со статусом `created` + ссылка на инвойс. payload инвойса = order_id. */
+/** Свежий неоплаченный order на тот же SKU переиспользуем, а не плодим новый на каждый 402. */
+export const ORDER_REUSE_MS = 15 * 60 * 1000;
+
+/**
+ * Order со статусом `created` + ссылка на инвойс. payload инвойса = order_id. Если у пользователя
+ * есть `created` order на этот SKU моложе 15 минут и по текущей цене, берём его и выпускаем ссылку
+ * заново. SKU не в продаже: 400 `validation_error`, order не создаётся.
+ */
 export async function createOrder(
   deps: CreateOrderDeps,
   userId: number,
   skuId: SkuId,
+  now: Date = new Date(),
 ): Promise<CreatedOrder> {
+  if (!isOnSale(skuId)) {
+    throw new AppError('validation_error', 'Это пока нельзя купить', 400);
+  }
   const sku = getSku(skuId);
-  const [order] = await deps.db
-    .insert(orders)
-    .values({ userId, sku: sku.id, stars: sku.stars, status: 'created' })
-    .returning({ id: orders.id });
+  const [fresh] = await deps.db
+    .select({ id: orders.id })
+    .from(orders)
+    .where(
+      and(
+        eq(orders.userId, userId),
+        eq(orders.sku, sku.id),
+        eq(orders.status, 'created'),
+        eq(orders.stars, sku.stars),
+        gt(orders.createdAt, new Date(now.getTime() - ORDER_REUSE_MS)),
+      ),
+    )
+    .orderBy(desc(orders.createdAt))
+    .limit(1);
+  const order =
+    fresh ??
+    (
+      await deps.db
+        .insert(orders)
+        .values({ userId, sku: sku.id, stars: sku.stars, status: 'created' })
+        .returning({ id: orders.id })
+    )[0];
   if (!order) throw new Error('insert order returned nothing');
   // Если Telegram не ответил, order так и останется `created` и истечёт по cron.
   const invoiceUrl = await deps.api.createInvoiceLink({
@@ -73,11 +103,12 @@ export const PRE_CHECKOUT_ERRORS = {
   expired: 'Ссылка на оплату устарела. Вернись в приложение и открой оплату заново.',
   wrongUser: 'Этот заказ создан не для тебя. Открой оплату из своего приложения.',
   wrongAmount: 'Цена изменилась. Вернись в приложение и открой оплату заново.',
+  notOnSale: 'Это пока нельзя купить. Вернись в приложение.',
   internal: 'Что-то пошло не так с оплатой. Попробуй ещё раз через минуту, звёзды не списались.',
 } as const;
 
 /**
- * Проверка перед списанием звёзд: order есть, `created`, тот же пользователь, сумма и валюта
+ * Проверка перед списанием звёзд: order есть, `created`, тот же пользователь, SKU в продаже, сумма и валюта
  * совпадают с order и с каталогом, order не старше суток. Только чтение, без блокировок:
  * ответить Telegram нужно за 10 секунд.
  */
@@ -91,6 +122,7 @@ export async function validatePreCheckout(
   const [order] = await db.select().from(orders).where(eq(orders.id, id.data));
   if (!order) return { ok: false, message: PRE_CHECKOUT_ERRORS.notFound };
   if (order.userId !== q.userId) return { ok: false, message: PRE_CHECKOUT_ERRORS.wrongUser };
+  if (!isOnSale(order.sku)) return { ok: false, message: PRE_CHECKOUT_ERRORS.notOnSale };
   if (order.status === 'expired') return { ok: false, message: PRE_CHECKOUT_ERRORS.expired };
   if (order.status !== 'created') return { ok: false, message: PRE_CHECKOUT_ERRORS.notPayable };
   if (now.getTime() - order.createdAt.getTime() > ORDER_TTL_MS) {
@@ -206,7 +238,7 @@ export type RefundResult =
   | { status: 'already_refunded' };
 
 /** Telegram уже вернул звёзды по этому платежу (например, вручную): довершаем запись в БД. */
-function isAlreadyRefunded(err: unknown): boolean {
+export function isAlreadyRefunded(err: unknown): boolean {
   return err instanceof Error && /CHARGE_ALREADY_REFUNDED/i.test(err.message);
 }
 

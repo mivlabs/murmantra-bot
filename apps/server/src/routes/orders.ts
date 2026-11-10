@@ -28,6 +28,7 @@ export function orderRoutes(deps: OrderRoutesDeps) {
     try {
       order = await createOrder({ db: deps.db, api }, c.var.user.id, req.sku);
     } catch (err) {
+      if (err instanceof AppError) throw err;
       c.var.log.error(
         { sku: req.sku, err: err instanceof Error ? err.name : 'unknown' },
         'createInvoiceLink failed',
