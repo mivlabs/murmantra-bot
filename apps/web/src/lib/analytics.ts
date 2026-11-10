@@ -11,7 +11,9 @@ export type ClientEventName =
   | 'invoice_opened'
   | 'paywall_cancelled'
   | 'compat_invite_shared'
-  | 'referral_link_shared';
+  | 'referral_link_shared'
+  | 'share_story'
+  | 'share_message';
 
 export type EventProps = Readonly<Record<string, string | number | boolean>>;
 

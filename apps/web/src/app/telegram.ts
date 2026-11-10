@@ -1,13 +1,16 @@
 import {
   backButton,
+  downloadFile,
   hapticFeedback,
   init,
   invoice,
   isTMA,
   locationManager,
   miniApp,
+  openLink,
   retrieveRawInitData,
   shareMessage,
+  shareStory,
   shareURL,
   swipeBehavior,
   viewport,
@@ -218,4 +221,82 @@ ${input.link}`);
   } catch {
     return 'unsupported';
   }
+}
+
+/** Итог «В сторис». `fallback`: редактора сторис нет, картинку открыли, чтобы сохранить. */
+export type StoryResult = 'opened' | 'fallback' | 'unsupported';
+
+export interface StoryInput {
+  imageUrl: string;
+  /** Подпись к сторис (до 200 символов без Premium). */
+  text: string;
+  /** Виджет-ссылка: Telegram добавит её только у Premium, у остальных молча пропустит. */
+  widgetLink: { url: string; name: string };
+}
+
+type StoryMock = (input: StoryInput) => unknown;
+
+/** Открыть картинку там, где её можно сохранить: браузер Telegram или новая вкладка. */
+function openImage(url: string): boolean {
+  if (inTelegram && openLink.isAvailable()) {
+    openLink(url, { tryInstantView: false });
+    return true;
+  }
+  return window.open(url, '_blank', 'noopener') !== null;
+}
+
+/**
+ * Редактор сторис Telegram (`shareStory`, Mini Apps 7.8+) с картинкой и виджет-ссылкой.
+ * На старом клиенте и вне Telegram открываем картинку, чтобы её сохранили и выложили вручную.
+ * В dev-сборке можно подменить `window.__EZOKOT_STORY__` (моки Playwright).
+ */
+export async function shareToStory(input: StoryInput): Promise<StoryResult> {
+  if (import.meta.env.DEV) {
+    const mock = (window as { __EZOKOT_STORY__?: StoryMock }).__EZOKOT_STORY__;
+    if (typeof mock === 'function') {
+      await mock(input);
+      return 'opened';
+    }
+  }
+  if (inTelegram && shareStory.isAvailable()) {
+    try {
+      shareStory(input.imageUrl, {
+        text: input.text.slice(0, 200),
+        widgetLink: { url: input.widgetLink.url, name: input.widgetLink.name.slice(0, 48) },
+      });
+      return 'opened';
+    } catch {
+      // ниже фоллбэк
+    }
+  }
+  return openImage(input.imageUrl) ? 'fallback' : 'unsupported';
+}
+
+/** Итог «Сохранить картинку». `opened`: открыли картинку (сохранить долгим тапом). */
+export type DownloadResult = 'requested' | 'denied' | 'opened' | 'unsupported';
+
+type DownloadMock = (url: string, fileName: string) => unknown;
+
+/**
+ * Нативное окно загрузки Telegram (`downloadFile`, Mini Apps 8.0+). На старых клиентах и вне
+ * Telegram открываем картинку. В dev-сборке можно подменить `window.__EZOKOT_DOWNLOAD__`.
+ */
+export async function saveImage(url: string, fileName: string): Promise<DownloadResult> {
+  if (import.meta.env.DEV) {
+    const mock = (window as { __EZOKOT_DOWNLOAD__?: DownloadMock }).__EZOKOT_DOWNLOAD__;
+    if (typeof mock === 'function') {
+      await mock(url, fileName);
+      return 'requested';
+    }
+  }
+  if (inTelegram && downloadFile.isAvailable()) {
+    try {
+      await downloadFile(url, fileName);
+      return 'requested';
+    } catch {
+      // AccessDeniedError: отказалась в диалоге
+      return 'denied';
+    }
+  }
+  return openImage(url) ? 'opened' : 'unsupported';
 }

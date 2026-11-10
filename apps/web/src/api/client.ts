@@ -21,6 +21,7 @@ import type {
   ReadingKind,
   ReadingResponse,
   ReadingsPage,
+  ShareResponse,
   SkuId,
 } from '@ezokot/contracts';
 import { initDataRaw } from '../app/telegram';
@@ -179,6 +180,9 @@ export function createApiClient(opts: ApiClientOptions = {}) {
     referrals: (signal?: AbortSignal) =>
       request<ReferralsResponse>('GET', '/referrals', undefined, signal),
     prepareReferralShare: () => request<ReferralShareResponse>('POST', '/referrals/share', {}),
+    /** Картинка для сторис по готовому reading (первый вызов рисует, дальше кэш). */
+    share: (readingId: string) =>
+      request<ShareResponse>('POST', `/share/${encodeURIComponent(readingId)}`, {}),
     /** Вопрос: классификация и safety. Кредит не тратится. */
     ask: (text: string) => request<QuestionResponse>('POST', '/questions', { text }),
     /** Профиль: город (таймзона ставится по городу), пуши. */
