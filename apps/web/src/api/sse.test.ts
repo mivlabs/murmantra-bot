@@ -2,6 +2,7 @@ import type { Reading, ReadingStreamEvent } from '@ezokot/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { createApiClient, type ApiRequestError } from './client';
 import {
+  abortableSleep,
   connectReadingStream,
   createSseParser,
   initialStreamState,
@@ -43,6 +44,24 @@ describe('toStreamEvent', () => {
     expect(toStreamEvent({ event: 'weird', data: '{}' })).toBeNull();
     expect(toStreamEvent({ event: 'delta', data: '{oops' })).toBeNull();
   });
+  it('данные не по схеме контракта → null', () => {
+    expect(toStreamEvent({ event: 'delta', data: '{"text":5}' })).toBeNull();
+    expect(toStreamEvent({ event: 'delta', data: '{}' })).toBeNull();
+    expect(toStreamEvent({ event: 'done', data: '{"reading":{"id":"r1"}}' })).toBeNull();
+    expect(toStreamEvent({ event: 'error', data: '{"code":"x"}' })).toBeNull();
+    expect(toStreamEvent({ event: 'cards', data: '[1,2]' })).toBeNull();
+    expect(toStreamEvent({ event: 'input', data: '"str"' })).toBeNull();
+  });
+  it('done и error по схеме проходят', () => {
+    expect(toStreamEvent({ event: 'done', data: JSON.stringify({ reading }) })).toEqual({
+      event: 'done',
+      data: { reading },
+    });
+    expect(toStreamEvent({ event: 'error', data: '{"code":"x","message":"y"}' })).toEqual({
+      event: 'error',
+      data: { code: 'x', message: 'y' },
+    });
+  });
 });
 
 const sse = (...msgs: Array<[string, unknown]>) =>
@@ -51,7 +70,19 @@ const sse = (...msgs: Array<[string, unknown]>) =>
 const streamResponse = (body: string) =>
   new Response(body, { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
 
-const reading = { id: 'r1', status: 'done' } as unknown as Reading;
+const reading: Reading = {
+  id: '6f1c2b4e-0000-4000-8000-000000000001',
+  kind: 'tarot3',
+  status: 'done',
+  source: 'credit',
+  question_id: null,
+  parent_id: null,
+  input: {},
+  output: { title: 'Всё сложится', paragraphs: ['Абзац.'], advice: 'Совет.', quote: 'Цитата.' },
+  is_fallback: false,
+  created_at: '2026-11-10T09:00:00.000Z',
+  completed_at: '2026-11-10T09:00:05.000Z',
+};
 
 interface RunResult {
   events: ReadingStreamEvent[];
@@ -146,6 +177,38 @@ describe('connectReadingStream', () => {
     );
     expect(r.fetch).toHaveBeenCalledTimes(3);
     expect(r.fail?.code).toBe('network');
+  });
+});
+
+describe('abortableSleep', () => {
+  function spySignal() {
+    const ctrl = new AbortController();
+    const add = vi.spyOn(ctrl.signal, 'addEventListener');
+    const remove = vi.spyOn(ctrl.signal, 'removeEventListener');
+    return { ctrl, add, remove };
+  }
+
+  it('по таймауту снимает слушатель abort', async () => {
+    const { ctrl, add, remove } = spySignal();
+    await abortableSleep(1, ctrl.signal);
+    expect(add).toHaveBeenCalledWith('abort', expect.any(Function), { once: true });
+    expect(remove).toHaveBeenCalledWith('abort', add.mock.calls[0]![1]);
+  });
+
+  it('abort прерывает паузу сразу', async () => {
+    const { ctrl } = spySignal();
+    const started = Date.now();
+    const p = abortableSleep(60_000, ctrl.signal);
+    ctrl.abort();
+    await p;
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+
+  it('уже отменённый сигнал: без слушателя и без ожидания', async () => {
+    const { ctrl, add } = spySignal();
+    ctrl.abort();
+    await abortableSleep(60_000, ctrl.signal);
+    expect(add).not.toHaveBeenCalled();
   });
 });
 

@@ -1,4 +1,10 @@
-import type { Reading, ReadingStreamEvent, StreamError } from '@ezokot/contracts';
+import {
+  StreamDelta,
+  StreamDone,
+  StreamError,
+  type Reading,
+  type ReadingStreamEvent,
+} from '@ezokot/contracts';
 import { useEffect, useReducer } from 'react';
 import { api, ApiRequestError, parseApiError, type ApiClient } from './client';
 
@@ -52,7 +58,14 @@ export function createSseParser(onMessage: (msg: SseMessage) => void) {
   };
 }
 
-/** SSE-сообщение → типизированное событие потока reading. Незнакомые события и битый JSON → null. */
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/**
+ * SSE-сообщение → типизированное событие потока reading. Данные проверяются схемами контрактов
+ * (`StreamDelta`, `StreamDone`, `StreamError`): незнакомые события, битый JSON и данные не по
+ * схеме → null (событие пропускается).
+ */
 export function toStreamEvent(msg: SseMessage): ReadingStreamEvent | null {
   let data: unknown;
   try {
@@ -60,14 +73,22 @@ export function toStreamEvent(msg: SseMessage): ReadingStreamEvent | null {
   } catch {
     return null;
   }
-  if (typeof data !== 'object' || data === null) return null;
   switch (msg.event) {
     case 'cards':
     case 'input':
-    case 'delta':
-    case 'done':
-    case 'error':
-      return { event: msg.event, data } as ReadingStreamEvent;
+      return isRecord(data) ? { event: msg.event, data } : null;
+    case 'delta': {
+      const r = StreamDelta.safeParse(data);
+      return r.success ? { event: 'delta', data: r.data } : null;
+    }
+    case 'done': {
+      const r = StreamDone.safeParse(data);
+      return r.success ? { event: 'done', data: r.data } : null;
+    }
+    case 'error': {
+      const r = StreamError.safeParse(data);
+      return r.success ? { event: 'error', data: r.data } : null;
+    }
     default:
       return null;
   }
@@ -93,13 +114,19 @@ export interface StreamOptions {
 
 const defaultBackoff = (attempt: number) => Math.min(1000 * 2 ** (attempt - 1), 8000);
 
-function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
+/** Пауза, которую прерывает abort. Слушатель снимается и по таймауту, и после abort. */
+export function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
-    const t = setTimeout(resolve, ms);
-    signal.addEventListener('abort', () => {
+    if (signal.aborted) return resolve();
+    const onAbort = () => {
       clearTimeout(t);
       resolve();
-    });
+    };
+    const t = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal.addEventListener('abort', onAbort, { once: true });
   });
 }
 
