@@ -14,6 +14,7 @@ import { upsertUser } from '../modules/users/users';
 import { telegramPaymentsApi, type PaymentsApi } from '../modules/payments/api';
 import { notifyAdmins, type AdminDeps } from './admin';
 import { registerAdminCommands } from './adminCommands';
+import { describeBotError } from './errors';
 import { registerPaymentHandlers } from './payments';
 import { telegramPushApi } from './push';
 import {
@@ -75,12 +76,9 @@ export function createBot(deps: BotDeps) {
   const payments = deps.payments ?? telegramPaymentsApi(bot.api);
 
   bot.catch((err) => {
-    // В логи только id апдейта и тип ошибки: тексты сообщений — персданные.
+    // В логи id апдейта и ответ Bot API, без payload: тексты сообщений — персданные.
     logger.error(
-      {
-        updateId: err.ctx.update.update_id,
-        err: err.error instanceof Error ? err.error.name : 'unknown',
-      },
+      { updateId: err.ctx.update.update_id, ...describeBotError(err.error) },
       'bot handler failed',
     );
   });

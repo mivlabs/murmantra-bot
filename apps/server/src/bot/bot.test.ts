@@ -1,4 +1,5 @@
 import { eq } from 'drizzle-orm';
+import { BotError, GrammyError, HttpError } from 'grammy';
 import pino from 'pino';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../app';
@@ -15,6 +16,7 @@ import {
 } from '../db/schema';
 import { setupTestDb } from '../test/db';
 import { isAdmin, notifyAdmins } from './admin';
+import { describeBotError } from './errors';
 import { createBot, webAppUrl } from './index';
 import { classifySendError } from './push';
 import { ALLOWED_UPDATES, BOT_COMMANDS, setupBot } from './setup';
@@ -36,15 +38,26 @@ type ApiAnswer =
   | { ok: true; result: never }
   | { ok: false; error_code: number; description: string; parameters?: { retry_after?: number } };
 
+/** Логгер, который складывает записи в массив: проверяем, что попало в лог. */
+function captureLogger() {
+  const lines: Record<string, unknown>[] = [];
+  const log = pino(
+    { level: 'info' },
+    { write: (line: string) => void lines.push(JSON.parse(line) as Record<string, unknown>) },
+  );
+  return { log, lines };
+}
+
 function makeBot(
   adminIds: number[] = [ADMIN_ID],
   answer?: (method: string) => ApiAnswer | undefined,
+  opts: { logger?: pino.Logger; publicUrl?: string } = {},
 ) {
   const { bot, notify, push } = createBot({
     db: t.db,
-    logger,
+    logger: opts.logger ?? logger,
     token: '123456:TEST',
-    publicUrl: PUBLIC_URL,
+    publicUrl: opts.publicUrl ?? PUBLIC_URL,
     adminIds,
     botInfo: {
       id: 123456,
@@ -460,5 +473,57 @@ describe('пуши: /stop, /start и Bot API', () => {
     });
     expect(await push.send(1, 't', btn)).toEqual({ ok: false, reason: 'error' });
     expect(classifySendError(new Error('network'))).toEqual({ ok: false, reason: 'error' });
+  });
+});
+
+describe('ошибки Bot API в логе', () => {
+  it('describeBotError: GrammyError → method, code, description; без payload', () => {
+    const err = new GrammyError(
+      "Call to 'sendMessage' failed!",
+      { ok: false, error_code: 400, description: 'Bad Request: BUTTON_TYPE_INVALID' },
+      'sendMessage',
+      { chat_id: 1, text: 'секретный текст' },
+    );
+    expect(describeBotError(err)).toEqual({
+      err: 'GrammyError',
+      method: 'sendMessage',
+      errorCode: 400,
+      description: 'Bad Request: BUTTON_TYPE_INVALID',
+    });
+  });
+
+  it('describeBotError: HttpError → только сообщение, без вложенной ошибки', () => {
+    const inner = new Error('connect to https://api.telegram.org/bot123456:TEST/sendMessage');
+    const err = new HttpError("Network request for 'sendMessage' failed!", inner);
+    const out = describeBotError(err);
+    expect(out).toEqual({ err: 'HttpError', message: "Network request for 'sendMessage' failed!" });
+    expect(JSON.stringify(out)).not.toContain('123456:TEST');
+  });
+
+  it('bot.catch пишет ответ Telegram, но не текст сообщения и не токен', async () => {
+    const { log, lines } = captureLogger();
+    const { bot } = makeBot(
+      [ADMIN_ID],
+      (m) =>
+        m === 'sendMessage'
+          ? { ok: false, error_code: 400, description: 'Bad Request: chat not found' }
+          : undefined,
+      { logger: log },
+    );
+    // Как в цикле polling (Bot.handleUpdates): BotError уходит в обработчик из bot.catch.
+    await bot.handleUpdate(messageUpdate('/help')).catch((e: unknown) => {
+      if (!(e instanceof BotError)) throw e;
+      return bot.errorHandler(e);
+    });
+    const rec = lines.find((l) => l.msg === 'bot handler failed');
+    expect(rec).toMatchObject({
+      err: 'GrammyError',
+      method: 'sendMessage',
+      errorCode: 400,
+      description: 'Bad Request: chat not found',
+    });
+    const dump = JSON.stringify(lines);
+    expect(dump).not.toContain('123456:TEST');
+    expect(dump).not.toContain('Маша');
   });
 });
