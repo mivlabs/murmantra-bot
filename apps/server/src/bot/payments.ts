@@ -16,8 +16,8 @@ export interface PaymentHandlersDeps {
   db: Db;
   logger: Logger;
   api: PaymentsApi;
-  /** Mini App для кнопки «вернуться». */
-  appUrl: string;
+  /** Mini App для кнопки «вернуться»; null — без кнопки (PUBLIC_URL не https). */
+  appUrl: string | null;
   notify: (text: string) => Promise<number>;
   /** Сколько ждать проверку до ответа `ok=false`. Telegram даёт 10 секунд. */
   preCheckoutTimeoutMs?: number;
@@ -127,8 +127,9 @@ export function registerPaymentHandlers(bot: Bot, deps: PaymentHandlersDeps): vo
     }
 
     logger.info({ userId, orderId: res.orderId, sku: res.sku }, 'payment fulfilled');
-    await ctx.reply(PAYMENT_DONE, {
-      reply_markup: new InlineKeyboard().webApp(OPEN_APP, deps.appUrl),
-    });
+    await ctx.reply(
+      PAYMENT_DONE,
+      deps.appUrl ? { reply_markup: new InlineKeyboard().webApp(OPEN_APP, deps.appUrl) } : {},
+    );
   });
 }

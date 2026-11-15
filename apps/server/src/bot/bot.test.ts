@@ -527,3 +527,47 @@ describe('ошибки Bot API в логе', () => {
     expect(dump).not.toContain('Маша');
   });
 });
+
+describe('PUBLIC_URL не https (локальный dev)', () => {
+  const HTTP_URL = 'http://localhost:3000';
+
+  it('warn пишется один раз при создании бота; с https warn нет', () => {
+    const http = captureLogger();
+    makeBot([ADMIN_ID], undefined, { logger: http.log, publicUrl: HTTP_URL });
+    expect(http.lines.filter((l) => l.level === 40)).toHaveLength(1);
+
+    const https = captureLogger();
+    makeBot([ADMIN_ID], undefined, { logger: https.log });
+    expect(https.lines.filter((l) => l.level === 40)).toHaveLength(0);
+  });
+
+  it('/start и /help отвечают текстом без web_app-кнопки', async () => {
+    const { log, lines } = captureLogger();
+    const { bot, calls } = makeBot([ADMIN_ID], undefined, { logger: log, publicUrl: HTTP_URL });
+    await bot.handleUpdate(messageUpdate('/start ref_ABC'));
+    await bot.handleUpdate(messageUpdate('/help'));
+    const msgs = sent(calls);
+    expect(msgs).toHaveLength(2);
+    for (const m of msgs) {
+      expect(m.payload.text).toBeTruthy();
+      expect(m.payload.reply_markup).toBeUndefined();
+    }
+    expect(lines.filter((l) => l.level === 40)).toHaveLength(1);
+  });
+
+  it('push.send уходит без кнопки', async () => {
+    const { push, calls } = makeBot([ADMIN_ID], undefined, { publicUrl: HTTP_URL });
+    const res = await push.send(USER_ID, 'Доброе утро', {
+      text: 'Открыть карту дня',
+      startParam: 'push_20261110',
+    });
+    expect(res).toEqual({ ok: true });
+    expect(sent(calls)[0]!.payload.reply_markup).toBeUndefined();
+  });
+
+  it('с https /start по-прежнему даёт web_app-кнопку', async () => {
+    const { bot, calls } = makeBot();
+    await bot.handleUpdate(messageUpdate('/start'));
+    expect(JSON.stringify(sent(calls)[0]!.payload.reply_markup)).toContain('web_app');
+  });
+});

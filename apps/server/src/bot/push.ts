@@ -13,18 +13,24 @@ export function classifySendError(err: unknown): PushResult {
   return { ok: false, reason: 'error' };
 }
 
-/** Пуш через `sendMessage` с кнопкой web_app (`webAppUrl` ставит `tgWebAppStartParam`). */
+/**
+ * Пуш через `sendMessage` с кнопкой web_app (`webAppUrl` ставит `tgWebAppStartParam`).
+ * `url` вернул null (PUBLIC_URL не https): пуш уходит без кнопки.
+ */
 export function telegramPushApi(
   api: Pick<Api, 'sendMessage'>,
-  url: (startParam: string) => string,
+  url: (startParam: string) => string | null,
   logger: Logger,
 ): PushApi {
   return {
     async send(userId, text, button) {
       try {
-        await api.sendMessage(userId, text, {
-          reply_markup: new InlineKeyboard().webApp(button.text, url(button.startParam)),
-        });
+        const appUrl = url(button.startParam);
+        await api.sendMessage(
+          userId,
+          text,
+          appUrl ? { reply_markup: new InlineKeyboard().webApp(button.text, appUrl) } : {},
+        );
         return { ok: true };
       } catch (err) {
         const res = classifySendError(err);

@@ -62,9 +62,28 @@ export function webAppUrl(publicUrl: string, payload?: string): string {
 
 const openAppKeyboard = (url: string) => new InlineKeyboard().webApp(OPEN_APP, url);
 
+/** Telegram принимает web_app-кнопки только с https (локально PUBLIC_URL бывает http). */
+export const isHttpsUrl = (url: string) => new URL(url).protocol === 'https:';
+
 export function createBot(deps: BotDeps) {
   const { db, logger, publicUrl } = deps;
   const bot = new Bot(deps.token, deps.botInfo ? { botInfo: deps.botInfo } : undefined);
+
+  // Без https Telegram отклоняет сообщение с web_app-кнопкой целиком (400), и бот молчит.
+  // Тогда шлём сообщения без кнопки. В production PUBLIC_URL всегда https (config.ts).
+  const webAppEnabled = isHttpsUrl(publicUrl);
+  if (!webAppEnabled) {
+    logger.warn(
+      { publicUrl },
+      'PUBLIC_URL не https: кнопки Mini App в сообщениях бота отключены (нужен туннель, см. docs/deploy.md)',
+    );
+  }
+  /** URL Mini App для кнопки или null, если кнопку слать нельзя. */
+  const appUrl = (payload?: string) => (webAppEnabled ? webAppUrl(publicUrl, payload) : null);
+  const openAppMarkup = (payload?: string) => {
+    const url = appUrl(payload);
+    return url ? { reply_markup: openAppKeyboard(url) } : {};
+  };
 
   const adminDeps = (): AdminDeps => ({
     db,
@@ -89,9 +108,7 @@ export function createBot(deps: BotDeps) {
         await bot.api.sendMessage(
           userId,
           text,
-          button
-            ? { reply_markup: openAppKeyboard(webAppUrl(publicUrl, button.startParam)) }
-            : undefined,
+          button ? openAppMarkup(button.startParam) : undefined,
         );
         return true;
       } catch (err) {
@@ -171,14 +188,10 @@ export function createBot(deps: BotDeps) {
         validPayload,
       );
     }
-    await ctx.reply(WELCOME(from.first_name), {
-      reply_markup: openAppKeyboard(webAppUrl(publicUrl, validPayload)),
-    });
+    await ctx.reply(WELCOME(from.first_name), openAppMarkup(validPayload));
   });
 
-  priv.command('help', (ctx) =>
-    ctx.reply(HELP, { reply_markup: openAppKeyboard(webAppUrl(publicUrl)) }),
-  );
+  priv.command('help', (ctx) => ctx.reply(HELP, openAppMarkup()));
 
   // Выключить утренние пуши (2.10). Включить обратно: переключатель в настройках.
   priv.command('stop', async (ctx) => {
@@ -235,7 +248,7 @@ export function createBot(deps: BotDeps) {
     db,
     logger,
     api: payments,
-    appUrl: webAppUrl(publicUrl),
+    appUrl: appUrl(),
     notify,
     ...(deps.preCheckoutTimeoutMs ? { preCheckoutTimeoutMs: deps.preCheckoutTimeoutMs } : {}),
   });
@@ -249,7 +262,7 @@ export function createBot(deps: BotDeps) {
 
   const push = telegramPushApi(
     { sendMessage: (...args) => bot.api.sendMessage(...args) },
-    (startParam) => webAppUrl(publicUrl, startParam),
+    (startParam) => appUrl(startParam),
     logger,
   );
 
