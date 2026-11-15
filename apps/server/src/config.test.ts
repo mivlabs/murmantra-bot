@@ -45,7 +45,7 @@ describe('parseConfig', () => {
   });
 
   it('в production требует BOT_TOKEN и BOT_WEBHOOK_SECRET', () => {
-    const prod = { ...base, NODE_ENV: 'production' };
+    const prod = { ...base, NODE_ENV: 'production', PUBLIC_URL: 'https://ezokot.example.com' };
     expect(() => parseConfig(prod)).toThrow(/BOT_TOKEN/);
     expect(() => parseConfig({ ...prod, BOT_TOKEN: 't' })).toThrow(/BOT_WEBHOOK_SECRET/);
     expect(parseConfig({ ...prod, BOT_TOKEN: 't', BOT_WEBHOOK_SECRET: 's' }).BOT_TOKEN).toBe('t');
@@ -56,11 +56,34 @@ describe('parseConfig', () => {
       parseConfig({ ...base, NODE_ENV: 'production', BOT_TOKEN: 't', BOT_MODE: 'polling' }),
     ).toThrow(/BOT_MODE/);
   });
+
+  it('в production PUBLIC_URL только https (в том числе по умолчанию http://localhost)', () => {
+    const prod = { ...base, NODE_ENV: 'production', BOT_TOKEN: 't', BOT_WEBHOOK_SECRET: 's' };
+    expect(() => parseConfig(prod)).toThrow(/PUBLIC_URL: в production нужен https/);
+    expect(() => parseConfig({ ...prod, PUBLIC_URL: 'http://ezokot.example.com' })).toThrow(
+      /PUBLIC_URL/,
+    );
+    expect(parseConfig({ ...prod, PUBLIC_URL: 'https://ezokot.example.com' }).PUBLIC_URL).toBe(
+      'https://ezokot.example.com',
+    );
+  });
+
+  it('в development PUBLIC_URL может быть http', () => {
+    expect(parseConfig({ ...base, PUBLIC_URL: 'http://localhost:3000' }).PUBLIC_URL).toBe(
+      'http://localhost:3000',
+    );
+  });
 });
 
 describe('pushCronEnabled', () => {
   it('по умолчанию on только в production, PUSH_CRON переопределяет', () => {
-    const prod = { ...base, NODE_ENV: 'production', BOT_TOKEN: 't', BOT_WEBHOOK_SECRET: 's' };
+    const prod = {
+      ...base,
+      NODE_ENV: 'production',
+      BOT_TOKEN: 't',
+      BOT_WEBHOOK_SECRET: 's',
+      PUBLIC_URL: 'https://ezokot.example.com',
+    };
     expect(pushCronEnabled(parseConfig(base))).toBe(false);
     expect(pushCronEnabled(parseConfig({ ...base, PUSH_CRON: '' }))).toBe(false);
     expect(pushCronEnabled(parseConfig(prod))).toBe(true);

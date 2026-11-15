@@ -76,6 +76,10 @@ const envSchema = z
           message: 'обязателен в production для режима webhook',
         });
       }
+      // Mini App, web_app-кнопки и вебхук Telegram работают только по https.
+      if (new URL(env.PUBLIC_URL).protocol !== 'https:') {
+        ctx.addIssue({ code: 'custom', path: ['PUBLIC_URL'], message: 'в production нужен https' });
+      }
       if (env.BOT_MODE === 'polling') {
         ctx.addIssue({ code: 'custom', path: ['BOT_MODE'], message: 'polling только для dev' });
       }
