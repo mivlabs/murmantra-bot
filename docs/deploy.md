@@ -21,7 +21,7 @@
 | `DATABASE_URL` | Add Reference → Postgres → `DATABASE_URL` (вида `${{Postgres.DATABASE_URL}}`) |
 | `BOT_TOKEN` | токен @ezokot_bot из BotFather |
 | `BOT_WEBHOOK_SECRET` | случайная строка: `node -e "console.log(require('crypto').randomBytes(24).toString('hex'))"` |
-| `PUBLIC_URL` | https-домен сервиса, см. шаг 4 |
+| `PUBLIC_URL` | https-домен сервиса, см. шаг 4. В production только https, без него сервер не стартует |
 | `STORAGE_DIR` | `/data` |
 | `ADMIN_TELEGRAM_IDS` | твой Telegram id (несколько через запятую) |
 | `ANTHROPIC_API_KEY` | пока не нужен, понадобится со среза 08 |
@@ -60,17 +60,35 @@ railway run pnpm -F server bot:setup
 Приёмка на телефоне: открой ссылку, должно быть «Эзокот скоро», «Привет, <твоё имя>!» и строка `auth: ok, id <твой id>`. Если `auth: ошибка 401`, проверь `BOT_TOKEN` (должен быть токен именно этого бота). Если открываешь в браузере вне Telegram, имени и auth не будет, это ожидаемо.
 
 ## 8. Локальная разработка с dev-ботом
-1. @BotFather → `/newbot` → `@ezokot_dev_bot`, токен в локальный `.env` как `BOT_TOKEN`.
-2. Мини-приложению нужен https. Установи `cloudflared` и подними туннель на порт сервера:
+Боевой бот локально не запускаем: только отдельный dev-бот.
+
+1. @BotFather → `/newbot` → `@ezokot_dev_bot`. Его токен в локальный `.env` как `BOT_TOKEN`.
+2. В `.env`: `NODE_ENV=development`, `BOT_MODE=polling`. Бот сам забирает апдейты через `getUpdates`, вебхук и туннель ему не нужны. При старте grammY снимает вебхук dev-бота, если он был. `pnpm -F server bot:setup` локально не запускай: он ставит вебхук.
+3. `docker compose up -d postgres`, `pnpm -F server db:migrate`, `pnpm -F server dev` (сервер на `PORT`, по умолчанию 3000). Можно писать боту `/start`.
+
+На этом шаге `PUBLIC_URL` ещё `http://localhost:3000`. Telegram принимает кнопки Mini App только с https, поэтому бот отвечает **без кнопки «Открыть»** и при старте один раз пишет в лог warn `PUBLIC_URL не https`. Это нормально. Чтобы открыть Mini App из Telegram, нужен https-туннель.
+
+### Mini App через туннель
+Туннель нужен на тот порт, который отдаёт фронт:
+
+| Как запущен фронт | Порт для туннеля |
+|---|---|
+| `pnpm -F @ezokot/web-app dev`: Vite с hot reload, проксирует `/api` и `/share` на сервер | **5173** (порт Vite по умолчанию) |
+| `pnpm -F @ezokot/web-app build`, статику раздаёт сам сервер | **3000** (`PORT` сервера) |
+
+Сервер (`pnpm -F server dev`) нужен в обоих случаях.
+
+1. Поставь `cloudflared` (`brew install cloudflared`) и подними туннель, например для Vite:
    ```
-   cloudflared tunnel --url http://localhost:3000
+   cloudflared tunnel --url http://localhost:5173
    ```
-   Адрес `https://….trycloudflare.com` положи в `.env` как `PUBLIC_URL`.
-3. Для dev-бота проще всего long polling: в `.env` `BOT_MODE=polling` (вебхук и туннель боту тогда не нужны, туннель только для Mini App).
-4. `docker compose up -d postgres`, `pnpm -F server db:migrate`, `pnpm -F @ezokot/web-app dev` (Vite проксирует `/api` на сервер) или `pnpm -F @ezokot/web-app build` и `pnpm -F server dev`, чтобы сервер раздавал собранную статику.
-5. У dev-бота в @BotFather: `/newapp` с URL туннеля. Туннель меняет адрес при перезапуске, URL придётся обновить (`/myapps` → Edit Web App URL).
+2. Адрес `https://….trycloudflare.com` положи в `.env` как `PUBLIC_URL` (без слеша в конце) и перезапусти сервер. Кнопки «Открыть» в сообщениях бота появятся, по этому же адресу строятся ссылки на картинки шеринга.
+3. У dev-бота в @BotFather: `/newapp` с тем же URL, short name, например, `app`. Ссылку `https://t.me/ezokot_dev_bot/app` положи в `MINI_APP_LINK`, иначе приглашения поведут в боевого бота.
+4. Быстрый туннель меняет адрес при каждом перезапуске. Тогда обнови `PUBLIC_URL` и URL в BotFather (`/myapps` → Edit Web App URL).
 
 Для проверки в обычном браузере без Telegram: `NODE_ENV=development` и `DEV_AUTH_USER_ID=<любой id>`.
+
+Если бот не отвечает, смотри в логе `bot handler failed`: там `method`, `errorCode` и `description` из ответа Telegram.
 
 ## 9. Логи
 - Railway → сервис → **Deployments** → нужный деплой → **View logs** (или вкладка Logs).
