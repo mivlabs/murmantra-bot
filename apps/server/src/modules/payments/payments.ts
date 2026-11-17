@@ -119,7 +119,7 @@ export interface PreCheckoutInput {
 export type PreCheckoutResult = { ok: true } | { ok: false; message: string };
 
 export const PRE_CHECKOUT_ERRORS = {
-  notFound: 'Не нашла этот заказ. Вернись в приложение и открой оплату ещё раз.',
+  notFound: 'Такого заказа нет. Вернись в приложение и открой оплату ещё раз.',
   notPayable: 'Этот заказ уже оплачен или закрыт. Вернись в приложение и открой оплату заново.',
   expired: 'Ссылка на оплату устарела. Вернись в приложение и открой оплату заново.',
   wrongUser: 'Этот заказ создан не для тебя. Открой оплату из своего приложения.',

@@ -371,7 +371,7 @@ export async function getMemberPair(db: DbOrTx, userId: number, pairId: string):
         or(eq(compatPairs.userA, userId), eq(compatPairs.userB, userId)),
       ),
     );
-  if (!pair) throw new AppError('not_found', 'Не нашла такую пару', 404);
+  if (!pair) throw new AppError('not_found', 'Такой пары нет', 404);
   return pair;
 }
 

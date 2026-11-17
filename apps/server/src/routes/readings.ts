@@ -35,7 +35,7 @@ const readingId = z.uuid();
 function parseId(raw: string): string {
   const r = readingId.safeParse(raw);
   // Кривой id отвечает так же, как несуществующий.
-  if (!r.success) throw new AppError('not_found', 'Не нашла такой расклад', 404);
+  if (!r.success) throw new AppError('not_found', 'Такого расклада нет', 404);
   return r.data;
 }
 

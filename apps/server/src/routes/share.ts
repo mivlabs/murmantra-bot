@@ -19,7 +19,7 @@ export function shareApiRoutes(deps: ShareRoutesDeps) {
   r.post('/share/:reading_id', async (c) => {
     const id = readingId.safeParse(c.req.param('reading_id'));
     // Кривой id отвечает так же, как несуществующий и чужой.
-    if (!id.success) throw new AppError('not_found', 'Не нашла такой расклад', 404);
+    if (!id.success) throw new AppError('not_found', 'Такого расклада нет', 404);
     return c.json(await shareReading({ ...deps, logger: c.var.log }, c.var.user, id.data));
   });
   return r;

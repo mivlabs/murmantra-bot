@@ -112,7 +112,7 @@ describe('экран пары', () => {
 
   it('чужая пара: понятный 404', async () => {
     const { ApiRequestError } = await import('../../api/client');
-    api.compatPair.mockRejectedValue(new ApiRequestError(404, 'not_found', 'Не нашла такую пару'));
+    api.compatPair.mockRejectedValue(new ApiRequestError(404, 'not_found', 'Такой пары нет'));
     renderPair();
     expect(await screen.findByText('Пара не найдена')).toBeTruthy();
   });

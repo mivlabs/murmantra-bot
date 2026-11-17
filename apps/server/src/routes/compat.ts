@@ -39,7 +39,7 @@ export function compatRoutes(deps: CompatRoutesDeps) {
 
   r.get('/compat/:pair_id', async (c) => {
     const id = pairId.safeParse(c.req.param('pair_id'));
-    if (!id.success) throw new AppError('not_found', 'Не нашла такую пару', 404);
+    if (!id.success) throw new AppError('not_found', 'Такой пары нет', 404);
     return c.json(await getPairView(deps.db, c.var.user, id.data));
   });
 

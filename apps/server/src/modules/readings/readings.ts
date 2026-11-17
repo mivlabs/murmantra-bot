@@ -191,7 +191,7 @@ export async function getOwnReading(db: DbOrTx, userId: number, id: string): Pro
     .from(readings)
     .where(and(eq(readings.id, id), accessible(userId)));
   // Чужой reading отдаёт тот же 404, что и несуществующий: не подтверждаем наличие id.
-  if (!row) throw new AppError('not_found', 'Не нашла такой расклад', 404);
+  if (!row) throw new AppError('not_found', 'Такого расклада нет', 404);
   return row;
 }
 
@@ -202,7 +202,7 @@ export async function getOwnReadingView(db: DbOrTx, userId: number, id: string):
     .from(readings)
     .leftJoin(questions, eq(questions.id, readings.questionId))
     .where(and(eq(readings.id, id), accessible(userId)));
-  if (!row) throw new AppError('not_found', 'Не нашла такой расклад', 404);
+  if (!row) throw new AppError('not_found', 'Такого расклада нет', 404);
   return toReadingView(row.r, row.question);
 }
 
@@ -317,7 +317,7 @@ async function loadQuestion(db: DbOrTx, userId: number, id: string) {
     })
     .from(questions)
     .where(and(eq(questions.id, id), eq(questions.userId, userId)));
-  if (!q) throw new AppError('not_found', 'Не нашла такой вопрос', 404);
+  if (!q) throw new AppError('not_found', 'Такого вопроса нет', 404);
   return {
     id: q.id,
     normalized: q.normalized,

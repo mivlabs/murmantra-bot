@@ -43,5 +43,5 @@ export function onError(err: Error, c: Context<AppEnv>) {
 }
 
 export function onNotFound(c: Context<AppEnv>) {
-  return c.json(errorBody('not_found', 'Не нашла такого'), 404);
+  return c.json(errorBody('not_found', 'Такого здесь нет'), 404);
 }

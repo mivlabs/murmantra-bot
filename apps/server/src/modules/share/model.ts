@@ -1,47 +1,54 @@
 import type { StreamChart } from '@ezokot/contracts';
 import { ReadingOutput } from '@ezokot/contracts';
 import {
+  buildAlmanac,
   buildPortrait,
   compatFromPoints,
   getCard,
   getMatrixArcana,
+  MONTHS_GENITIVE_RU,
   type Matrix,
+  type MatrixArcana,
 } from '@ezokot/core';
 import { followupInputSchema, matrixInputSchema, tarotInputSchema } from '../readings/compute';
 import { horaryChartView, horaryInputSchema } from '../readings/horary';
 import { cleanText, clamp, nameText, quoteText } from './text';
 
 /**
- * Что рисуем на карточке для сторис. Собирается из готового reading (pure, без БД), подписи по
- * решению 04.11 в design-direction: «карта дня · Мир», «мой расклад · Луна», «мой аркан ·
- * Император», «ответ звёзд · скорее да». Кот не рассказчик: никаких «кот говорит».
+ * Что рисуем на карточке для сторис. Собирается из готового reading (pure, без БД). Карточка
+ * это листок календаря: вверху полоса («Ноябрь / Вторник», «Мой расклад / 17 ноября»), в центре
+ * карта, вердикт или колесо, внизу фраза. Текст вопроса в модель не попадает: сторис публична.
  */
-export type ShareTemplate = 'single' | 'spread' | 'portrait' | 'horary' | 'compat';
+export type ShareTemplate = 'leaf' | 'verdict' | 'spread' | 'portrait' | 'horary' | 'compat';
 
 export interface ShareCard {
   cardId: string;
   name: string;
   reversed?: boolean;
-  /** Подпись под мини-картой (роль энергии в портрете). */
-  caption?: string;
+  /** Файл гравюры, если он не совпадает с id карты (арканы матрицы 8, 11, 22). */
+  artId?: string;
 }
 
 export interface ShareCardModel {
   template: ShareTemplate;
-  /** Подпись капсом над заголовком. */
+  /** Подпись к сторис и мелкая подпись на карточке: «карта дня», «мой расклад». */
   label: string;
-  /** Крупный заголовок: название карты, вердикт. */
+  /** Главное слово карточки: название карты, вердикт. */
   title: string;
-  /** Строка под заголовком (срок хорара, перевёрнутая карта). */
+  /** Строка под заголовком (срок хорара, «перевёрнутая»). */
   subtitle?: string;
   /** Цитата ≤ 120 символов. */
   quote: string;
-  /** id карты, чей арт идёт фоном; null: фон бренда. */
-  background: string | null;
+  /** Полоса вверху листка: слева и справа. */
+  bar: [string, string];
+  /** Листок дня: число месяца крупно. */
+  day?: number;
+  /** Красный день календаря: число и полоса киноварью. */
+  red?: boolean;
   cards?: ShareCard[];
   wheel?: StreamChart;
   names?: [string, string];
-  /** Подпись-ссылка внизу (`t.me/ezokot_bot/app`). */
+  /** Адрес внизу листка (`t.me/ezokot_bot/app`). */
   link: string;
 }
 
@@ -57,16 +64,56 @@ const HORARY_TITLES: Record<string, string> = {
   no: 'Скорее нет',
   unclear: 'Пока рано',
 };
-/** Фон хорара, как в концепте v6 (`storyArt = '17-star'`). */
-export const HORARY_BACKGROUND = 'major-17-star';
 
-const cardName = (id: string) => {
+const ROMAN: readonly [number, string][] = [
+  [10, 'X'],
+  [9, 'IX'],
+  [5, 'V'],
+  [4, 'IV'],
+  [1, 'I'],
+];
+/** Римская цифра аркана (0 остаётся «0»). */
+export function roman(n: number): string {
+  if (n <= 0) return '0';
+  let rest = n;
+  let out = '';
+  for (const [value, sym] of ROMAN) {
+    while (rest >= value) {
+      out += sym;
+      rest -= value;
+    }
+  }
+  return out;
+}
+
+const cardInfo = (id: string): { name: string; roman: string } => {
   try {
-    return getCard(id).name_ru;
+    const c = getCard(id);
+    return { name: c.name_ru, roman: c.arcana === 'major' ? roman(c.rank) : '' };
   } catch {
-    return 'Карта';
+    return { name: 'Карта', roman: '' };
   }
 };
+
+/** В матрице 8 это Справедливость, 11 это Сила, 22 это Шут: у них гравюра с номером матрицы. */
+const MATRIX_ART: Readonly<Record<number, string>> = {
+  8: 'matrix-08-justice',
+  11: 'matrix-11-strength',
+  22: 'matrix-22-fool',
+};
+const arcanaCard = (a: MatrixArcana): ShareCard => {
+  const artId = MATRIX_ART[a.number];
+  return { cardId: a.card_id, name: a.name_ru, ...(artId ? { artId } : {}) };
+};
+
+const cap = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
+
+/** «17 ноября» по ISO-дате; не дата → пустая строка. */
+function dateLabel(date: string | undefined): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date ?? '');
+  if (!m) return '';
+  return `${Number(m[3])} ${MONTHS_GENITIVE_RU[Number(m[2]) - 1] ?? ''}`.trim();
+}
 
 /**
  * Фраза, если в ответе нет ни цитаты, ни совета. Первый абзац не берём: в нём бывает личное
@@ -81,12 +128,18 @@ function quoteOf(output: ReadingOutput): string {
 /** Модель карточки; null: reading ещё не готов или вид не шарится. */
 export function buildShareModel(
   src: ShareSource,
-  extra: { link: string; names?: [string | null, string | null] },
+  extra: {
+    link: string;
+    names?: [string | null, string | null];
+    /** Местная дата reading (`YYYY-MM-DD`): правая подпись полосы и число листка дня. */
+    date?: string;
+  },
 ): ShareCardModel | null {
   const parsed = ReadingOutput.safeParse(src.output);
   if (!parsed.success) return null;
   const output = parsed.data;
   const quote = quoteOf(output);
+  const when = dateLabel(extra.date);
   const base = { quote, link: extra.link };
 
   switch (src.kind) {
@@ -96,26 +149,30 @@ export function buildShareModel(
       if (!inp.success) return null;
       const c = inp.data.cards[0];
       if (!c) return null;
-      const name = cardName(c.cardId);
-      const card = { cardId: c.cardId, name, reversed: c.reversed };
+      const info = cardInfo(c.cardId);
+      const card = { cardId: c.cardId, name: info.name, reversed: c.reversed };
       if (src.kind === 'daily_card') {
+        // Листок дня: дата из самого расклада (сутки пользователя), иначе переданная.
+        const date = dateLabel(inp.data.local_date) ? inp.data.local_date : extra.date;
+        const a = date && dateLabel(date) ? buildAlmanac(date) : null;
         return {
           ...base,
-          template: 'single',
+          template: 'leaf',
           label: 'карта дня',
-          title: name,
-          ...(c.reversed ? { subtitle: 'перевёрнутая' } : {}),
-          background: c.cardId,
+          title: info.name,
+          subtitle: [info.roman, c.reversed ? 'перевёрнутая' : ''].filter(Boolean).join(' · '),
+          bar: a ? [cap(a.month_ru), cap(a.weekday_ru)] : ['Листок дня', ''],
+          ...(a ? { day: a.day, red: a.red } : {}),
           cards: [card],
         };
       }
       const verdict = output.verdict ?? inp.data.verdict ?? 'maybe';
       return {
         ...base,
-        template: 'single',
-        label: `да или нет · ${name}`,
+        template: 'verdict',
+        label: `одна карта · ${info.name}`,
         title: YESNO_TITLES[verdict] ?? 'Может быть',
-        background: c.cardId,
+        bar: ['Одна карта', when],
         cards: [card],
       };
     }
@@ -130,7 +187,7 @@ export function buildShareModel(
       if (!inp.success) return null;
       const cards = inp.data.cards.slice(0, 5).map((c) => ({
         cardId: c.cardId,
-        name: cardName(c.cardId),
+        name: cardInfo(c.cardId).name,
         reversed: c.reversed,
       }));
       const last = cards[cards.length - 1];
@@ -140,7 +197,7 @@ export function buildShareModel(
         template: 'spread',
         label: 'мой расклад',
         title: last.name,
-        background: last.cardId,
+        bar: ['Мой расклад', when],
         cards,
       };
     }
@@ -160,12 +217,8 @@ export function buildShareModel(
         template: 'portrait',
         label: 'мой аркан',
         title: personality.arcana.name_ru,
-        background: personality.arcana.card_id,
-        cards: energies.map((e) => ({
-          cardId: e.arcana.card_id,
-          name: e.arcana.name_ru,
-          caption: e.title.toLowerCase(),
-        })),
+        bar: ['Мой аркан', roman(personality.arcana.number)],
+        cards: energies.map((e) => arcanaCard(e.arcana)),
       };
     }
     case 'compat_teaser':
@@ -185,7 +238,8 @@ export function buildShareModel(
         label: 'наша пара',
         title: center.name_ru,
         subtitle: 'центр пары',
-        background: center.card_id,
+        bar: ['Наша пара', roman(center.number)],
+        cards: [arcanaCard(center)],
         names: [nameText(a, 'Я'), nameText(b, 'Ты')],
       };
     }
@@ -202,7 +256,7 @@ export function buildShareModel(
         label: 'ответ звёзд',
         title,
         ...(output.timing ? { subtitle: cleanText(output.timing.text_ru) } : {}),
-        background: HORARY_BACKGROUND,
+        bar: ['Ответ звёзд', when],
         ...(inp.success ? { wheel: horaryChartView(inp.data) } : {}),
       };
     }

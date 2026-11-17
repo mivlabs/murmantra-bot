@@ -8,6 +8,7 @@ import { pairDisplayNames } from '../compat/compat';
 import { refLink } from '../notify/links';
 import type { ShareApi } from '../notify/messenger';
 import { getOwnReading, type ReadingRow } from '../readings/readings';
+import { localDate } from '../readings/time';
 import { randomKey, type Storage } from '../storage/storage';
 import type { User } from '../users/users';
 import { createSemaphore, RENDER_CONCURRENCY, type RateLimiter, type Semaphore } from './limits';
@@ -63,7 +64,7 @@ export function createPreparedCache(ttlMs = PREPARED_TTL_MS, now: () => number =
 export type PreparedCache = ReturnType<typeof createPreparedCache>;
 
 /** Подпись виджета-ссылки в сторис (до 48 символов). Кот не рассказчик: без «спроси кота». */
-export const WIDGET_NAME = 'Задать вопрос';
+export const WIDGET_NAME = 'Оторвать свой листок';
 
 /** Один рендер на reading внутри процесса: двойной тап не рисует картинку дважды. */
 const inflight = new Map<string, Promise<string>>();
@@ -125,7 +126,11 @@ export async function getShareCard(
   const names = row.pairId ? await pairDisplayNames(deps.db, row.pairId) : undefined;
   const model = buildShareModel(
     { kind: row.kind, input: row.input, output: row.output },
-    { link: displayLink(deps.miniAppLink), ...(names ? { names } : {}) },
+    {
+      link: displayLink(deps.miniAppLink),
+      date: localDate(user.tz, row.createdAt),
+      ...(names ? { names } : {}),
+    },
   );
   if (!model) throw new AppError('conflict', 'Этим раскладом пока нельзя поделиться', 409);
   if (row.shareImageKey && (await deps.storage.has(row.shareImageKey))) {
@@ -161,7 +166,7 @@ export async function shareReading(
       id: `share_${Date.now().toString(36)}`,
       title: text,
       text: model.quote ? `${text}\n«${model.quote}»` : text,
-      buttonText: 'Открыть мурмантру',
+      buttonText: 'Открыть календарь',
       url: link,
       previewUrl: imageUrl,
     });

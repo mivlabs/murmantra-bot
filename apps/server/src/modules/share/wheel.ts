@@ -6,10 +6,11 @@ import type { StreamChart } from '@ezokot/contracts';
  * Сигнификаторы крупнее и цветом, применяющийся аспект между ними линией.
  */
 
-const INK = '#3A2F3D';
-const GOLD = '#9C7A3C';
-const ROSE = '#B46F82';
-const PAPER = '#FAF5EA';
+// Чернила, кобальт сигнификаторов и светлое поле листка (design-direction, «ЗАФИКСИРОВАНО 17.11»).
+const INK = '#17130F';
+const GOLD = '#17130F';
+const ROSE = '#2B43D3';
+const PAPER = '#FBF8F1';
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 

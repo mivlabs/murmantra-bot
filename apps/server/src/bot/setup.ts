@@ -3,7 +3,7 @@ import { webAppUrl } from './index';
 
 export const BOT_COMMANDS = [
   { command: 'start', description: 'Начать' },
-  { command: 'help', description: 'Что я умею' },
+  { command: 'help', description: 'Как устроен календарь' },
   { command: 'terms', description: 'Соглашение и дисклеймер' },
   { command: 'paysupport', description: 'Вопрос по оплате' },
   { command: 'stop', description: 'Выключить утренние сообщения' },

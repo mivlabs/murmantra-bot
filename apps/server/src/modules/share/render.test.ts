@@ -89,7 +89,6 @@ describe('renderShareCard', () => {
     const m = model('spread');
     const broken: ShareCardModel = {
       ...m,
-      background: 'major-99-missing',
       cards: (m.cards ?? []).map((c) => ({ ...c, cardId: 'major-99-missing' })),
     };
     const { png } = await renderShareCard(broken);
@@ -99,6 +98,7 @@ describe('renderShareCard', () => {
   it('карточка без дырок: эталон отличается от другого шаблона', () => {
     const a = PNG.sync.read(readFileSync(join(SNAP_DIR, 'share-daily.png')));
     const b = PNG.sync.read(readFileSync(join(SNAP_DIR, 'share-compat.png')));
-    expect(diffRatio(a, b)).toBeGreaterThan(0.2);
+    // у всех карточек общая бумага листка, поэтому порог ниже, чем был у полноцветных фонов
+    expect(diffRatio(a, b)).toBeGreaterThan(0.08);
   });
 });

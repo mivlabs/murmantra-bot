@@ -105,7 +105,7 @@ describe('POST /api/share/:reading_id', () => {
       /^https:\/\/murmantra\.test\/share\/[0-9a-f-]{36}-[\w-]{22}\.png$/,
     );
     expect(body.text).toBe('карта дня · Колесо Фортуны');
-    expect(body.widget_link.name).toBe('Задать вопрос');
+    expect(body.widget_link.name).toBe('Оторвать свой листок');
     expect(body.widget_link.url).toMatch(/^https:\/\/t\.me\/ezokot_bot\/app\?startapp=ref_/);
     expect(body.prepared_message_id).toBe('prep-1');
     expect(prepared[0]?.previewUrl).toBe(body.image_url);

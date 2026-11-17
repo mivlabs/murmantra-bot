@@ -268,7 +268,7 @@ function nextMoonEvent(noon: number, today: ExactPhase | null): MoonInfo['next']
         : (phase === 'full' ? c.to_full : c.to_new).replace('{days}', daysRu(i));
     return { kind: phase, days: i, text_ru: text };
   }
-  throw new AlmanacError('не нашла ближайшее событие Луны');
+  throw new AlmanacError('нет ближайшего события Луны');
 }
 
 interface MoonDay {

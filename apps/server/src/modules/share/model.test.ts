@@ -1,21 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { buildShareModel, HORARY_BACKGROUND, NEUTRAL_QUOTE } from './model';
+import { buildShareModel, NEUTRAL_QUOTE, roman } from './model';
 import { QUOTE_MAX } from './text';
 import { LONG_NAMES, SOURCES } from './test-support';
 
 const link = 't.me/ezokot_bot/app';
 
 describe('buildShareModel', () => {
-  it('карта дня: одна карта фоном, перевёрнутая подписана', () => {
+  it('карта дня: листок с числом и днём недели, перевёрнутая подписана', () => {
     const m = buildShareModel(SOURCES.daily, { link });
     expect(m).toMatchObject({
-      template: 'single',
+      template: 'leaf',
       label: 'карта дня',
       title: 'Колесо Фортуны',
-      subtitle: 'перевёрнутая',
-      background: 'major-10-wheel-of-fortune',
+      subtitle: 'X · перевёрнутая',
+      // 10 ноября 2026 это вторник, дата берётся из самого расклада
+      bar: ['Ноябрь', 'Вторник'],
+      day: 10,
+      red: false,
       link,
     });
+    expect(m?.cards?.[0]).toMatchObject({ cardId: 'major-10-wheel-of-fortune', reversed: true });
     expect(Array.from(m?.quote ?? '').length).toBeLessThanOrEqual(QUOTE_MAX);
   });
 
@@ -33,15 +37,16 @@ describe('buildShareModel', () => {
   });
 
   it('да/нет: вердикт крупно, карта в подписи', () => {
-    expect(buildShareModel(SOURCES.yesno, { link })).toMatchObject({
-      template: 'single',
-      label: 'да или нет · Солнце',
+    expect(buildShareModel(SOURCES.yesno, { link, date: '2026-11-17' })).toMatchObject({
+      template: 'verdict',
+      label: 'одна карта · Солнце',
       title: 'Да',
-      background: 'major-19-sun',
+      bar: ['Одна карта', '17 ноября'],
+      cards: [{ cardId: 'major-19-sun' }],
     });
   });
 
-  it('расклад: все карты мини, фоном и заголовком последняя', () => {
+  it('расклад: все карты мини, заголовком последняя', () => {
     const m = buildShareModel(SOURCES.spread, { link });
     expect(m?.template).toBe('spread');
     expect(m?.label).toBe('мой расклад');
@@ -50,13 +55,13 @@ describe('buildShareModel', () => {
     expect(m?.cards?.[2]?.reversed).toBe(true);
   });
 
-  it('портрет: три аркана с ролями, заголовок = личность', () => {
+  it('портрет: три аркана, заголовок = личность', () => {
     const m = buildShareModel(SOURCES.portrait, { link });
     expect(m?.template).toBe('portrait');
     expect(m?.label).toBe('мой аркан');
-    expect(m?.cards?.map((c) => c.caption)).toEqual(['личность', 'таланты', 'задача']);
+    expect(m?.cards).toHaveLength(3);
     expect(m?.title).toBe(m?.cards?.[0]?.name);
-    expect(m?.background).toBe(m?.cards?.[0]?.cardId);
+    expect(m?.bar[0]).toBe('Мой аркан');
   });
 
   it('хорар: вердикт из output, срок, колесо', () => {
@@ -66,7 +71,7 @@ describe('buildShareModel', () => {
       label: 'ответ звёзд',
       title: 'Скорее да',
       subtitle: 'ориентировочно 3–4 недели',
-      background: HORARY_BACKGROUND,
+      bar: ['Ответ звёзд', ''],
     });
     expect(m?.wheel?.cusps).toHaveLength(12);
   });
@@ -81,6 +86,19 @@ describe('buildShareModel', () => {
       'Я',
       'Ты',
     ]);
+  });
+
+  it('вопрос в карточку не попадает ни в каком шаблоне', () => {
+    const secret = 'Секретный вопрос про Петю';
+    for (const src of Object.values(SOURCES)) {
+      const withQuestion = { ...src, input: { ...(src.input as object), question: secret } };
+      const m = buildShareModel(withQuestion, { link, names: LONG_NAMES });
+      expect(JSON.stringify(m)).not.toContain('Секретный');
+    }
+  });
+
+  it('roman: номера арканов', () => {
+    expect([0, 4, 9, 14, 17, 22].map(roman)).toEqual(['0', 'IV', 'IX', 'XIV', 'XVII', 'XXII']);
   });
 
   it('без готового output или с неизвестным видом: null', () => {
