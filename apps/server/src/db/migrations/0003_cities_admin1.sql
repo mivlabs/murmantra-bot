@@ -1,0 +1,1 @@
+ALTER TABLE "cities" ADD COLUMN "admin1_ru" text;

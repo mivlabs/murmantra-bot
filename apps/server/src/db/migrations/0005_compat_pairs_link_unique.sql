@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "compat_pairs_link_unique" ON "compat_pairs" USING btree (least("user_a", "user_b"),greatest("user_a", "user_b")) WHERE "compat_pairs"."user_b" is not null;

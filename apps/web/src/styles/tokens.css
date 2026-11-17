@@ -1,0 +1,46 @@
+/*
+ * Токены дизайна «Отрывной календарь». Источник: docs/design/design-direction.md (раздел
+ * «ЗАФИКСИРОВАНО 17.11») и макеты redesign/F-*. Значения продублированы в src/styles/theme.ts
+ * (шапка Telegram, проверка контраста), тест theme.test.ts следит, чтобы они не разъехались.
+ */
+:root {
+  --paper: #f2ede3; /* бумага листка */
+  --field: #fbf8f1; /* поле ввода, врезка, выбранный вариант */
+  --ink: #17130f; /* чернила: текст, линейки, главная кнопка */
+  --grey: #5c554c; /* серые чернила: подписи, пояснения */
+  --blue: #2b43d3; /* кобальт: вторая краска колоды, суббота, «выгода» */
+  --red: #d8432b; /* киноварь: только воскресенья и ошибки */
+  --red-text: #c23a24; /* киноварь для текста мельче 24px: 4.6:1 на бумаге (обычная даёт 3.8:1) */
+  --press: #3a332c; /* нажатая главная кнопка */
+  --off: #ddd6c9; /* выключенная кнопка */
+  --off-text: #8f887c;
+  --hair: rgb(23 19 15 / 0.25); /* тонкая линейка между строками */
+  --hair-strong: rgb(23 19 15 / 0.35);
+  --f-serif: 'Old Standard TT', Georgia, 'Times New Roman', serif;
+  --f-sans: 'Libre Franklin', 'Helvetica Neue', Arial, sans-serif;
+  --safe-top: max(var(--tg-viewport-safe-area-inset-top, 0px), env(safe-area-inset-top, 0px));
+  --safe-bottom: max(
+    var(--tg-viewport-safe-area-inset-bottom, 0px),
+    env(safe-area-inset-bottom, 0px)
+  );
+  --content-top: var(--tg-viewport-content-safe-area-inset-top, 0px);
+  --content-bottom: var(--tg-viewport-content-safe-area-inset-bottom, 0px);
+}
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-field: var(--field);
+  --color-ink: var(--ink);
+  --color-grey: var(--grey);
+  --color-blue: var(--blue);
+  --color-red: var(--red);
+  --color-red-text: var(--red-text);
+  --color-press: var(--press);
+  --color-off: var(--off);
+  --color-off-text: var(--off-text);
+  --color-hair: var(--hair);
+  --color-hair-strong: var(--hair-strong);
+
+  --font-serif: var(--f-serif);
+  --font-sans: var(--f-sans);
+}

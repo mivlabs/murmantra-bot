@@ -1,0 +1,262 @@
+/* Шрифты локально (без Google Fonts): только кириллица и латиница, браузер качает по unicode-range. */
+@import '@fontsource/old-standard-tt/cyrillic-400.css';
+@import '@fontsource/old-standard-tt/latin-400.css';
+@import '@fontsource/old-standard-tt/cyrillic-400-italic.css';
+@import '@fontsource/old-standard-tt/latin-400-italic.css';
+@import '@fontsource/old-standard-tt/cyrillic-700.css';
+@import '@fontsource/old-standard-tt/latin-700.css';
+@import '@fontsource/libre-franklin/cyrillic-400.css';
+@import '@fontsource/libre-franklin/latin-400.css';
+@import '@fontsource/libre-franklin/cyrillic-600.css';
+@import '@fontsource/libre-franklin/latin-600.css';
+
+@import 'tailwindcss';
+@import './tokens.css';
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  html {
+    color-scheme: light;
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--f-sans);
+    font-size: 14px;
+    font-weight: 400;
+    line-height: 20px;
+    overscroll-behavior: none;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1,
+  h2,
+  h3 {
+    margin: 0;
+    font-family: var(--f-serif);
+    font-weight: 400;
+    text-wrap: balance;
+  }
+  p {
+    margin: 0;
+  }
+  a {
+    color: inherit;
+  }
+  button {
+    font-family: inherit;
+    color: inherit;
+  }
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--grey);
+    opacity: 1;
+    font-style: italic;
+  }
+  :focus-visible {
+    outline: 2px solid var(--blue);
+    outline-offset: 3px;
+  }
+}
+
+@layer components {
+  /* Бумага листка: ровный тон и мелкое типографское зерно. */
+  .leaf {
+    background-color: var(--paper);
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n' x='0' y='0' width='100%' height='100%'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' seed='7' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .09  0 0 0 0 .075  0 0 0 0 .06  0 0 0 .11 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+    background-size: 240px 240px;
+  }
+  /* Подпись: Libre Franklin 10.5, капс, серые чернила. */
+  .label {
+    font-family: var(--f-sans);
+    font-size: 10.5px;
+    line-height: 14px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--grey);
+  }
+  /* Текст ссылок и навигации: капс 11. */
+  .nav-text {
+    font-family: var(--f-sans);
+    font-size: 11px;
+    line-height: 14px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+  /* Заголовок экрана и карты: Old Standard 31/37. */
+  .title {
+    font-family: var(--f-serif);
+    font-weight: 400;
+    font-size: 31px;
+    line-height: 37px;
+  }
+  /* Вопрос пользовательницы: курсив 30/36. */
+  .question {
+    font-family: var(--f-serif);
+    font-style: italic;
+    font-weight: 400;
+    font-size: 30px;
+    line-height: 36px;
+    overflow-wrap: anywhere;
+  }
+  /* Заголовок толкования: 27/32. */
+  .heading {
+    font-family: var(--f-serif);
+    font-weight: 400;
+    font-size: 27px;
+    line-height: 32px;
+  }
+  /* Текст расклада: Old Standard 17/26. */
+  .reading {
+    font-family: var(--f-serif);
+    font-size: 17px;
+    line-height: 26px;
+  }
+  /* Голос календаря: курсив 16/21. */
+  .voice {
+    font-family: var(--f-serif);
+    font-style: italic;
+    font-size: 16px;
+    line-height: 21px;
+  }
+  /* Пояснение серым: 13/18. */
+  .small {
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--grey);
+  }
+  .note {
+    font-size: 11.5px;
+    line-height: 16px;
+    color: var(--grey);
+  }
+  /* Двойная линейка: 2 px, просвет 3 px, 1 px. */
+  .rule2 {
+    height: 6px;
+    flex-shrink: 0;
+    background:
+      linear-gradient(var(--ink), var(--ink)) top / 100% 2px no-repeat,
+      linear-gradient(var(--ink), var(--ink)) bottom / 100% 1px no-repeat;
+  }
+  .rule2-rev {
+    height: 6px;
+    flex-shrink: 0;
+    background:
+      linear-gradient(var(--ink), var(--ink)) top / 100% 1px no-repeat,
+      linear-gradient(var(--ink), var(--ink)) bottom / 100% 2px no-repeat;
+  }
+  /* Перфорация по верхнему краю листка. */
+  .perforation {
+    height: 20px;
+    flex-shrink: 0;
+    background-image: radial-gradient(
+      circle at 4px 10px,
+      rgb(23 19 15 / 0.6) 1.2px,
+      transparent 1.7px
+    );
+    background-size: 8px 20px;
+  }
+  /* Отточие между названием и ценой. */
+  .leader {
+    flex-grow: 1;
+    min-width: 12px;
+    height: 2px;
+    background-image: radial-gradient(circle at 1px 1px, var(--ink) 0.85px, transparent 1.15px);
+    background-size: 6px 2px;
+    transform: translateY(-3px);
+  }
+  /* Край оторванного листка (вчерашний листок поверх сегодняшнего). */
+  .torn-edge {
+    height: 6px;
+    background-image: radial-gradient(circle at 4px 0, transparent 2px, var(--paper) 2.5px);
+    background-size: 8px 6px;
+  }
+  /* Фестончатый край отрывного талона (шторка покупки). */
+  .coupon-edge {
+    height: 7px;
+    background-image: radial-gradient(circle at 6px 0, transparent 3.6px, var(--paper) 4.1px);
+    background-size: 12px 7px;
+  }
+  /* Поле формы: рамка чернилами, светлое поле, Old Standard. */
+  .field-input {
+    width: 100%;
+    box-sizing: border-box;
+    font-family: var(--f-serif);
+    font-size: 18px; /* меньше 16px iOS зумит страницу при фокусе */
+    line-height: 24px;
+    color: var(--ink);
+    background: var(--field);
+    border: 1px solid var(--ink);
+    border-radius: 0;
+    padding: 11px 14px;
+    outline: none;
+    appearance: none;
+    transition: box-shadow 0.15s;
+  }
+  .field-input:focus {
+    box-shadow: inset 0 0 0 1px var(--ink);
+  }
+  .field-input[aria-invalid='true'] {
+    border-color: var(--red);
+    box-shadow: inset 0 0 0 1px var(--red);
+  }
+  .field-input:disabled {
+    color: var(--grey);
+  }
+  .typing-caret::after {
+    content: '▍';
+    color: var(--blue);
+    animation: caret-blink 0.8s steps(2) infinite;
+  }
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@keyframes caret-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* Текст стрима проступает, как свежая краска: без размытия, чтобы строка не «плыла». */
+@keyframes stream-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Оттиск: карта «пропечатывается» на бумаге. */
+@keyframes print-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
