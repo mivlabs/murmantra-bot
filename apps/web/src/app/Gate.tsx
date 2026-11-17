@@ -1,8 +1,8 @@
 import { useEffect } from 'react';
 import { Navigate, Outlet, useLocation, useNavigate } from 'react-router';
+import { Notice } from '../components/Blocks';
 import { Button } from '../components/Button';
-import { Card } from '../components/Card';
-import { LoadingOrb } from '../components/LoadingOrb';
+import { LoadingFill } from '../components/Loading';
 import { Screen } from '../components/Screen';
 import { useToast } from '../components/Toast';
 import { track } from '../lib/analytics';
@@ -22,8 +22,9 @@ export interface PortraitLocationState {
 }
 
 /**
- * Загрузчик приложения: `POST /auth`, затем развилка. Без даты рождения на любой адрес ведёт
- * онбординг, после онбординга с него сразу уводит на портрет.
+ * Загрузчик приложения: `POST /auth`, затем развилка. Сначала листок, потом анкета: без даты
+ * рождения открыта только главная (обложка, первый листок, карта дня) и экран подписи
+ * календаря, с любого другого адреса ведём на листок. После подписи сразу портрет.
  */
 export function Gate() {
   const session = useSession();
@@ -33,7 +34,7 @@ export function Gate() {
   const ready = session.data !== undefined && !needsOnboarding(session.data);
 
   // Вход по ссылке: пара по `compat_<code>` (решил сервер в /auth) или `pair_<id>` из сообщения
-  // бота. До онбординга ждём: пару по ссылке приглашённая увидит сразу после него.
+  // бота. До подписи календаря ждём: пару по ссылке увидят сразу после неё.
   useEffect(() => {
     if (!ready || startHandled || !session.data) return;
     startHandled = true;
@@ -46,41 +47,42 @@ export function Gate() {
 
   if (session.isPending) {
     return (
-      <Screen>
-        <div className="flex flex-1 items-center justify-center">
-          <LoadingOrb label="открываем" />
-        </div>
+      <Screen top="none">
+        <LoadingFill label="открываем календарь" />
       </Screen>
     );
   }
 
   if (session.isError) {
     return (
-      <Screen veil="dim">
-        <div className="flex flex-1 flex-col justify-center gap-3.5">
-          <h1 className="title-on-art text-[38px]">не получилось войти</h1>
-          <Card label="что случилось">
-            <p className="m-0">{session.error.message}</p>
-          </Card>
-          <Button loading={session.isFetching} onClick={() => void session.refetch()}>
-            Попробовать ещё раз
-          </Button>
-        </div>
+      <Screen top="none">
+        <Notice
+          alert
+          title="Не получилось войти"
+          label="что случилось"
+          actions={
+            <Button loading={session.isFetching} onClick={() => void session.refetch()}>
+              Попробовать ещё раз
+            </Button>
+          }
+        >
+          <p>{session.error.message}</p>
+        </Notice>
       </Screen>
     );
   }
 
   const onOnboarding = location.pathname === ONBOARDING_PATH;
   if (needsOnboarding(session.data)) {
-    if (!onOnboarding) return <Navigate to={ONBOARDING_PATH} replace />;
+    if (!onOnboarding && location.pathname !== '/') return <Navigate to="/" replace />;
   } else if (onOnboarding) {
-    // Пришла по ссылке совместимости: сразу на тизер пары (2.6), портрет подождёт на главной.
+    // Пришли по ссылке совместимости: сразу на пару (2.6), портрет подождёт на листке.
     const pairId = session.data.compat_pair_id;
     if (pairId) {
       startHandled = true;
       return <Navigate to={pairPath(pairId)} replace />;
     }
-    // Онбординг только что прошёл (ответ сервера обновил профиль): следующий шаг портрет (2.1, п. 6).
+    // Календарь только что подписан (ответ сервера обновил профиль): следующий шаг портрет.
     // Портрет у пользователя один, и `fresh` лишь экономит GET: POST вернёт уже существующий.
     const state: PortraitLocationState = { fresh: true };
     return <Navigate to={PORTRAIT_PATH} replace state={state} />;

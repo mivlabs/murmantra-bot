@@ -1,121 +1,83 @@
-import type { Reading } from '@ezokot/contracts';
+import type { Leaf } from '@ezokot/contracts';
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { api } from '../../api/client';
+import { useLeaf } from '../../app/leaf';
 import { useMe } from '../../app/me';
-import { haptic } from '../../app/telegram';
+import { Label, Notice } from '../../components/Blocks';
 import { Button } from '../../components/Button';
-import { Card } from '../../components/Card';
-import { CardArt } from '../../components/CardArt';
-import { LoadingOrb } from '../../components/LoadingOrb';
+import { CardArt, cardInfo } from '../../components/CardArt';
+import { QuestionRow } from '../../components/Leaf';
+import { LoadingFill } from '../../components/Loading';
 import { Screen } from '../../components/Screen';
-import { historyDate } from '../../lib/day';
-import { cardsFromInput, historyTitle, KIND_LABELS, readingPath } from '../../lib/readings';
-import { DAILY_PATH } from '../paths';
+import { cx } from '../../lib/cx';
+import { cardsFromInput } from '../../lib/readings';
+import { S } from '../../lib/text';
 
-export const HISTORY_KEY = ['readings', 'history'] as const;
-const PAGE = 20;
+export const HISTORY_KEY = ['leaves', 'history'] as const;
+const PAGE = 14;
 
-/** Значки видов без арта карты (матрица, совместимость). */
-const KIND_ICONS: Partial<Record<Reading['kind'], string>> = {
-  matrix_portrait: '◉',
-  matrix_full: '◉',
-  compat_teaser: '♡',
-  compat_full: '♡',
-  horary: '☾',
-};
-
-/** История: прошлые расклады с датой и видом (`GET /readings`, курсор), открытие сохранённого. */
+/**
+ * История: оторванные листки стопкой, новые сверху (`GET /leaves`, курсор по дате). У каждого
+ * число, карта дня и вопросы этого дня; тап открывает оборот с сохранённым ответом.
+ */
 export function History() {
-  const me = useMe();
   const navigate = useNavigate();
   const q = useInfiniteQuery({
     queryKey: HISTORY_KEY,
     queryFn: ({ pageParam, signal }) =>
-      // Уточнения живут внутри своего расклада, в общей ленте их нет.
-      api.listReadings(
-        { limit: PAGE, exclude_kind: 'followup', ...(pageParam ? { cursor: pageParam } : {}) },
-        signal,
-      ),
+      api.leaves({ limit: PAGE, ...(pageParam ? { before: pageParam } : {}) }, signal),
     initialPageParam: '' as string,
-    getNextPageParam: (last) => last.next_cursor ?? undefined,
+    getNextPageParam: (last) => last.next_before ?? undefined,
     staleTime: 0,
     refetchOnMount: 'always',
   });
-  const items = q.data?.pages.flatMap((p) => p.items) ?? [];
-  const now = new Date();
+  // Сегодняшний листок сервер в `/leaves` не отдаёт (там только прошлые дни): оторванный
+  // сегодня кладём сверху стопки сами.
+  const me = useMe();
+  const today = useLeaf(me.data?.tz).data?.today;
+  const past = q.data?.pages.flatMap((p) => p.items) ?? [];
+  const leaves = today?.daily && !past.some((l) => l.date === today.date) ? [today, ...past] : past;
 
   return (
-    <Screen veil="dim">
-      <header className="mt-1">
-        <div className="caps caps-on-art">все расклады</div>
-        <h1 className="title-on-art mt-1 text-[38px]">история</h1>
+    <Screen where={S.history.title}>
+      <header className="mt-4 shrink-0">
+        <Label>Оторванные листки</Label>
+        <h1 className="title mt-1">{S.history.title}</h1>
       </header>
 
       {q.isPending ? (
-        <div className="flex flex-1 items-center justify-center">
-          <LoadingOrb label="листаем" />
-        </div>
+        <LoadingFill label="листаем календарь" />
       ) : q.isError ? (
-        <div role="alert" className="flex flex-col gap-3.5">
-          <Card label="не получилось загрузить">
-            <p className="m-0">{q.error.message}</p>
-          </Card>
-          <Button loading={q.isFetching} onClick={() => void q.refetch()}>
-            Попробовать ещё раз
-          </Button>
-        </div>
-      ) : items.length === 0 ? (
-        <div className="flex flex-col gap-3.5">
-          <Card label="пока пусто">
-            <p className="m-0">
-              Здесь будут все твои карты и ответы. Начни с карты дня, она бесплатная.
-            </p>
-          </Card>
-          <Button onClick={() => void navigate(DAILY_PATH)}>Вытянуть карту дня</Button>
-        </div>
+        <Notice
+          alert
+          label="что случилось"
+          actions={
+            <Button loading={q.isFetching} onClick={() => void q.refetch()}>
+              Попробовать ещё раз
+            </Button>
+          }
+        >
+          <p>{q.error.message}</p>
+        </Notice>
+      ) : leaves.length === 0 ? (
+        <Notice
+          actions={<Button onClick={() => void navigate('/')}>{S.reading.back_to_leaf}</Button>}
+        >
+          <p>{S.history.empty}</p>
+        </Notice>
       ) : (
-        <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
-          {items.map((r) => {
-            const card = cardsFromInput(r.input)[0];
-            return (
-              <li key={r.id}>
-                <button
-                  type="button"
-                  className="paper-card grid w-full cursor-pointer grid-cols-[44px_1fr] items-center gap-3 px-3.5 py-3 text-left text-ink active:scale-[0.99]"
-                  onClick={() => {
-                    haptic.tap();
-                    void navigate(readingPath(r));
-                  }}
-                >
-                  {card ? (
-                    <CardArt cardId={card.cardId} reversed={card.reversed} className="w-[44px]" />
-                  ) : (
-                    <span
-                      aria-hidden
-                      className="grid size-11 place-items-center rounded-full border border-line text-lg text-gold"
-                    >
-                      {KIND_ICONS[r.kind] ?? '✦'}
-                    </span>
-                  )}
-                  <span className="min-w-0">
-                    <span className="caps block text-[10px] text-gold-text">
-                      {KIND_LABELS[r.kind]} · {historyDate(r.created_at, now, me.data?.tz)}
-                    </span>
-                    <span className="mt-0.5 block truncate font-display text-[21px] leading-[1.1] font-bold italic">
-                      {historyTitle(r)}
-                    </span>
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+        <ol className="mt-4 list-none p-0">
+          {leaves.map((leaf) => (
+            <LeafItem key={leaf.date} leaf={leaf} />
+          ))}
+        </ol>
       )}
 
       {q.hasNextPage && (
         <Button
           variant="secondary"
+          className="mt-4"
           loading={q.isFetchingNextPage}
           onClick={() => void q.fetchNextPage()}
         >
@@ -123,5 +85,70 @@ export function History() {
         </Button>
       )}
     </Screen>
+  );
+}
+
+/** Листок в стопке: число и день недели слева, карта дня справа, под ними вопросы дня. */
+function LeafItem({ leaf }: { leaf: Leaf }) {
+  const navigate = useNavigate();
+  const a = leaf.almanac;
+  const card = cardsFromInput(leaf.daily?.input)[0];
+  const info = card ? cardInfo(card.cardId) : null;
+  const head = (
+    <>
+      <span
+        className={cx(
+          'w-[64px] shrink-0 font-serif text-[52px] leading-[52px] font-bold tracking-[-0.02em]',
+          a.red && 'text-red',
+        )}
+      >
+        {a.day}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className={cx('label block', a.red && 'text-red-text!')}>
+          {a.month_ru} · {a.weekday_ru}
+        </span>
+        <span className="mt-0.5 block truncate font-serif text-[21px] leading-[26px]">
+          {info ? info.name : S.history.not_torn}
+        </span>
+        {info && (
+          <span className="block font-serif text-[13px] leading-[17px] text-grey italic">
+            {info.roman ? `${info.roman} · ` : ''}
+            {card?.reversed ? S.reading.reversed : S.reading.upright}
+          </span>
+        )}
+      </span>
+      {card && (
+        <CardArt
+          cardId={card.cardId}
+          reversed={card.reversed}
+          alt=""
+          className="w-[44px] shrink-0"
+        />
+      )}
+    </>
+  );
+  const cls = 'flex items-center gap-3 py-3 text-ink no-underline';
+  return (
+    <li className="border-t border-ink first:border-t-[1.5px]">
+      {leaf.daily ? (
+        <Link to={`/readings/${leaf.daily.id}`} className={cx(cls, 'active:opacity-60')}>
+          {head}
+        </Link>
+      ) : (
+        <div className={cls}>{head}</div>
+      )}
+      {leaf.questions.length > 0 && (
+        <div className="border-t border-hair pb-1.5">
+          {leaf.questions.map((qn) => (
+            <QuestionRow
+              key={qn.reading_id}
+              q={qn}
+              onClick={() => void navigate(`/readings/${qn.reading_id}`)}
+            />
+          ))}
+        </div>
+      )}
+    </li>
   );
 }

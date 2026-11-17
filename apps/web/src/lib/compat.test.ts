@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { DAILY_PATH } from '../screens/paths';
 import { pairPath, pairTitle, startAction } from './compat';
 
 const ID = '0b9e3f7a-1c2d-4e5f-8a9b-0c1d2e3f4a5b';
@@ -31,9 +30,9 @@ describe('startAction', () => {
 });
 
 describe('startAction: утренний пуш', () => {
-  it('push_<yyyymmdd> открывает карту дня и отдаёт дату для push_opened', () => {
+  it('push_<yyyymmdd> открывает листок и отдаёт дату для push_opened', () => {
     expect(startAction(undefined, 'push_20261110')).toEqual({
-      path: DAILY_PATH,
+      path: '/',
       pushDate: '20261110',
     });
   });
@@ -45,8 +44,8 @@ describe('startAction: утренний пуш', () => {
 
 describe('тексты', () => {
   it('заголовок пары', () => {
-    expect(pairTitle('Катя')).toBe('ты и катя');
-    expect(pairTitle(null)).toBe('вы двое');
-    expect(pairTitle('  ')).toBe('вы двое');
+    expect(pairTitle('Катя')).toBe('Ты и Катя');
+    expect(pairTitle(null)).toBe('Вы двое');
+    expect(pairTitle('  ')).toBe('Вы двое');
   });
 });

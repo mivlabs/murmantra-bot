@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import { api } from '../../api/client';
 import { haptic, saveImage, shareInvite, shareToStory } from '../../app/telegram';
 import { Button } from '../../components/Button';
-import { LoadingOrb } from '../../components/LoadingOrb';
+import { Loading } from '../../components/Loading';
 import { Sheet } from '../../components/Sheet';
 import { useToast } from '../../components/Toast';
 import { track } from '../../lib/analytics';
@@ -67,9 +67,9 @@ export function useShareReading() {
       widgetLink: d.widget_link,
     });
     track('share_story', { kind, result: res });
-    if (res === 'fallback') toast.show('Картинка открылась: сохрани её и выложи в сторис');
+    if (res === 'fallback') toast.show('Картинка открылась. Сохрани её и выложи в сторис.');
     else if (res === 'unsupported')
-      toast.show('Здесь сторис не открыть, сохрани картинку', 'error');
+      toast.show('Здесь сторис не открыть. Сохрани картинку.', 'error');
     else close();
   };
 
@@ -80,8 +80,8 @@ export function useShareReading() {
       text: `${d.text} · ${d.widget_link.url}`,
     });
     track('share_message', { kind, result: res });
-    if (res === 'copied') toast.show('Ссылка на картинку скопирована, отправь её подруге');
-    else if (res === 'unsupported') toast.show('Не получилось поделиться', 'error');
+    if (res === 'copied') toast.show('Ссылка на картинку скопирована.');
+    else if (res === 'unsupported') toast.show('Не получилось поделиться.', 'error');
     else if (res === 'shared') {
       haptic.success();
       close();
@@ -90,60 +90,59 @@ export function useShareReading() {
 
   const save = async (d: ShareResponse) => {
     const res = await saveImage(d.image_url, 'murmantra.png');
-    if (res === 'opened') toast.show('Картинка открылась: сохрани её долгим нажатием');
-    else if (res === 'unsupported') toast.show('Не получилось сохранить', 'error');
+    if (res === 'opened') toast.show('Картинка открылась. Сохрани её долгим нажатием.');
+    else if (res === 'unsupported') toast.show('Не получилось сохранить.', 'error');
   };
 
   const elements = (
-    <Sheet open={target !== null} onClose={close} caption="поделиться" title="Карточка для сторис">
+    <Sheet open={target !== null} onClose={close} label="Поделиться" title="Карточка для сторис">
       {failed ? (
-        <div className="flex flex-col gap-2.5">
-          <p className="m-0 text-center">{failed.message}</p>
+        <div className="mt-4 flex flex-col gap-2.5">
+          <p className="reading">{failed.message}</p>
           <Button variant="secondary" onClick={() => target && card.mutate(target.readingId)}>
             Попробовать ещё раз
           </Button>
         </div>
       ) : !data || !target ? (
-        <div className="flex justify-center py-8">
-          <LoadingOrb label="рисуем карточку" size={96} />
+        <div className="flex justify-center py-10">
+          <Loading label="печатаем карточку" />
         </div>
       ) : (
         <>
-          <div className="flex justify-center">
+          <div className="mt-4 flex justify-center">
             <img
               src={data.image_url}
               alt={data.text}
               width={1080}
               height={1920}
-              className="aspect-[9/16] h-auto w-[38%] max-w-[180px] rounded-[14px] border border-gold object-cover shadow-[0_18px_40px_-14px_#1E2A3A99]"
+              className="aspect-[9/16] h-auto w-[38%] max-w-[180px] border border-ink object-cover"
             />
           </div>
           <Button
+            className="mt-4"
             loading={action === 'story'}
             disabled={action !== null}
             onClick={() => void run('story', () => toStory(data, target.kind))}
           >
             Поделиться в сторис
           </Button>
-          {/* в ряд «Отправить подруге» не влезает на 360–390 px */}
-          <div className="flex flex-col gap-2.5">
-            <Button
-              variant="secondary"
-              loading={action === 'friend'}
-              disabled={action !== null}
-              onClick={() => void run('friend', () => toFriend(data, target.kind))}
-            >
-              Отправить подруге
-            </Button>
-            <Button
-              variant="secondary"
-              loading={action === 'save'}
-              disabled={action !== null}
-              onClick={() => void run('save', () => save(data))}
-            >
-              Сохранить картинку
-            </Button>
-          </div>
+          <Button
+            variant="secondary"
+            className="mt-2.5"
+            loading={action === 'friend'}
+            disabled={action !== null}
+            onClick={() => void run('friend', () => toFriend(data, target.kind))}
+          >
+            Отправить подруге
+          </Button>
+          <Button
+            variant="text"
+            loading={action === 'save'}
+            disabled={action !== null}
+            onClick={() => void run('save', () => save(data))}
+          >
+            Сохранить картинку
+          </Button>
         </>
       )}
     </Sheet>

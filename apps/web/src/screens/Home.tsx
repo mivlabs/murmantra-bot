@@ -1,4 +1,4 @@
-import type { Leaf, LeafQuestion } from '@ezokot/contracts';
+import { QUESTION_MAX, QUESTION_MIN, type Leaf } from '@ezokot/contracts';
 import { buildPortrait, calcMatrix, getSku, stockTotal } from '@ezokot/core/browser';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
@@ -10,13 +10,12 @@ import { AskField } from '../components/AskField';
 import { ListSection, Notice, PriceRow, RowValue } from '../components/Blocks';
 import { Button } from '../components/Button';
 import { CardArt } from '../components/CardArt';
-import { Greet, LeafFace, LooseLeaf, Pill, PullHint } from '../components/Leaf';
+import { Greet, LeafFace, LooseLeaf, Pill, PullHint, QuestionRow } from '../components/Leaf';
 import { LoadingFill } from '../components/Loading';
-import { Price, Stamp, Tag, type StampName } from '../components/marks';
+import { Price, Stamp, Tag } from '../components/marks';
 import { PaywallSheet } from '../components/PaywallSheet';
 import { NavBottom, Screen } from '../components/Screen';
 import { useToast } from '../components/Toast';
-import { QUESTION_MAX, QUESTION_MIN } from '@ezokot/contracts';
 import { track } from '../lib/analytics';
 import { COMPAT_PATH, INVITE_PATH } from '../lib/compat';
 import { greeting, zonedParts } from '../lib/day';
@@ -145,10 +144,7 @@ function TearStage({
           <div aria-hidden className="rule2 mt-2" />
           <LeafFace almanac={today.almanac} daily={today.daily} />
         </div>
-        <LooseLeaf
-          onTear={onTear}
-          label={yesterday ? S.home.yesterday_leaf : 'Обложка календаря'}
-        >
+        <LooseLeaf onTear={onTear} label={yesterday ? S.home.yesterday_leaf : 'Обложка календаря'}>
           {yesterday ? (
             <>
               <Greet text={S.home.yesterday_leaf} right={<PullHint />} />
@@ -210,30 +206,12 @@ function Cover({ year }: { year: number }) {
   );
 }
 
-const QUESTION_STAMP: Partial<Record<LeafQuestion['kind'], StampName>> = {
-  yesno: 'yesno',
-  tarot3: 'cards',
-  tarot5: 'cards',
-  horary: 'stars',
-};
-
-function QuestionRow({ q, onClick }: { q: LeafQuestion; onClick?: () => void }) {
-  return (
-    <PriceRow
-      stamp={QUESTION_STAMP[q.kind] ?? 'cards'}
-      title={q.question ? `«${q.question}»` : 'Вопрос про себя'}
-      value={<RowValue>{q.answer}</RowValue>}
-      onClick={onClick}
-    />
-  );
-}
-
 /** Аркан портрета для строки «Мой портрет». Считает `core`, не тот формат даты → null. */
 function portraitArcana(birthDate: string | null | undefined): string | null {
   const m = birthDate ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(birthDate) : null;
   if (!m) return null;
   try {
-    const matrix = calcMatrix({ year: Number(m[1]), month: Number(m[2]), day: Number(m[3]) });
+    const matrix = calcMatrix({ y: Number(m[1]), m: Number(m[2]), d: Number(m[3]) });
     return buildPortrait(matrix).energies[0]?.arcana.name_ru ?? null;
   } catch {
     return null;
@@ -285,8 +263,7 @@ function TodayLeaf({
         <section className="mt-[18px] shrink-0 border border-ink bg-field px-4 pt-[13px] pb-[15px]">
           <div className="label">Это твой первый листок</div>
           <p className="mt-[5px] font-serif text-[20px] leading-[26px] italic">
-            Подпиши календарь, и он станет твоим: по дате рождения посчитаем аркан твоего
-            портрета.
+            Подпиши календарь, и он станет твоим: по дате рождения посчитаем аркан твоего портрета.
           </p>
           {session?.gift_from && (
             <p className="voice mt-2">

@@ -1,125 +1,109 @@
-import { m } from 'framer-motion';
-import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router';
-import { useLiveReading } from '../../api/live';
+import { useEffect } from 'react';
+import { Navigate, useNavigate } from 'react-router';
+import { useLeaf } from '../../app/leaf';
 import { useMe } from '../../app/me';
+import { Inset, Label, Notice } from '../../components/Blocks';
 import { Button } from '../../components/Button';
-import { Card } from '../../components/Card';
-import { ReadingSections } from '../../components/ReadingSections';
+import { CardArt, cardInfo } from '../../components/CardArt';
+import { LoadingFill } from '../../components/Loading';
+import { Tag } from '../../components/marks';
 import { Screen } from '../../components/Screen';
-import { TarotCard } from '../../components/TarotCard';
 import { track } from '../../lib/analytics';
-import { dayLabel, zonedParts } from '../../lib/day';
+import { dateLabel } from '../../lib/day';
 import { cardsFromInput } from '../../lib/readings';
+import { S } from '../../lib/text';
 import { ASK_PATH } from '../paths';
 import { useShareReading } from '../share/useShareReading';
-import { useDaily } from './useDaily';
 
 /**
- * Карта дня: рубашка → «Вытянуть» → переворот → трактовка стримом. Повторное открытие за сутки
- * сразу показывает открытую карту и сохранённый текст.
+ * Карта дня целиком: крупная карта сегодняшнего листка, о чём этот день и совет. Карту тянет
+ * сервер, когда листок отрывают; если он ещё висит, возвращаем на главную его оторвать.
  */
 export function Daily() {
-  const d = useDaily();
   const me = useMe();
+  const leaf = useLeaf(me.data?.tz);
   const navigate = useNavigate();
-  const live = useLiveReading(d.reading);
   const share = useShareReading();
-  const [revealed, setRevealed] = useState(false);
+  const daily = leaf.data?.today.daily ?? null;
+  const doneId = daily?.output ? daily.id : null;
 
-  const card = cardsFromInput(d.reading?.input)[0] ?? null;
-  const today = dayLabel(zonedParts(new Date(), me.data?.tz));
-  const doneId = live.reading?.output ? live.reading.id : null;
-
-  useEffect(() => {
-    if (d.phase !== 'drawn') setRevealed(false);
-  }, [d.phase]);
   useEffect(() => {
     if (doneId) track('free_result_viewed', { kind: 'daily_card' }, `free_result_viewed:${doneId}`);
   }, [doneId]);
 
+  if (leaf.isPending) {
+    return (
+      <Screen where="Листок">
+        <LoadingFill label="листаем календарь" />
+      </Screen>
+    );
+  }
+  if (leaf.isError) {
+    return (
+      <Screen where="Листок">
+        <Notice
+          alert
+          label="что случилось"
+          actions={<Button onClick={() => void leaf.refetch()}>Попробовать ещё раз</Button>}
+        >
+          <p>{leaf.error.message}</p>
+        </Notice>
+      </Screen>
+    );
+  }
+  const { today } = leaf.data;
+  const card = cardsFromInput(daily?.input)[0];
+  if (!daily || !card) return <Navigate to="/" replace />;
+  const info = cardInfo(card.cardId, card.reversed);
+  const a = today.almanac;
+  const date = dateLabel(today.date);
+
   return (
-    <Screen veil={d.phase === 'drawn' ? 'dim' : 'none'}>
-      <header className="mt-1.5 text-center">
-        <div className="caps caps-on-art">{today} · карта дня</div>
-        <h1 className="title-on-art mt-1 text-[30px]">Твоя карта на сегодня</h1>
-      </header>
-
-      <div className="flex justify-center">
-        <TarotCard
-          className="w-[min(210px,58%)]"
-          card={card}
-          flipped={d.phase === 'drawn'}
-          instant={d.instant}
-          onTapBack={d.phase === 'ready' ? d.draw : undefined}
-          backLabel="Вытянуть карту дня"
-          onRevealed={() => setRevealed(true)}
-        />
-      </div>
-
-      {d.phase === 'error' && d.error ? (
-        <div role="alert" className="flex flex-col gap-3.5">
-          <Card label={d.error.kind === 'network' ? 'проверь интернет' : 'что случилось'}>
-            <p className="m-0">{d.error.message}</p>
-          </Card>
-          <Button onClick={d.draw}>Попробовать ещё раз</Button>
+    <Screen where={`Листок · ${date}`}>
+      <section className="mt-4 flex shrink-0 items-baseline justify-between">
+        <Label>Карта дня</Label>
+        <Label>
+          {a.weekday_ru}, {date}
+        </Label>
+      </section>
+      <CardArt
+        cardId={card.cardId}
+        reversed={card.reversed}
+        className="mx-auto mt-2 w-[262px] max-w-[70%] animate-[print-in_0.5s_ease-out]"
+      />
+      <section className="mt-2 shrink-0">
+        <div className="flex items-baseline justify-between">
+          <Label>
+            {info.roman ? `${info.roman} · ` : ''}
+            {card.reversed ? S.reading.reversed : S.reading.upright}
+          </Label>
+          <Tag>каждый день</Tag>
         </div>
-      ) : d.phase === 'drawn' ? (
-        revealed && (
-          <m.div
-            className="flex flex-col gap-3.5"
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.45, ease: 'easeOut' }}
-          >
-            {live.failed ? (
-              <div role="alert" className="flex flex-col gap-3.5">
-                <Card label="что случилось">
-                  <p className="m-0">
-                    {live.error?.message ?? 'Трактовка не дописалась. Попробуй ещё раз.'}
-                  </p>
-                </Card>
-                <Button onClick={d.draw}>Попробовать ещё раз</Button>
-              </div>
-            ) : (
-              <ReadingSections
-                output={live.reading?.output}
-                text={live.text}
-                streaming={live.streaming}
-                bodyLabel="энергия дня"
-              />
-            )}
-            {live.reading?.output && (
-              <div className="flex gap-2.5 [&>*]:flex-1">
-                <Button variant="secondary" onClick={() => void navigate(ASK_PATH)}>
-                  Задать вопрос
-                </Button>
-                <Button onClick={() => live.reading && share.open(live.reading.id, 'daily_card')}>
-                  В сторис
-                </Button>
-              </div>
-            )}
-            <p className="caps caps-on-art m-0 text-center text-[10.5px]">
-              одна карта в сутки · завтра будет новая
-            </p>
-          </m.div>
-        )
-      ) : (
-        <div className="mt-auto flex flex-col gap-2.5">
-          <p className="caps caps-on-art m-0 text-center text-[10.5px]">
-            {d.phase === 'checking' || (d.phase === 'drawing' && !d.instant)
-              ? 'тасуем колоду'
-              : 'сосредоточься на дне и тяни'}
-          </p>
-          <Button
-            size="lg"
-            loading={d.phase === 'drawing' || d.phase === 'checking'}
-            onClick={d.draw}
-          >
-            Вытянуть карту
-          </Button>
+        <h1 className="title">{info.name}</h1>
+        {info.keywords.length > 0 && (
+          <p className="voice mt-0.5 text-grey">{info.keywords.slice(0, 3).join(' · ')}</p>
+        )}
+      </section>
+      <section className="mt-4 shrink-0 border-t border-ink pt-3.5">
+        <Label>О чём этот день</Label>
+        <div className="reading mt-2 flex flex-col gap-2.5">
+          {daily.output?.paragraphs.map((p, i) => (
+            <p key={i}>{p}</p>
+          ))}
         </div>
+      </section>
+      {daily.output?.advice && (
+        <Inset label={S.reading.label_advice} tone="voice" className="mt-5">
+          <p>{daily.output.advice}</p>
+        </Inset>
       )}
+      <section className="mt-[22px] flex shrink-0 flex-col gap-2.5 pb-2">
+        <Button onClick={() => void navigate(ASK_PATH)}>{S.onboarding.gift_cta}</Button>
+        <Button variant="secondary" onClick={() => share.open(daily.id, 'daily_card')}>
+          Листок в сторис
+        </Button>
+        <p className="note text-center">Завтра будет новый листок и новая карта.</p>
+      </section>
       {share.elements}
     </Screen>
   );

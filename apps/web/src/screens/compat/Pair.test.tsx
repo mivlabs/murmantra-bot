@@ -82,9 +82,9 @@ describe('экран пары', () => {
   it('тизер и кнопка полного разбора с ценой с сервера', async () => {
     api.compatPair.mockResolvedValue(basePair());
     renderPair();
-    expect(await screen.findByText('ты и маша')).toBeTruthy();
+    expect(await screen.findByText('Ты и Маша')).toBeTruthy();
     expect(screen.getAllByText('Тизер пары: текст.').length).toBeGreaterThan(0);
-    const btn = screen.getByRole('button', { name: /Открыть полный разбор/ });
+    const btn = screen.getByRole('button', { name: /Полный разбор/ });
     expect(btn.textContent).toContain('75');
   });
 
@@ -94,7 +94,7 @@ describe('экран пары', () => {
     );
     renderPair();
     expect((await screen.findAllByText('Полный разбор: текст.')).length).toBeGreaterThan(0);
-    expect(screen.queryByRole('button', { name: /Открыть полный разбор/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Полный разбор/ })).toBeNull();
   });
 
   it('есть кредит: «Открыть» создаёт compat_full по pair_id без шторки оплаты', async () => {
@@ -103,7 +103,7 @@ describe('экран пары', () => {
     );
     api.createReading.mockResolvedValue({ reading: reading('compat_full', 'Купленный разбор') });
     renderPair();
-    await userEvent.click(await screen.findByRole('button', { name: /Открыть полный разбор/ }));
+    await userEvent.click(await screen.findByRole('button', { name: /Полный разбор/ }));
     expect((await screen.findAllByText('Купленный разбор: текст.')).length).toBeGreaterThan(0);
     expect(api.createReading).toHaveBeenCalledWith(
       expect.objectContaining({ kind: 'compat_full', pair_id: PAIR_ID }),
@@ -114,6 +114,6 @@ describe('экран пары', () => {
     const { ApiRequestError } = await import('../../api/client');
     api.compatPair.mockRejectedValue(new ApiRequestError(404, 'not_found', 'Не нашла такую пару'));
     renderPair();
-    expect(await screen.findByText('пара не найдена')).toBeTruthy();
+    expect(await screen.findByText('Пара не найдена')).toBeTruthy();
   });
 });

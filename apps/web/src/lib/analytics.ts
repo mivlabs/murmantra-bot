@@ -9,7 +9,7 @@ import { EVENTS_BATCH_MAX, type ClientEventName } from '@ezokot/contracts';
  */
 export type { ClientEventName };
 
-export type EventProps = Readonly<Record<string, string | number | boolean>>;
+export type EventProps = Readonly<Record<string, string | number | boolean | readonly string[]>>;
 
 export interface ClientEvent {
   name: ClientEventName;

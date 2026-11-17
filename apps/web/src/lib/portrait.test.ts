@@ -1,6 +1,6 @@
 import { calcMatrix } from '@ezokot/core/browser';
 import { describe, expect, it } from 'vitest';
-import { energyLine, portraitFromInput, sectionsFromOutput, splitStream } from './portrait';
+import { portraitFromInput, sectionsFromOutput, splitStream } from './portrait';
 
 describe('portraitFromInput', () => {
   it('три энергии из матрицы сервера: личность, таланты, задача', () => {
@@ -16,9 +16,6 @@ describe('portraitFromInput', () => {
     expect(portraitFromInput({ matrix: { A: 1 } })).toBeNull();
     const bad = { ...calcMatrix({ y: 2001, m: 3, d: 14 }), A: 99 };
     expect(portraitFromInput({ matrix: bad })).toBeNull();
-  });
-  it('energyLine: три ключевых слова', () => {
-    expect(energyLine(['а', 'б', 'в', 'г'])).toBe('а · б · в');
   });
 });
 

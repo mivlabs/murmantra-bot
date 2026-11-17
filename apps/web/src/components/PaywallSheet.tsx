@@ -129,7 +129,7 @@ export function PaywallSheet({ offer, onPay, onClose, title, note }: PaywallShee
                   sub={
                     <>
                       {p.tag && (
-                        <Tag tone="blue" className="mr-2 text-[10.5px]! whitespace-normal!">
+                        <Tag tone="blue" className="block text-[10.5px]! whitespace-normal!">
                           {p.tag}
                         </Tag>
                       )}

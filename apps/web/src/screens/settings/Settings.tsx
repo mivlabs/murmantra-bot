@@ -1,29 +1,30 @@
-import type { PatchMeRequest } from '@ezokot/contracts';
-import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { PUSH_HOUR_MAX, PUSH_HOUR_MIN, type PatchMeRequest } from '@ezokot/contracts';
+import { useState, type ReactNode } from 'react';
 import { api } from '../../api/client';
 import { useInvalidateMe, useMe } from '../../app/me';
 import { haptic } from '../../app/telegram';
-import { Button } from '../../components/Button';
-import { Card } from '../../components/Card';
+import { Label, ListSection, PriceRow, RowValue } from '../../components/Blocks';
 import { CitySheet } from '../../components/CitySheet';
-import { LoadingOrb } from '../../components/LoadingOrb';
+import { LoadingFill } from '../../components/Loading';
 import { Screen } from '../../components/Screen';
 import { useToast } from '../../components/Toast';
 import { cityLabel } from '../../lib/cities';
 import { cx } from '../../lib/cx';
+import { S } from '../../lib/text';
 import { toPortraitError } from '../portrait/flow';
 
-/** Часы утреннего пуша, которые принимает сервер (`PatchMeRequest.push_hour`). */
-export const PUSH_HOURS = [6, 7, 8, 9, 10, 11, 12] as const;
+/** Часы утреннего листка, которые принимает сервер (`PatchMeRequest.push_hour`). */
+export const PUSH_HOURS: readonly number[] = Array.from(
+  { length: PUSH_HOUR_MAX - PUSH_HOUR_MIN + 1 },
+  (_, i) => PUSH_HOUR_MIN + i,
+);
 
 /**
- * Настройки: город для хорара (сменить через ту же шторку поиска), утренний пуш с картой дня
- * (включить/выключить и час по местному времени города).
+ * Настройки: утренний листок (присылать или нет и во сколько по местному времени), город для
+ * карты неба (та же шторка поиска, что перед вопросом звёздам) и оговорка о сервисе.
  */
 export function Settings() {
   const me = useMe();
-  const navigate = useNavigate();
   const toast = useToast();
   const invalidateMe = useInvalidateMe();
   const [cityOpen, setCityOpen] = useState(false);
@@ -46,106 +47,118 @@ export function Settings() {
   const d = me.data;
   if (!d) {
     return (
-      <Screen veil="dim">
-        <div className="flex flex-1 items-center justify-center">
-          <LoadingOrb label="открываем" />
-        </div>
+      <Screen where="Настройки">
+        <LoadingFill label="открываем" />
       </Screen>
     );
   }
 
   return (
-    <Screen veil="dim">
-      <header className="mt-1">
-        <div className="caps caps-on-art">профиль</div>
-        <h1 className="title-on-art mt-1 text-[38px]">настройки</h1>
+    <Screen where="Настройки">
+      <header className="mt-4 shrink-0">
+        <Label>Календарь {d.display_name ? `· ${d.display_name}` : ''}</Label>
+        <h1 className="title mt-1">Настройки</h1>
       </header>
 
-      <Card variant="solid" label="город" className="flex flex-col gap-3">
-        <p className="m-0">
-          {d.city ? (
-            <span className="font-semibold">{cityLabel(d.city)}</span>
-          ) : (
-            <span className="text-ink-soft">Ещё не выбран</span>
-          )}
-        </p>
-        <p className="m-0 text-[13px] text-ink-soft">
-          По нему строим карту неба для вопросов звёздам и считаем, когда у тебя утро.
-        </p>
-        <Button variant="secondary" onClick={() => setCityOpen(true)}>
-          {d.city ? 'Сменить город' : 'Выбрать город'}
-        </Button>
-      </Card>
-
-      <Card variant="solid" label="утренняя карта дня" className="flex flex-col gap-3">
-        <label className="flex cursor-pointer items-center justify-between gap-3">
-          <span className="font-semibold">Напоминать по утрам</span>
-          <input
-            type="checkbox"
-            role="switch"
-            className="peer sr-only"
-            checked={d.push_enabled}
+      <ListSection title={S.settings.push_title} className="mt-5">
+        <div role="radiogroup" aria-label={S.settings.push_title} className="mt-3 flex gap-2">
+          <Choice
+            on={d.push_enabled}
             disabled={saving !== null}
-            onChange={(e) => void save({ push_enabled: e.target.checked }, 'push_enabled')}
-          />
-          <span
-            aria-hidden
-            className={cx(
-              'relative h-[30px] w-[52px] shrink-0 rounded-full border transition-colors duration-200 peer-focus-visible:outline-2 peer-focus-visible:outline-rose-deep',
-              d.push_enabled ? 'border-ink bg-ink' : 'border-line bg-[#FAF5EA]',
-            )}
+            onClick={() => void save({ push_enabled: true }, 'push_enabled')}
           >
-            <span
-              className={cx(
-                'absolute top-[3px] h-[22px] w-[22px] rounded-full transition-[left] duration-200',
-                d.push_enabled ? 'left-[25px] bg-paper' : 'left-[3px] bg-ink-soft',
-              )}
-            />
-          </span>
-        </label>
+            {S.settings.push_daily}
+          </Choice>
+          <Choice
+            on={!d.push_enabled}
+            disabled={saving !== null}
+            onClick={() => void save({ push_enabled: false }, 'push_enabled')}
+          >
+            {S.settings.push_off}
+          </Choice>
+        </div>
         <fieldset
           disabled={!d.push_enabled || saving !== null}
-          className="m-0 flex flex-col gap-2 border-0 p-0 disabled:opacity-55"
+          className="m-0 mt-4 border-0 p-0 disabled:opacity-50"
         >
-          <legend className="mb-2 text-[13px] text-ink-soft">Во сколько присылать</legend>
-          <div role="radiogroup" aria-label="Час напоминания" className="flex flex-wrap gap-1.5">
-            {PUSH_HOURS.map((h) => {
-              const on = d.push_hour === h;
-              return (
-                <button
-                  key={h}
-                  type="button"
-                  role="radio"
-                  aria-checked={on}
-                  onClick={() => !on && void save({ push_hour: h }, 'push_hour')}
-                  className={cx(
-                    'min-w-[56px] cursor-pointer rounded-full border px-3 py-1.5 font-mono text-[13px] font-semibold',
-                    on ? 'border-ink bg-ink text-paper' : 'border-line bg-[#FFFDF8] text-ink',
-                  )}
-                >
-                  {String(h).padStart(2, '0')}:00
-                </button>
-              );
-            })}
+          <legend className="label p-0">{S.settings.push_time}</legend>
+          <div role="radiogroup" aria-label={S.settings.push_time} className="mt-2 flex gap-2">
+            {PUSH_HOURS.map((h) => (
+              <Choice
+                key={h}
+                on={d.push_hour === h}
+                onClick={() => void save({ push_hour: h }, 'push_hour')}
+              >
+                {h}:00
+              </Choice>
+            ))}
           </div>
-          <p className="m-0 text-[12.5px] text-ink-soft">По времени твоего города ({d.tz}).</p>
         </fieldset>
-      </Card>
+        <p className="note mt-2.5">
+          По времени твоего города. Если несколько дней не открывать календарь, листок сам станет
+          приходить реже: сначала только в красные дни, потом замолчит.
+        </p>
+      </ListSection>
 
-      <div className="flex-1" />
-      <Button variant="secondary" onClick={() => void navigate('/')}>
-        На главную
-      </Button>
+      <ListSection title={S.settings.city} className="mt-6">
+        <PriceRow
+          stamp="stars"
+          title={d.city ? cityLabel(d.city) : 'Не выбран'}
+          value={<RowValue>{d.city ? 'сменить' : 'выбрать'}</RowValue>}
+          onClick={() => setCityOpen(true)}
+        />
+        <p className="note">
+          По нему строится карта неба для вопросов звёздам и считается, когда у тебя утро.
+        </p>
+      </ListSection>
+
+      <ListSection title="Данные" className="mt-6">
+        <p className="reading mt-3">
+          Удалить имя, дату рождения и историю можно командой /deleteme в чате с ботом. Вопросы об
+          оплате и возвратах: команда /paysupport там же.
+        </p>
+      </ListSection>
+
+      <p className="note mt-auto pt-6 pb-2">{S.settings.disclaimer}</p>
 
       <CitySheet
         open={cityOpen}
         onClose={() => setCityOpen(false)}
         onSaved={() => {
           setCityOpen(false);
-          toast.show('Город сохранён');
+          toast.show('Город сохранён.');
         }}
         note="Новые вопросы звёздам будем считать по этому городу."
       />
     </Screen>
+  );
+}
+
+/** Пилюля выбора (радио): выбранная залита чернилами. */
+function Choice({
+  on,
+  disabled,
+  onClick,
+  children,
+}: {
+  on: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={on}
+      disabled={disabled}
+      onClick={() => !on && onClick()}
+      className={cx(
+        'h-10 min-w-[56px] flex-1 cursor-pointer rounded-[20px] border px-3 font-sans text-[13px] font-semibold whitespace-nowrap tabular-nums disabled:cursor-default',
+        on ? 'border-ink bg-ink text-paper' : 'border-ink bg-transparent text-ink active:bg-field',
+      )}
+    >
+      {children}
+    </button>
   );
 }

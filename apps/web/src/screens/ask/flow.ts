@@ -1,5 +1,6 @@
 import { ReadingText, type QuestionResponse, type ReadingKind } from '@ezokot/contracts';
 import { ApiRequestError } from '../../api/client';
+import { plural, S } from '../../lib/text';
 import { toPortraitError, type PortraitError } from '../portrait/flow';
 
 export type AskStep =
@@ -28,7 +29,7 @@ export function askStepFromError(err: unknown): AskStep {
 export const CRISIS_PHONE = '8-800-2000-122';
 
 /** Примеры вопросов под полем ввода. */
-export const ASK_EXAMPLES = ['Он мне напишет?', 'Возьмут ли меня на работу?'] as const;
+export const ASK_EXAMPLES: readonly string[] = S.home.ask_examples;
 
 export interface AskOptionView {
   kind: ReadingKind;
@@ -37,37 +38,36 @@ export interface AskOptionView {
   /** Цена с сервера; для хорара, если сервер его не предложил, цена каталога для показа. */
   stars: number;
   free: boolean;
-  /** Сколько купленных кредитов этого вида на балансе. */
+  /** Сколько купленных раскладов этого вида в запасе. */
   credits: number;
-  /** Хорар: выделен как премиум. */
+  /** Вопрос звёздам: ступень «всерьёз». */
   premium: boolean;
-  /** false: сервер этот вариант не предложил, кнопка ведёт на тост. */
+  /** false: сейчас так ответить нельзя, строка неактивна. */
   available: boolean;
 }
 
-const COPY: Partial<Record<ReadingKind, { title: string; subtitle: string; credit: string }>> = {
-  yesno: { title: 'Да или нет', subtitle: 'Одна карта, короткий ответ.', credit: 'yesno' },
-  tarot3: { title: 'Три карты', subtitle: 'Было, сейчас, будет. Быстро.', credit: 'tarot3' },
-  tarot5: {
-    title: 'Что он думает',
-    subtitle: 'Пять карт: мысли, чувства, действия, что мешает и итог.',
-    credit: 'tarot5',
-  },
-  horary: {
-    title: 'Точно, по звёздам',
-    subtitle: 'Карта неба на минуту вопроса. Да, нет и когда.',
-    credit: 'horary',
-  },
+const COPY: Partial<Record<ReadingKind, { title: string; subtitle: string; credit?: string }>> = {
+  yesno: { title: S.ladder.one_title, subtitle: S.ladder.one_text },
+  tarot3: { title: S.ladder.three_title, subtitle: S.ladder.three_text, credit: 'tarot3' },
+  tarot5: { title: S.ladder.five_title, subtitle: S.ladder.five_text, credit: 'tarot5' },
+  horary: { title: S.ladder.stars_title, subtitle: S.ladder.stars_text, credit: 'horary' },
 };
 
+/** Почему одной карты сейчас нет: бесплатная на сегодня потрачена или вопрос не «да или нет». */
+export const YESNO_NOT_FIT = 'Для вопросов, на которые можно ответить «да» или «нет».';
+
 /**
- * Варианты ответа на вопрос в порядке сервера, хорар всегда последним и премиумом.
- * Если сервер хорар не предложил, он виден с ценой каталога, но недоступен.
+ * Лесенка «Как ответить»: одна карта, три карты, пять карт, звёзды. Цены и доступность даёт
+ * сервер. Одна карта видна всегда: если сервер её не предложил, она неактивна с пояснением
+ * (сегодня уже отвечала или вопрос открытый). Звёзды всегда последние; без варианта сервера
+ * они видны с ценой каталога, но недоступны.
  */
 export function optionViews(
   res: QuestionResponse,
   balances: Readonly<Record<string, number>> | undefined,
   horaryCatalogStars: number,
+  /** `me.limits.yesno_free`: false, если бесплатная карта на сегодня потрачена. */
+  yesnoFree?: boolean,
 ): AskOptionView[] {
   const credits = (kind: ReadingKind) => {
     const c = COPY[kind]?.credit;
@@ -75,10 +75,23 @@ export function optionViews(
     return typeof n === 'number' && n > 0 ? n : 0;
   };
   const out: AskOptionView[] = [];
+  const one = COPY.yesno;
+  if (one && !res.options.some((o) => o.kind === 'yesno')) {
+    out.push({
+      kind: 'yesno',
+      title: one.title,
+      subtitle: yesnoFree === false ? S.limits.yesno_used : YESNO_NOT_FIT,
+      stars: 0,
+      free: false,
+      credits: 0,
+      premium: false,
+      available: false,
+    });
+  }
   for (const o of res.options) {
     const copy = COPY[o.kind];
     if (!copy || o.kind === 'horary') continue;
-    out.push({
+    const view: AskOptionView = {
       kind: o.kind,
       title: copy.title,
       subtitle: copy.subtitle,
@@ -87,7 +100,10 @@ export function optionViews(
       credits: o.has_credit ? Math.max(1, credits(o.kind)) : 0,
       premium: false,
       available: true,
-    });
+    };
+    // Одна карта всегда первая ступень, что бы ни прислал сервер.
+    if (o.kind === 'yesno') out.unshift(view);
+    else out.push(view);
   }
   const horary = res.options.find((o) => o.kind === 'horary');
   const h = COPY.horary;
@@ -106,21 +122,40 @@ export function optionViews(
   return out;
 }
 
-/** «2 вопроса», «5 вопросов». */
-export function questionsWord(n: number): string {
-  const a = Math.abs(n) % 100;
-  const b = a % 10;
-  if (a > 10 && a < 20) return `${n} вопросов`;
-  if (b === 1) return `${n} вопрос`;
-  if (b >= 2 && b <= 4) return `${n} вопроса`;
-  return `${n} вопросов`;
+/** Что выбрано по умолчанию: бесплатная карта, если она есть, иначе три карты. */
+export function defaultOption(options: readonly AskOptionView[]): ReadingKind | null {
+  const pick =
+    options.find((o) => o.available && o.free) ??
+    options.find((o) => o.available && o.kind === 'tarot3') ??
+    options.find((o) => o.available);
+  return pick?.kind ?? null;
 }
 
-/** Подпись кнопки «Спросить» под выбранным вариантом. */
-export function askButtonLabel(o: AskOptionView): string {
-  if (o.premium)
-    return o.credits > 0 ? 'Спросить звёзды · кредит' : `Спросить звёзды · ${o.stars} ★`;
-  if (o.free) return 'Спросить бесплатно';
-  if (o.credits > 0) return 'Спросить · кредит';
-  return `Спросить за ${o.stars} ★`;
+/** «2 вопроса», «5 вопросов». */
+export function questionsWord(n: number): string {
+  return `${n} ${plural(n, ['вопрос', 'вопроса', 'вопросов'])}`;
+}
+
+export interface AskButton {
+  label: string;
+  /** Что за чертой на кнопке: звёзды или слово («бесплатно», «из запаса»). */
+  price: number | string;
+  /** Подпись под кнопкой. */
+  note: string;
+}
+
+/** Кнопка под выбранной ступенью: чем платим и что останется. */
+export function askButton(o: AskOptionView): AskButton {
+  const label = o.premium ? 'Спросить звёзды' : 'Спросить';
+  if (o.free) return { label, price: S.ladder.one_tag, note: 'Одна карта в день бесплатно' };
+  if (o.credits > 0) {
+    const left = o.credits - 1;
+    const unit = o.premium ? 'вопрос' : 'расклад';
+    return {
+      label,
+      price: S.ladder.from_stock,
+      note: `Спишем один ${unit} · останется ${left}`,
+    };
+  }
+  return { label, price: o.stars, note: S.purchase.note_once.replace(/\.$/, '') };
 }

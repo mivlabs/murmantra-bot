@@ -123,14 +123,23 @@ export const HORARY_VERDICT_LABELS: Record<HoraryVerdict, string> = {
   unclear: 'Пока рано',
 };
 
+/** Вердикт движка: из готового ответа, из колеса стрима или из суждения в `input`. */
+export function horaryVerdictOf(
+  r: Pick<Reading, 'input' | 'output'>,
+  chart: StreamChart | null,
+): HoraryVerdict | null {
+  const v = r.output?.verdict ?? chart?.verdict ?? judgementVerdict(r.input);
+  return v === 'yes' || v === 'no' || v === 'unclear' ? v : null;
+}
+
 /** Вердикт для крупной подписи: готовый `verdict_label`, иначе по вердикту движка. */
 export function verdictLabelOf(
   r: Pick<Reading, 'input' | 'output'>,
   chart: StreamChart | null,
 ): string | null {
   if (r.output?.verdict_label) return r.output.verdict_label;
-  const v = r.output?.verdict ?? chart?.verdict ?? judgementVerdict(r.input);
-  return v === 'yes' || v === 'no' || v === 'unclear' ? HORARY_VERDICT_LABELS[v] : null;
+  const v = horaryVerdictOf(r, chart);
+  return v ? HORARY_VERDICT_LABELS[v] : null;
 }
 
 function judgementVerdict(input: unknown): unknown {

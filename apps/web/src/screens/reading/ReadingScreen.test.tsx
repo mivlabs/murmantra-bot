@@ -80,7 +80,9 @@ function renderScreen() {
 }
 
 const pricedButtons = () =>
-  screen.queryAllByRole('button').filter((b) => (b.textContent ?? '').includes('★'));
+  screen
+    .queryAllByRole('button')
+    .filter((b) => b.querySelector('[aria-label$="звёзд Telegram"]') !== null);
 
 beforeEach(() => {
   api.getReading.mockResolvedValue({ reading: PARENT });
@@ -114,13 +116,13 @@ describe('ReadingScreen', () => {
   it('после кризисного уточнения на экране нет кнопок с ценой', async () => {
     const user = userEvent.setup();
     renderScreen();
-    await user.click(await screen.findByRole('button', { name: /Уточнить/ }));
+    const field = await screen.findByLabelText('Уточнение к раскладу');
     expect(pricedButtons().length).toBeGreaterThan(0);
-    await user.type(screen.getByLabelText('уточнение'), 'мне не хочется жить');
-    await user.click(screen.getByRole('button', { name: /^Спросить 20/ }));
+    await user.type(field, 'мне не хочется жить');
+    await user.click(screen.getByRole('button', { name: 'Спросить' }));
     await screen.findByText('Позвони.');
     expect(api.createReading).not.toHaveBeenCalled();
     expect(pricedButtons()).toEqual([]);
-    expect(screen.queryByText(/хочешь точнее/i)).toBeNull();
+    expect(screen.queryByText(/Ступенью выше/i)).toBeNull();
   });
 });

@@ -1,13 +1,13 @@
-import type { Almanac, Reading } from '@ezokot/contracts';
+import type { Almanac, LeafQuestion, Reading } from '@ezokot/contracts';
 import { useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { haptic } from '../app/telegram';
 import { cx } from '../lib/cx';
 import { cardsFromInput } from '../lib/readings';
 import { fill, S } from '../lib/text';
-import { Label } from './Blocks';
+import { Label, PriceRow, RowValue } from './Blocks';
 import { CardArt, cardInfo } from './CardArt';
-import { Arrow, MoonIcon, SunIcon } from './marks';
+import { Arrow, MoonIcon, SunIcon, type StampName } from './marks';
 
 const cap = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
 
@@ -70,7 +70,7 @@ export function LeafFace({ almanac: a, daily, titleAs: Title = 'h1', to }: LeafF
       </div>
       <div aria-hidden className={cx('h-px shrink-0', a.red ? 'bg-red' : 'bg-ink')} />
 
-      <section className="relative mt-3 h-[236px] shrink-0">
+      <section className="relative mt-3 flex min-h-[236px] shrink-0 items-start">
         {to && card && (
           <Link to={to} aria-label="Открыть карту дня" className="absolute inset-0 z-[1]" />
         )}
@@ -78,9 +78,9 @@ export function LeafFace({ almanac: a, daily, titleAs: Title = 'h1', to }: LeafF
           cardId={card?.cardId ?? 'back'}
           reversed={card?.reversed}
           alt={card ? undefined : ''}
-          className="absolute top-[-5px] left-[-8px] w-[160px]"
+          className="-mt-[5px] -ml-2 w-[160px] shrink-0"
         />
-        <div className="absolute inset-y-0 right-0 left-[164px] flex flex-col">
+        <div className="ml-3 flex min-w-0 flex-1 flex-col">
           <div
             className={cx(
               'mt-3.5 -ml-3 h-24 font-serif text-[128px] leading-[96px] font-bold tracking-[-0.02em]',
@@ -258,5 +258,24 @@ export function LooseLeaf({ children, onTear, label }: LooseLeafProps) {
       <div aria-hidden className="torn-edge" />
       <div className="leaf flex h-[calc(100%-6px)] flex-col px-5 pt-2">{children}</div>
     </div>
+  );
+}
+
+const QUESTION_STAMP: Partial<Record<LeafQuestion['kind'], StampName>> = {
+  yesno: 'yesno',
+  tarot3: 'cards',
+  tarot5: 'cards',
+  horary: 'stars',
+};
+
+/** Строка «Вопросы дня»: штамп способа, вопрос в кавычках, короткий итог курсивом. */
+export function QuestionRow({ q, onClick }: { q: LeafQuestion; onClick?: () => void }) {
+  return (
+    <PriceRow
+      stamp={QUESTION_STAMP[q.kind] ?? 'cards'}
+      title={q.question ? `«${q.question}»` : 'Вопрос про себя'}
+      value={<RowValue>{q.answer}</RowValue>}
+      onClick={onClick}
+    />
   );
 }

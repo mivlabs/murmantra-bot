@@ -1,55 +1,66 @@
 import { QUESTION_MAX, QUESTION_MIN, type ReadingKind } from '@ezokot/contracts';
 import { getSku } from '@ezokot/core/browser';
-import { useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
-import { api } from '../../api/client';
+import { api, ApiRequestError } from '../../api/client';
+import { useLeaf } from '../../app/leaf';
 import { useMe } from '../../app/me';
-import { usePaidReading } from '../../app/paid';
+import { usePaidReading, usePaywallConfirm } from '../../app/paid';
+import { Inset } from '../../components/Blocks';
 import { Button } from '../../components/Button';
-import { Card } from '../../components/Card';
-import { PriceTag } from '../../components/PriceTag';
+import { Price, Tag } from '../../components/marks';
+import { Option } from '../../components/Option';
+import { PaywallSheet } from '../../components/PaywallSheet';
 import { Screen } from '../../components/Screen';
-import { Pill } from '../../components/Tile';
 import { useToast } from '../../components/Toast';
-import { cx } from '../../lib/cx';
-import { toPortraitError } from '../portrait/flow';
+import { track } from '../../lib/analytics';
+import { dateLabel } from '../../lib/day';
+import { fill, S } from '../../lib/text';
+import { useHoraryAsk } from '../horary/useHoraryAsk';
 import { readingNavState } from '../paths';
+import { toPortraitError } from '../portrait/flow';
+import { takeAskDraft } from './draft';
 import {
   ASK_EXAMPLES,
-  askButtonLabel,
+  askButton,
   askStepFromError,
+  defaultOption,
   optionViews,
-  questionsWord,
   type AskOptionView,
   type AskStep,
 } from './flow';
-import { useHoraryAsk } from '../horary/useHoraryAsk';
 import { SafetyRefusal } from './SafetyRefusal';
 
 const HORARY_STARS = getSku('horary1').stars;
 
 /**
- * «Задать вопрос» (docs/business-processes.md 2.1а): свободный вопрос → `POST /questions`
- * (safety, классификация) → выбор ответа из `options` с ценами сервера → платный флоу 2.4
- * через `usePaidReading` → экран расклада. Хорар через `useHoraryAsk` (город, шторка 1 или 3).
+ * Оборот листка, «Как ответить» (docs/business-processes.md 2.1а): свободный вопрос →
+ * `POST /questions` (safety, классификация) → лесенка ответов с ценами сервера: одна карта
+ * бесплатно раз в день, три карты, пять карт, звёзды. Платные ступени идут через
+ * `usePaidReading` (талон покупки с пакетами), звёзды через `useHoraryAsk` (город, талон).
  */
 export function Ask() {
   const me = useMe();
+  const leaf = useLeaf(me.data?.tz);
   const navigate = useNavigate();
   const toast = useToast();
   const paid = usePaidReading();
+  const paywall = usePaywallConfirm();
   const horary = useHoraryAsk();
   const inputId = useId();
   const [text, setText] = useState('');
   const [asked, setAsked] = useState('');
   const [step, setStep] = useState<AskStep>({ step: 'form' });
   const [picked, setPicked] = useState<ReadingKind | null>(null);
+  const yesnoFree = me.data?.limits?.yesno_free;
+  const where = leaf.data
+    ? fill(S.reading.reverse_label, { date: dateLabel(leaf.data.today.date) })
+    : 'Оборот';
 
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    const q = text.trim();
+  const send = (raw: string) => {
+    const q = raw.trim();
     if (q.length < QUESTION_MIN) {
-      toast.show('Напиши вопрос чуть подробнее', 'error');
+      toast.show('Напиши вопрос чуть подробнее.', 'error');
       return;
     }
     setAsked(q);
@@ -57,36 +68,65 @@ export function Ask() {
     api
       .ask(q)
       .then((res) => {
-        setPicked(res.options[0]?.kind ?? 'horary');
+        const views = optionViews(res, me.data?.balances, HORARY_STARS, yesnoFree);
+        setPicked(defaultOption(views));
+        track('ladder_shown', {
+          options: views.filter((o) => o.available).map((o) => o.kind),
+        });
         setStep({ step: 'options', res });
       })
       .catch((err: unknown) => setStep(askStepFromError(err)));
   };
 
+  // Вопрос набран на листке: сразу отправляем его на разбор.
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    const draft = takeAskDraft();
+    if (!draft) return;
+    setText(draft);
+    send(draft);
+    // Только при первом показе экрана: черновик забирается один раз.
+  }, []);
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    send(text);
+  };
+
   const options =
-    step.step === 'options' ? optionViews(step.res, me.data?.balances, HORARY_STARS) : [];
-  const chosen = options.find((o) => o.kind === picked) ?? options[0] ?? null;
+    step.step === 'options'
+      ? optionViews(step.res, me.data?.balances, HORARY_STARS, yesnoFree)
+      : [];
+  const chosen = options.find((o) => o.kind === picked && o.available) ?? null;
 
   const go = async (o: AskOptionView) => {
-    if (step.step !== 'options') return;
-    if (!o.available) {
-      toast.show('Сейчас звёзды не отвечают, попробуй чуть позже');
-      return;
-    }
+    if (step.step !== 'options' || !o.available) return;
+    track('ladder_selected', { tier: o.kind });
     if (o.kind === 'horary') {
       await horary.ask(step.res.question_id);
       return;
     }
     if (o.kind !== 'yesno' && o.kind !== 'tarot3' && o.kind !== 'tarot5') return;
-    const out = await paid.run({ kind: o.kind, question_id: step.res.question_id });
+    const out = await paid.run(
+      { kind: o.kind, question_id: step.res.question_id },
+      // Три карты продаются пакетами: талон с выбором. У пяти карт цена уже на кнопке.
+      o.kind === 'tarot3' ? { confirm: paywall.confirm } : undefined,
+    );
     if (!out) return;
     if (out.status === 'created') {
+      if (out.duplicate) track('dup_question_shown', { kind: o.kind });
       void navigate(`/readings/${out.reading.id}`, {
         replace: true,
-        state: readingNavState({ fresh: true }),
+        state: readingNavState(out.duplicate ? { repeat: true } : { fresh: true }),
       });
     } else if (out.status === 'error') {
-      toast.show(toPortraitError(out.error).message, 'error');
+      // Одна карта на сегодня уже была (другая вкладка, устаревший `/me`).
+      if (out.error instanceof ApiRequestError && out.error.code === 'limit_reached') {
+        toast.show(S.limits.yesno_used);
+        void me.refetch();
+      } else toast.show(toPortraitError(out.error).message, 'error');
     }
   };
 
@@ -96,57 +136,59 @@ export function Ask() {
   };
 
   const onForm = step.step === 'form' || step.step === 'asking';
+  const button = chosen ? askButton(chosen) : null;
+  const busy = paid.busy || horary.busy;
 
   return (
-    <Screen veil="dim">
-      <header className="mt-1">
-        {!onForm && !(step.step === 'refused' && step.crisis) && (
-          <div className="caps caps-on-art">твой вопрос</div>
-        )}
-        {/* Кризисный текст не повторяем крупным заголовком. */}
-        {!(step.step === 'refused' && step.crisis) && (
-          <h1 className="title-on-art mt-1 text-[38px]">
-            {onForm ? 'о чём спросим?' : `«${asked}»`}
-          </h1>
-        )}
-      </header>
-
+    <Screen where={where} className="pb-1.5">
       {onForm && (
-        <form className="flex flex-1 flex-col gap-3.5" onSubmit={submit}>
-          <Card variant="solid" className="flex flex-col gap-1.5">
-            <label htmlFor={inputId} className="caps text-ink-soft">
-              твой вопрос
+        <form className="flex flex-1 flex-col" onSubmit={submit}>
+          <section className="mt-4 shrink-0">
+            <div className="label">{S.ladder.your_question}</div>
+            <h1 className="title">О чём спросим?</h1>
+          </section>
+          <section className="mt-3.5 shrink-0">
+            <label htmlFor={inputId} className="sr-only">
+              {S.ladder.your_question}
             </label>
             <textarea
               id={inputId}
-              className="field-input min-h-[96px] resize-none"
-              rows={3}
+              className="block h-[148px] w-full resize-none rounded-none border-[1.5px] border-ink bg-field px-4 py-3.5 font-serif text-[21px] leading-[27px] text-ink outline-none"
+              rows={4}
               maxLength={QUESTION_MAX}
               placeholder="Напиши, что тебя волнует"
               value={text}
               disabled={step.step === 'asking'}
               onChange={(e) => setText(e.target.value)}
             />
-          </Card>
-          <div className="flex flex-wrap gap-2" aria-label="Примеры вопросов">
-            {ASK_EXAMPLES.map((ex) => (
-              <button
-                key={ex}
-                type="button"
-                className="cursor-pointer rounded-full border border-line bg-[#FAF5EAE6] px-3 py-1.5 text-[13px] font-semibold text-ink backdrop-blur-[8px]"
-                onClick={() => setText(ex)}
-              >
-                {ex}
-              </button>
-            ))}
+            <div className="mt-2 flex items-baseline justify-between gap-3">
+              <span className="note">Чем конкретнее вопрос, тем понятнее ответ.</span>
+              <span className="note font-semibold tabular-nums">
+                {text.length} / {QUESTION_MAX}
+              </span>
+            </div>
+          </section>
+          <section className="mt-[22px] shrink-0">
+            <div className="label border-b border-ink pb-1.5">Или начни с готового</div>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {ASK_EXAMPLES.map((ex) => (
+                <button
+                  key={ex}
+                  type="button"
+                  className="h-10 cursor-pointer rounded-[20px] border border-ink bg-transparent px-4 font-serif text-[17px] leading-[22px] whitespace-nowrap text-ink italic active:bg-field"
+                  onClick={() => setText(ex)}
+                >
+                  {ex}
+                </button>
+              ))}
+            </div>
+          </section>
+          <div className="mt-auto shrink-0 pt-5">
+            <Button type="submit" loading={step.step === 'asking'}>
+              Дальше
+            </Button>
+            <div className="label mt-3 text-center">Как ответить, выберешь на следующем шаге</div>
           </div>
-          <div className="flex-1" />
-          <Button type="submit" size="lg" loading={step.step === 'asking'}>
-            Дальше
-          </Button>
-          <p className="caps caps-on-art m-0 text-center text-[10.5px]">
-            расклад выберешь на следующем шаге
-          </p>
         </form>
       )}
 
@@ -164,96 +206,80 @@ export function Ask() {
       )}
 
       {step.step === 'error' && (
-        <div role="alert" className="flex flex-1 flex-col gap-3.5">
-          <Card label={step.error.kind === 'network' ? 'проверь интернет' : 'что случилось'}>
-            <p className="m-0">{step.error.message}</p>
-          </Card>
+        <div role="alert" className="mt-4 flex flex-1 flex-col gap-3.5">
+          <Inset label={step.error.kind === 'network' ? 'проверь интернет' : 'что случилось'}>
+            <p>{step.error.message}</p>
+          </Inset>
           <Button onClick={reset}>Попробовать ещё раз</Button>
         </div>
       )}
 
       {step.step === 'options' && (
-        <div className="flex flex-1 flex-col gap-3">
-          <div className="caps caps-on-art">как ответить</div>
-          <div role="radiogroup" aria-label="Как ответить" className="flex flex-col gap-3">
-            {options.map((o) => (
-              <OptionCard
-                key={o.kind}
-                option={o}
-                selected={chosen?.kind === o.kind}
-                onSelect={() => setPicked(o.kind)}
-              />
-            ))}
+        <>
+          <section className="mt-4 shrink-0">
+            <div className="flex items-baseline justify-between">
+              <div className="label">{S.ladder.your_question}</div>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={reset}
+                className="nav-text cursor-pointer border-0 bg-transparent p-0 underline underline-offset-[3px]"
+              >
+                Изменить
+              </button>
+            </div>
+            <h1 className="question mt-1.5">«{asked}»</h1>
+          </section>
+          <section className="mt-[18px] shrink-0">
+            <div className="label border-b border-ink pb-1.5">{S.ladder.how}</div>
+            <div role="radiogroup" aria-label={S.ladder.how} className="mt-3 flex flex-col gap-2">
+              {options.map((o) => (
+                <Option
+                  key={o.kind}
+                  title={o.title}
+                  badge={
+                    o.premium ? (
+                      <Tag tone="blue" className="text-[10.5px]! tracking-[0.1em]!">
+                        {S.ladder.stars_tag}
+                      </Tag>
+                    ) : undefined
+                  }
+                  sub={o.subtitle}
+                  right={<OptionRight option={o} />}
+                  selected={chosen?.kind === o.kind}
+                  disabled={!o.available || busy}
+                  onSelect={() => setPicked(o.kind)}
+                />
+              ))}
+            </div>
+          </section>
+          <div className="mt-auto shrink-0 pt-5">
+            {chosen && button ? (
+              <>
+                <Button price={button.price} loading={busy} onClick={() => void go(chosen)}>
+                  {button.label}
+                </Button>
+                <div className="label mt-3 text-center">{button.note}</div>
+              </>
+            ) : (
+              <div className="label text-center">Выбери, как ответить</div>
+            )}
           </div>
-          <div className="flex-1" />
-          {chosen && (
-            <Button
-              size="lg"
-              variant={chosen.premium ? 'premium' : 'primary'}
-              loading={paid.busy || horary.busy}
-              onClick={() => void go(chosen)}
-            >
-              {askButtonLabel(chosen)}
-            </Button>
-          )}
-          <Button variant="secondary" disabled={paid.busy || horary.busy} onClick={reset}>
-            Изменить вопрос
-          </Button>
-        </div>
+        </>
       )}
       {horary.elements}
+      <PaywallSheet {...paywall.sheet} note="Было, сейчас, будет: расклад на твой вопрос." />
     </Screen>
   );
 }
 
-function OptionCard({
-  option: o,
-  selected,
-  onSelect,
-}: {
-  option: AskOptionView;
-  selected: boolean;
-  onSelect: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={selected}
-      onClick={onSelect}
-      className={cx(
-        'paper-card grid w-full cursor-pointer grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 px-4 py-3.5 text-left text-ink transition-[box-shadow,background-color] duration-200',
-        selected && 'border-solid border-gold! bg-[#FFF8EC] shadow-[0_0_0_3px_#9C7A3C33]',
-        o.premium &&
-          !selected &&
-          'border-solid border-gold/60 shadow-[0_8px_30px_-8px_rgb(227_194_122/0.75)]',
-      )}
-    >
-      <span className="font-display text-[28px] leading-none font-bold italic">
-        {o.title}
-        {o.premium && (
-          <span className="ml-2 align-[6px]">
-            <Pill>точно</Pill>
-          </span>
-        )}
-      </span>
-      <span className="row-span-2 self-center">
-        {o.free ? (
-          <Pill>бесплатно</Pill>
-        ) : o.credits > 0 ? (
-          <Pill>кредит ×{o.credits}</Pill>
-        ) : (
-          <PriceTag stars={o.stars} size="inline" />
-        )}
-      </span>
-      <span className="text-[13px] text-ink-soft">
-        {o.subtitle}
-        {o.premium && o.credits > 0 && (
-          <span className="mt-0.5 block font-semibold text-gold-text">
-            у тебя {questionsWord(o.credits)} звёздам
-          </span>
-        )}
-      </span>
-    </button>
-  );
+function OptionRight({ option: o }: { option: AskOptionView }) {
+  if (!o.available) {
+    return o.kind === 'yesno' ? (
+      <span className="font-serif text-[16px] leading-5 text-off-text italic">завтра</span>
+    ) : null;
+  }
+  if (o.free) return <Tag>{S.ladder.one_tag}</Tag>;
+  if (o.credits > 0) return <Tag tone="blue">{fill(S.home.stock_pill, { n: o.credits })}</Tag>;
+  return <Price stars={o.stars} size={15} />;
 }

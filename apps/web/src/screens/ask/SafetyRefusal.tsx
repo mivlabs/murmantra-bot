@@ -1,6 +1,6 @@
 import type { ReadingText } from '@ezokot/contracts';
+import { Inset } from '../../components/Blocks';
 import { Button } from '../../components/Button';
-import { Card } from '../../components/Card';
 import { CRISIS_PHONE } from './flow';
 
 export interface SafetyRefusalProps {
@@ -18,40 +18,38 @@ export interface SafetyRefusalProps {
  */
 export function SafetyRefusal({ message, refusal, crisis, onAgain, onHome }: SafetyRefusalProps) {
   return (
-    <div role="alert" className="flex flex-1 flex-col gap-3.5">
-      <Card label={crisis ? 'ты не одна' : 'тут остановимся'}>
+    <div role="alert" className="mt-4 flex flex-1 flex-col gap-3.5">
+      <Inset label={crisis ? 'ты не одна и не один' : 'тут остановимся'}>
         {refusal ? (
-          <div className="flex flex-col gap-2.5">
+          <>
             {refusal.paragraphs.map((p, i) => (
-              <p key={i} className="m-0">
-                {p}
-              </p>
+              <p key={i}>{p}</p>
             ))}
-            {refusal.advice && <p className="m-0 font-semibold">{refusal.advice}</p>}
-          </div>
+            {refusal.advice && <p className="italic">{refusal.advice}</p>}
+          </>
         ) : (
-          <p className="m-0">{message}</p>
+          <p>{message}</p>
         )}
-      </Card>
+      </Inset>
       {crisis && (
-        <Card variant="solid" label="телефон доверия">
+        <Inset label="телефон доверия">
           <a
             href={`tel:${CRISIS_PHONE.replace(/-/g, '')}`}
-            className="block font-display text-[34px] leading-none font-bold text-ink italic no-underline"
+            className="block font-serif text-[34px] leading-10 font-bold text-ink no-underline"
           >
             {CRISIS_PHONE}
           </a>
-          <p className="m-0 mt-1.5 text-[13px] text-ink-soft">
-            Звонок бесплатный по России. Там выслушают и помогут.
-          </p>
-        </Card>
+          <p className="small">Звонок бесплатный по России. Там выслушают и помогут.</p>
+        </Inset>
       )}
-      {!crisis && onAgain && <Button onClick={onAgain}>Другой вопрос</Button>}
-      {onHome && (
-        <Button variant="secondary" onClick={onHome}>
-          На главную
-        </Button>
-      )}
+      <div className="mt-auto flex flex-col gap-2.5 pt-4">
+        {!crisis && onAgain && <Button onClick={onAgain}>Другой вопрос</Button>}
+        {onHome && (
+          <Button variant="secondary" onClick={onHome}>
+            К листку
+          </Button>
+        )}
+      </div>
     </div>
   );
 }

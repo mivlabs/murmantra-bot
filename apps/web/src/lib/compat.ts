@@ -1,5 +1,4 @@
 import { PAIR_START_PREFIX, PUSH_START_PARAM, type StartOutcome } from '@ezokot/contracts';
-import { DAILY_PATH } from '../screens/paths';
 
 export const COMPAT_PATH = '/compat';
 export const PAIR_PATH = '/compat/:pairId';
@@ -18,15 +17,15 @@ export interface StartAction {
 }
 
 const TOASTS: Partial<Record<StartOutcome['status'], string>> = {
-  own: 'Это твоя ссылка. Отправь её подруге, и вы обе увидите разбор',
-  used: 'По этой ссылке уже посчитали другую пару. Попроси прислать новую',
-  not_found: 'Ссылка не открылась. Попроси прислать новую',
+  own: 'Это твоя ссылка. Отправь её второму человеку, и разбор появится у вас обоих.',
+  used: 'По этой ссылке уже посчитали другую пару. Попроси прислать новую.',
+  not_found: 'Ссылка не открылась. Попроси прислать новую.',
 };
 
 /**
  * Куда вести после входа по параметру запуска. `compat_<code>`: решает сервер (`start` из
  * `/auth`), `pair_<id>`: кнопка из сообщения бота, просто открываем пару (доступ проверит сервер),
- * `push_<yyyymmdd>`: утренний пуш, карта дня.
+ * `push_<yyyymmdd>`: утренний пуш, листок дня.
  */
 export function startAction(
   start: StartOutcome | undefined,
@@ -37,9 +36,9 @@ export function startAction(
     const toast = TOASTS[start.status];
     return toast ? { toast } : null;
   }
-  // Кнопка утреннего пуша (2.10): `push_<yyyymmdd>` открывает карту дня.
+  // Кнопка утреннего пуша (2.10): `push_<yyyymmdd>` открывает листок, его отрывают на главной.
   const push = startParam ? PUSH_START_PARAM.exec(startParam) : null;
-  if (push) return { path: DAILY_PATH, pushDate: push[1]! };
+  if (push) return { path: '/', pushDate: push[1]! };
   if (startParam?.startsWith(PAIR_START_PREFIX)) {
     const id = startParam.slice(PAIR_START_PREFIX.length);
     if (UUID.test(id)) return { path: pairPath(id) };
@@ -47,14 +46,14 @@ export function startAction(
   return null;
 }
 
-/** Заголовок пары: «ты и катя». Без имени (удалённый аккаунт, пустое) просто «вы двое». */
+/** Заголовок пары: «Ты и Катя». Без имени (удалённый аккаунт, пустое) просто «Вы двое». */
 export function pairTitle(partnerName: string | null | undefined): string {
   const name = partnerName?.trim();
-  return name ? `ты и ${name.toLowerCase()}` : 'вы двое';
+  return name ? `Ты и ${name}` : 'Вы двое';
 }
 
 /** Подпись пары в списке. */
 export function pairSubtitle(p: { mode: 'link' | 'manual'; full_open: boolean }): string {
-  if (p.full_open) return 'Полный разбор открыт';
-  return p.mode === 'manual' ? 'Тизер готов, дата введена вручную' : 'Тизер готов, пара по ссылке';
+  if (p.full_open) return 'разбор открыт';
+  return p.mode === 'manual' ? 'по дате' : 'по ссылке';
 }

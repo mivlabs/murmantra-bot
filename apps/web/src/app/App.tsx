@@ -1,9 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { domAnimation, LazyMotion } from 'framer-motion';
 import { lazy, Suspense } from 'react';
-import { BrowserRouter, Route, Routes } from 'react-router';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { ApiRequestError } from '../api/client';
-import { LoadingOrb } from '../components/LoadingOrb';
+import { LoadingFill } from '../components/Loading';
 import { Screen } from '../components/Screen';
 import { ToastProvider } from '../components/Toast';
 import { COMPAT_PATH, INVITE_PATH, PAIR_PATH } from '../lib/compat';
@@ -28,7 +28,6 @@ const Portrait = lazy(() =>
   import('../screens/portrait/Portrait').then((m) => ({ default: m.Portrait })),
 );
 const Daily = lazy(() => import('../screens/daily/Daily').then((m) => ({ default: m.Daily })));
-const YesNo = lazy(() => import('../screens/yesno/YesNo').then((m) => ({ default: m.YesNo })));
 const Ask = lazy(() => import('../screens/ask/Ask').then((m) => ({ default: m.Ask })));
 const History = lazy(() =>
   import('../screens/history/History').then((m) => ({ default: m.History })),
@@ -74,7 +73,8 @@ export function App() {
                   <Route path={ONBOARDING_PATH} element={<Onboarding />} />
                   <Route path={PORTRAIT_PATH} element={<Portrait />} />
                   <Route path={DAILY_PATH} element={<Daily />} />
-                  <Route path={YESNO_PATH} element={<YesNo />} />
+                  {/* Отдельного экрана «да или нет» больше нет: это первая ступень «Как ответить». */}
+                  <Route path={YESNO_PATH} element={<Navigate to={ASK_PATH} replace />} />
                   <Route path={ASK_PATH} element={<Ask />} />
                   <Route path={HISTORY_PATH} element={<History />} />
                   <Route path={READING_PATH} element={<ReadingScreen />} />
@@ -96,10 +96,8 @@ export function App() {
 /** Пока грузится чанк экрана. */
 function RouteFallback() {
   return (
-    <Screen veil="dim">
-      <div className="flex flex-1 items-center justify-center">
-        <LoadingOrb label="открываем" />
-      </div>
+    <Screen top="none">
+      <LoadingFill />
     </Screen>
   );
 }

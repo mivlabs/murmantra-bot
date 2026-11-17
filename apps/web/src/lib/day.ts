@@ -101,6 +101,14 @@ export function dateLabel(iso: string): string {
   return `${Number(m[3])} ${MONTHS[Number(m[2]) - 1] ?? ''}`;
 }
 
+/** «17 ноября» по моменту времени в поясе пользователя. Не дата → пустая строка. */
+export function dateOfInstant(iso: string, tz?: string): string {
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return '';
+  const p = zonedParts(at, tz);
+  return `${p.day} ${MONTHS[p.month - 1] ?? ''}`;
+}
+
 /** «10 ноября · вт». */
 export function dayLabel(p: Pick<ZonedParts, 'day' | 'month' | 'weekday'>): string {
   return `${p.day} ${MONTHS[p.month - 1] ?? ''} · ${WEEKDAYS[p.weekday] ?? ''}`;

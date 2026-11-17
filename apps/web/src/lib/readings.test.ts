@@ -1,12 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  balanceItems,
-  cardsFromInput,
-  historyTitle,
-  positionLabels,
-  readingPath,
-  verdictOf,
-} from './readings';
+import { cardsFromInput, historyTitle, positionLabels, readingPath, verdictOf } from './readings';
 
 describe('cardsFromInput', () => {
   it('достаёт карты и пропускает мусор', () => {
@@ -42,17 +35,6 @@ describe('verdictOf', () => {
   });
 });
 
-describe('balanceItems', () => {
-  it('только положительные, в порядке каталога, с подписями', () => {
-    expect(balanceItems({ horary: 3, yesno: 1, tarot3: 0, mystery: 2 })).toEqual([
-      { kind: 'yesno', label: 'да или нет', count: 1 },
-      { kind: 'horary', label: 'хорар', count: 3 },
-      { kind: 'mystery', label: 'mystery', count: 2 },
-    ]);
-    expect(balanceItems(undefined)).toEqual([]);
-  });
-});
-
 describe('history helpers', () => {
   it('заголовок и путь', () => {
     const out = { title: 'Сегодня без плана', paragraphs: [], advice: '', quote: '' };
@@ -60,9 +42,9 @@ describe('history helpers', () => {
       'Сегодня без плана',
     );
     expect(historyTitle({ kind: 'yesno', status: 'failed', output: null })).toMatch(
-      /не получилось/,
+      /вернулся в запас/,
     );
-    expect(historyTitle({ kind: 'yesno', status: 'generating', output: null })).toBe('ещё пишется');
+    expect(historyTitle({ kind: 'yesno', status: 'generating', output: null })).toBe('Ещё пишется');
     expect(readingPath({ id: 'x', kind: 'matrix_portrait' })).toBe('/portrait');
     expect(readingPath({ id: 'abc', kind: 'tarot3' })).toBe('/readings/abc');
   });

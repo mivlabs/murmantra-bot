@@ -125,7 +125,7 @@ describe('useShareReading', () => {
     renderHarness();
     await user.click(screen.getByRole('button', { name: 'В сторис' }));
     await user.click(await screen.findByRole('button', { name: 'Поделиться в сторис' }));
-    expect(await screen.findByText(/сохрани её и выложи в сторис/)).toBeTruthy();
+    expect(await screen.findByText(/Сохрани её и выложи в сторис/)).toBeTruthy();
   });
 
   it('ошибка сервера: текст и повтор', async () => {

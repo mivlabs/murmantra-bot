@@ -20,9 +20,18 @@ export function portraitFromInput(input: unknown): Portrait | null {
   }
 }
 
-/** Одна строка под энергией: три сильные стороны аркана. */
-export function energyLine(keywords: readonly string[]): string {
-  return keywords.slice(0, 3).join(' · ');
+/**
+ * Арт аркана матрицы. В матрице 8 это Справедливость, 11 это Сила, 22 это Шут: у этих трёх
+ * своя гравюра с номером матрицы, остальные совпадают с колодой.
+ */
+const MATRIX_ART: Readonly<Record<number, string>> = {
+  8: '/assets/arcana/matrix-08-justice.webp',
+  11: '/assets/arcana/matrix-11-strength.webp',
+  22: '/assets/arcana/matrix-22-fool.webp',
+};
+
+export function matrixArt(number: number): string | undefined {
+  return MATRIX_ART[number];
 }
 
 // Как в llm/parse.ts на сервере: `\b` не понимает кириллицу, границу слова ищем lookahead.

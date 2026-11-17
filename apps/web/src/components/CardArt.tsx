@@ -17,14 +17,17 @@ export interface CardArtProps {
 
 export const CARD_BACK = '/assets/arcana/back.webp';
 
-/** Название и римская цифра карты; незнакомый id → пустые строки. */
-export function cardInfo(cardId: string): { name: string; roman: string; keywords: string[] } {
+/** Название, римская цифра и ключевые слова карты по положению; незнакомый id → пустые строки. */
+export function cardInfo(
+  cardId: string,
+  reversed = false,
+): { name: string; roman: string; keywords: string[] } {
   try {
     const card = getCard(cardId);
     return {
       name: card.name_ru,
       roman: card.arcana === 'major' ? toRoman(card.rank) : '',
-      keywords: [...card.keywords_ru],
+      keywords: [...(reversed ? card.keywords_reversed : card.keywords_upright)],
     };
   } catch {
     return { name: '', roman: '', keywords: [] };

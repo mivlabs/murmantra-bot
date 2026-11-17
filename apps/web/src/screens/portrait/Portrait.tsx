@@ -4,36 +4,45 @@ import { m } from 'framer-motion';
 import { useEffect, useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router';
 import { ONBOARDING_PATH, type PortraitLocationState } from '../../app/Gate';
+import { useMe } from '../../app/me';
 import { SESSION_KEY, useSession } from '../../app/session';
 import { haptic } from '../../app/telegram';
+import { Inset, Label, ListSection, Notice, PriceRow, Quote } from '../../components/Blocks';
 import { Button } from '../../components/Button';
-import { Card } from '../../components/Card';
 import { CardArt } from '../../components/CardArt';
+import { Price, Tag } from '../../components/marks';
 import { MatrixCounting } from '../../components/MatrixCounting';
 import { PaywallSheet } from '../../components/PaywallSheet';
-import { PriceTag } from '../../components/PriceTag';
 import { Screen } from '../../components/Screen';
 import { StreamText } from '../../components/StreamText';
 import { track } from '../../lib/analytics';
 import {
-  energyLine,
+  matrixArt,
   portraitFromInput,
   sectionsFromOutput,
   splitStream,
   type StreamSections,
 } from '../../lib/portrait';
+import { toRoman } from '../../lib/roman';
+import { S } from '../../lib/text';
 import { useFullMatrix } from '../matrix/useFullMatrix';
 import { useShareReading } from '../share/useShareReading';
 import type { PortraitError } from './flow';
 import { usePortrait } from './usePortrait';
 
-/** Цена для подписи кнопки (architecture.md: web может брать её из core/catalog для показа). */
+/** Цена для показа (architecture.md: web берёт её из core/catalog). Сумму считает сервер. */
 const FULL_MATRIX_STARS = getSku('matrix_full').stars;
 
+/** «2001-03-14» → «14.03.2001». */
+const birthLabel = (iso: string | null | undefined) => {
+  const p = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso ?? '');
+  return p ? `${p[3]}.${p[2]}.${p[1]}` : '';
+};
+
 /**
- * Бесплатный портрет по матрице (docs/business-processes.md 2.2): три энергии сразу, как только
- * сервер прислал матрицу, затем текст стримом, совет и цитата. Готовый портрет открывается без
- * новой генерации.
+ * Бесплатный портрет по дате рождения (docs/business-processes.md 2.2): три аркана сразу, как
+ * только сервер прислал матрицу, затем текст стримом, совет и цитата. Готовый портрет
+ * открывается без новой генерации. Арканы считает сервер, экран их только показывает.
  */
 export function Portrait() {
   const location = useLocation();
@@ -48,6 +57,7 @@ export function Portrait() {
   }, [stateFresh, pathname, navigate]);
   const p = usePortrait(fresh);
   const session = useSession();
+  const me = useMe();
   const qc = useQueryClient();
   const share = useShareReading();
   const fullMatrix = useFullMatrix();
@@ -58,7 +68,8 @@ export function Portrait() {
     : p.text
       ? splitStream(p.text)
       : null;
-  const name = session.data?.display_name?.trim().toLowerCase();
+  const name = session.data?.display_name?.trim();
+  const birth = birthLabel(me.data?.birth_date ?? session.data?.birth_date);
   const readingId = p.phase === 'done' ? (p.reading?.id ?? null) : null;
 
   useEffect(() => {
@@ -73,138 +84,115 @@ export function Portrait() {
   }, [notOnboarded, qc]);
   if (notOnboarded) return <Navigate to={ONBOARDING_PATH} replace />;
 
+  const where = birth ? `Портрет · ${birth}` : 'Портрет';
   const streaming = p.phase === 'streaming';
-  // Пока нет первых слов, идёт анимация расчёта; энергии и текст открываются вместе с ними.
+  // Пока нет первых слов, идёт анимация расчёта; арканы и текст открываются вместе с ними.
   const counting = p.phase === 'resolving' || p.phase === 'waiting';
-  const lead = counting ? undefined : portrait?.energies[0];
+  const fullInStock = (me.data?.balances?.matrix_full ?? 0) > 0;
+
+  if (p.phase === 'error' && p.error) {
+    return (
+      <Screen where={where}>
+        <ErrorBlock error={p.error} onRetry={p.retry} onHome={() => void navigate('/')} />
+      </Screen>
+    );
+  }
 
   return (
-    <Screen veil="dim">
-      {lead ? (
-        <m.div
-          className="mt-1 flex justify-center"
-          initial={{ opacity: 0, y: 12, scale: 0.96 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          transition={{ duration: 0.6, ease: 'easeOut' }}
-        >
-          <CardArt cardId={lead.arcana.card_id} className="w-[128px]" />
-        </m.div>
-      ) : counting ? (
-        <MatrixCounting className="mt-[12vh]" />
-      ) : null}
-
-      {p.phase === 'error' && p.error ? (
-        <ErrorBlock error={p.error} onRetry={p.retry} onHome={() => void navigate('/')} />
-      ) : (
+    <Screen where={where}>
+      <header className="mt-4 shrink-0">
+        <Label>Портрет по дате рождения · три аркана</Label>
+        <h1 className="title mt-1">{name ? `${name}, вот твой портрет` : 'Вот твой портрет'}</h1>
+      </header>
+      {counting && <MatrixCounting className="mt-[10vh]" />}
+      {portrait && !counting && <Energies portrait={portrait} animate={fresh} />}
+      {portrait && !counting && (
+        <section className="mt-[18px] shrink-0 border-t border-ink pt-3.5" aria-busy={streaming}>
+          <Label>{S.reading.label_interpretation}</Label>
+          {sections?.title && <h2 className="heading mt-1.5">{sections.title}</h2>}
+          <StreamText
+            className="mt-3"
+            text={sections?.body ?? ''}
+            streaming={streaming && sections?.section === 'body'}
+          />
+        </section>
+      )}
+      {!counting && sections?.advice && (
+        <Inset label={S.reading.label_advice} tone="voice" className="mt-5">
+          <p className={streaming && sections.section === 'advice' ? 'typing-caret' : undefined}>
+            {sections.advice}
+          </p>
+        </Inset>
+      )}
+      {p.phase === 'done' && sections?.quote && (
+        <Quote className="mt-[22px]">«{sections.quote}»</Quote>
+      )}
+      {p.phase === 'done' && (
         <>
-          <h1
-            className={
-              counting ? 'title-on-art text-center text-[38px]' : 'title-on-art text-[38px]'
-            }
-          >
-            {name ? `${name}, твоя матрица` : 'твоя матрица'}
-          </h1>
-          {portrait && !counting && <Energies portrait={portrait} />}
-          {portrait && !counting && (
-            <Card label="толкование" aria-busy={streaming}>
-              {sections?.title && (
-                <h2 className="mb-2 text-[24px] leading-[1.05] text-ink">{sections.title}</h2>
-              )}
-              <StreamText
-                text={sections?.body ?? ''}
-                streaming={streaming && sections?.section === 'body'}
-              />
-            </Card>
-          )}
-          {sections?.advice && (
-            <Card label="совет">
-              <p
-                className={streaming && sections.section === 'advice' ? 'typing-caret m-0' : 'm-0'}
-              >
-                {sections.advice}
-              </p>
-            </Card>
-          )}
-          {p.phase === 'done' && sections?.quote && (
-            <blockquote className="title-on-art m-0 px-2 py-1 text-center font-display text-[24px] leading-[1.1] font-bold italic">
-              «{sections.quote}»
-            </blockquote>
-          )}
-          {p.phase === 'done' && (
-            <div className="mt-1 flex flex-col gap-2.5">
-              <Button
-                trailing={<PriceTag stars={FULL_MATRIX_STARS} tone="lilac" className="bg-paper" />}
-                loading={fullMatrix.busy}
-                onClick={() => void fullMatrix.start()}
-              >
-                Полная матрица
-              </Button>
-              <div className="flex gap-2.5 [&>*]:flex-1">
-                <Button
-                  variant="secondary"
-                  onClick={() => readingId && share.open(readingId, 'matrix_portrait')}
-                >
-                  Поделиться
-                </Button>
-                <Button variant="secondary" onClick={() => void navigate('/')}>
-                  На главную
-                </Button>
-              </div>
-            </div>
-          )}
+          <section className="mt-[22px] flex shrink-0 flex-col gap-2.5">
+            <Button onClick={() => void navigate('/')}>{S.reading.back_to_leaf}</Button>
+            <Button
+              variant="secondary"
+              onClick={() => readingId && share.open(readingId, 'matrix_portrait')}
+            >
+              Поделиться портретом
+            </Button>
+          </section>
+          <ListSection title="Дальше по матрице" className="mt-6 pb-2">
+            <PriceRow
+              stamp="matrix"
+              title={S.matrix.full_title}
+              value={
+                fullInStock ? <Tag>{S.ladder.from_stock}</Tag> : <Price stars={FULL_MATRIX_STARS} />
+              }
+              busy={fullMatrix.busy}
+              onClick={() => void fullMatrix.start()}
+            />
+            <p className="note">{S.matrix.full_text}</p>
+          </ListSection>
         </>
       )}
-      <PaywallSheet
-        {...fullMatrix.sheet}
-        note="Деньги, любовь, кармический хвост: вся матрица целиком."
-      />
+      <PaywallSheet {...fullMatrix.sheet} note={S.matrix.full_text} />
       {share.elements}
     </Screen>
   );
 }
 
-function Energies({ portrait }: { portrait: PortraitData }) {
+/** Три аркана портрета: роль сверху, гравюра, название и номер со словом-ключом. */
+function Energies({ portrait, animate }: { portrait: PortraitData; animate: boolean }) {
   return (
-    <Card variant="solid" className="flex flex-col gap-3">
+    <ol className="mt-[18px] grid shrink-0 list-none grid-cols-3 gap-x-2.5 p-0">
       {portrait.energies.map((e, i) => (
-        <m.div
+        <m.li
           key={e.role}
-          className="grid grid-cols-[56px_1fr] items-center gap-3"
-          initial={{ opacity: 0, x: -8 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ delay: 0.15 + i * 0.12, duration: 0.4 }}
+          className="flex flex-col items-center text-center"
+          initial={animate ? { opacity: 0, y: 8 } : false}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.15 + i * 0.14, duration: 0.4 }}
         >
-          <div
-            aria-hidden
-            className="grid size-14 place-items-center rounded-full border border-gold font-display text-[28px] font-bold text-gold italic"
-            style={{
-              background: 'radial-gradient(circle, #FFFFFF, #F3EDE3 80%)',
-              boxShadow: '0 0 0 4px var(--paper), 0 0 0 5px var(--line-soft), 0 0 22px #D6A0AE55',
-            }}
-          >
-            {e.arcana.number}
+          <Label className="mb-1.5 text-[10.5px]">{e.title}</Label>
+          <CardArt
+            cardId={e.arcana.card_id}
+            src={matrixArt(e.arcana.number)}
+            alt={`Аркан ${e.arcana.number}, ${e.arcana.name_ru}`}
+            className="w-full max-w-[122px]"
+          />
+          <div className="mt-1.5 font-serif text-[16px] leading-5">{e.arcana.name_ru}</div>
+          <div className="font-serif text-[13px] leading-[17px] text-grey italic">
+            {toRoman(e.arcana.number)}
+            {e.arcana.keywords_plus[0] ? ` · ${e.arcana.keywords_plus[0]}` : ''}
           </div>
-          <div className="min-w-0">
-            <div className="caps text-ink-soft">{e.title}</div>
-            <div className="font-display text-[25px] leading-none font-bold italic">
-              <span className="sr-only">аркан {e.arcana.number}, </span>
-              {e.arcana.name_ru}
-            </div>
-            <div className="mt-[3px] text-[13px] text-ink-soft">
-              {energyLine(e.arcana.keywords_plus)}
-            </div>
-          </div>
-        </m.div>
+        </m.li>
       ))}
-    </Card>
+    </ol>
   );
 }
 
 const ERROR_TITLES: Record<PortraitError['kind'], string> = {
-  network: 'нет связи',
-  safety: 'тут остановимся',
-  not_onboarded: 'нужна дата рождения',
-  server: 'не получилось',
+  network: 'Нет связи',
+  safety: 'Тут остановимся',
+  not_onboarded: 'Нужна дата рождения',
+  server: 'Не получилось',
 };
 
 function ErrorBlock({
@@ -218,31 +206,24 @@ function ErrorBlock({
 }) {
   const refusal = error.kind === 'safety' ? error.refusal : undefined;
   return (
-    <div role="alert" className="flex flex-1 flex-col justify-center gap-3.5">
-      <h1 className="title-on-art text-[38px]">{ERROR_TITLES[error.kind]}</h1>
-      <Card label={error.kind === 'network' ? 'проверь интернет' : 'что случилось'}>
-        {refusal ? (
-          <div className="flex flex-col gap-2.5">
-            {refusal.paragraphs.map((t, i) => (
-              <p key={i} className="m-0">
-                {t}
-              </p>
-            ))}
-          </div>
+    <Notice
+      alert
+      title={ERROR_TITLES[error.kind]}
+      label={error.kind === 'network' ? 'проверь интернет' : 'что случилось'}
+      actions={
+        error.kind === 'safety' ? (
+          <Button onClick={onHome}>{S.reading.back_to_leaf}</Button>
         ) : (
-          <p className="m-0">{error.message}</p>
-        )}
-      </Card>
-      {error.kind === 'safety' ? (
-        <Button onClick={onHome}>На главную</Button>
-      ) : (
-        <>
-          <Button onClick={onRetry}>Попробовать ещё раз</Button>
-          <Button variant="secondary" onClick={onHome}>
-            На главную
-          </Button>
-        </>
-      )}
-    </div>
+          <>
+            <Button onClick={onRetry}>Попробовать ещё раз</Button>
+            <Button variant="secondary" onClick={onHome}>
+              {S.reading.back_to_leaf}
+            </Button>
+          </>
+        )
+      }
+    >
+      {refusal ? refusal.paragraphs.map((t, i) => <p key={i}>{t}</p>) : <p>{error.message}</p>}
+    </Notice>
   );
 }

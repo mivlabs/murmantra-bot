@@ -1,7 +1,14 @@
 import type { QuestionResponse } from '@ezokot/contracts';
 import { describe, expect, it } from 'vitest';
 import { ApiRequestError } from '../../api/client';
-import { askButtonLabel, askStepFromError, optionViews, questionsWord } from './flow';
+import {
+  askButton,
+  askStepFromError,
+  defaultOption,
+  optionViews,
+  questionsWord,
+  YESNO_NOT_FIT,
+} from './flow';
 
 const res = (options: QuestionResponse['options']): QuestionResponse => ({
   question_id: '00000000-0000-4000-8000-000000000001',
@@ -32,24 +39,25 @@ describe('askStepFromError', () => {
 });
 
 describe('optionViews', () => {
-  it('порядок сервера, цены с сервера, хорар без варианта сервера недоступен', () => {
+  it('одна карта первой, цены с сервера, звёзды без варианта сервера недоступны', () => {
     const v = optionViews(
       res([
-        { kind: 'yesno', sku: 'yesno_extra', stars: 15, free: true, has_credit: false },
         { kind: 'tarot3', sku: 'tarot3', stars: 25, free: false, has_credit: true },
+        { kind: 'yesno', sku: null, stars: 0, free: true, has_credit: false },
         { kind: 'tarot5', sku: 'tarot_he_thinks', stars: 50, free: false, has_credit: false },
       ]),
       { tarot3: 2, horary: 2 },
       75,
     );
     expect(v.map((o) => [o.kind, o.stars, o.free, o.credits, o.premium, o.available])).toEqual([
-      ['yesno', 15, true, 0, false, true],
+      ['yesno', 0, true, 0, false, true],
       ['tarot3', 25, false, 2, false, true],
       ['tarot5', 50, false, 0, false, true],
       ['horary', 75, false, 2, true, false],
     ]);
+    expect(defaultOption(v)).toBe('yesno');
   });
-  it('хорар из вариантов сервера: цена сервера, доступен, последним', () => {
+  it('звёзды из вариантов сервера: цена сервера, доступны, последними', () => {
     const v = optionViews(
       res([
         { kind: 'horary', sku: 'horary1', stars: 80, free: false, has_credit: true },
@@ -59,9 +67,26 @@ describe('optionViews', () => {
       75,
     );
     expect(v.map((o) => [o.kind, o.stars, o.credits, o.premium, o.available])).toEqual([
+      ['yesno', 0, 0, false, false],
       ['tarot3', 25, 0, false, true],
       ['horary', 80, 1, true, true],
     ]);
+    expect(defaultOption(v)).toBe('tarot3');
+  });
+  it('одной карты нет у сервера: строка неактивна и объясняет почему', () => {
+    const opts = res([
+      { kind: 'tarot3', sku: 'tarot3', stars: 25, free: false, has_credit: false },
+    ]);
+    expect(optionViews(opts, {}, 75, false)[0]).toMatchObject({
+      kind: 'yesno',
+      available: false,
+      subtitle: 'Сегодня карта уже ответила. Следующая бесплатная завтра.',
+    });
+    expect(optionViews(opts, {}, 75, true)[0]).toMatchObject({
+      kind: 'yesno',
+      available: false,
+      subtitle: YESNO_NOT_FIT,
+    });
   });
   it('has_credit с сервера важнее устаревшего /me', () => {
     const v = optionViews(
@@ -69,7 +94,7 @@ describe('optionViews', () => {
       {},
       75,
     );
-    expect(v[0]?.credits).toBe(1);
+    expect(v.find((o) => o.kind === 'tarot3')?.credits).toBe(1);
   });
 });
 
@@ -84,7 +109,7 @@ describe('подписи', () => {
       '22 вопроса',
     ]);
   });
-  it('кнопка: бесплатно, кредит, цена', () => {
+  it('кнопка: бесплатно, из запаса, цена', () => {
     const base = {
       kind: 'tarot3' as const,
       title: '',
@@ -95,9 +120,16 @@ describe('подписи', () => {
       premium: false,
       available: true,
     };
-    expect(askButtonLabel(base)).toBe('Спросить за 25 ★');
-    expect(askButtonLabel({ ...base, credits: 1 })).toBe('Спросить · кредит');
-    expect(askButtonLabel({ ...base, free: true })).toBe('Спросить бесплатно');
-    expect(askButtonLabel({ ...base, premium: true, stars: 75 })).toBe('Спросить звёзды · 75 ★');
+    expect(askButton(base)).toMatchObject({ label: 'Спросить', price: 25 });
+    expect(askButton({ ...base, credits: 2 })).toEqual({
+      label: 'Спросить',
+      price: 'из запаса',
+      note: 'Спишем один расклад · останется 1',
+    });
+    expect(askButton({ ...base, free: true })).toMatchObject({ price: 'бесплатно' });
+    expect(askButton({ ...base, premium: true, stars: 75 })).toMatchObject({
+      label: 'Спросить звёзды',
+      price: 75,
+    });
   });
 });

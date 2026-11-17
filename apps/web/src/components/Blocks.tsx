@@ -4,11 +4,7 @@ import { cx } from '../lib/cx';
 import { Spark, Stamp, type StampName } from './marks';
 
 /** Подпись капсом серыми чернилами: «толкование», «прейскурант». */
-export function Label({
-  children,
-  className,
-  ...rest
-}: ComponentPropsWithoutRef<'div'>) {
+export function Label({ children, className, ...rest }: ComponentPropsWithoutRef<'div'>) {
   return (
     <div className={cx('label', className)} {...rest}>
       {children}
@@ -32,7 +28,7 @@ export function Inset({ label, tone = 'plain', className, children, ...rest }: I
       {label && <Label>{label}</Label>}
       <div
         className={cx(
-          label && 'mt-[5px]',
+          label ? 'mt-[5px]' : null,
           tone === 'voice'
             ? 'font-serif text-[20px] leading-[26px] italic'
             : 'reading flex flex-col gap-2.5',
@@ -144,7 +140,10 @@ export function Notice({
   alert?: boolean;
 }) {
   return (
-    <div role={alert ? 'alert' : undefined} className="flex flex-1 flex-col justify-center gap-4 py-6">
+    <div
+      role={alert ? 'alert' : undefined}
+      className="flex flex-1 flex-col justify-center gap-4 py-6"
+    >
       {title && <h1 className="title">{title}</h1>}
       <Inset label={label}>{children}</Inset>
       {actions && <div className="flex flex-col gap-2.5">{actions}</div>}

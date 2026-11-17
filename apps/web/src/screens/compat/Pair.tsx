@@ -6,25 +6,28 @@ import { api, ApiRequestError } from '../../api/client';
 import { useLiveReading } from '../../api/live';
 import { usePaidReading, usePaywallConfirm } from '../../app/paid';
 import { haptic } from '../../app/telegram';
+import { Inset, Label, Notice } from '../../components/Blocks';
 import { Button } from '../../components/Button';
-import { Card } from '../../components/Card';
-import { LoadingOrb } from '../../components/LoadingOrb';
+import { LoadingFill } from '../../components/Loading';
+import { Tag } from '../../components/marks';
 import { PaywallSheet } from '../../components/PaywallSheet';
-import { PriceTag } from '../../components/PriceTag';
 import { ReadingSections } from '../../components/ReadingSections';
-import { Screen } from '../../components/Screen';
+import { NavBottom, Screen } from '../../components/Screen';
 import { useToast } from '../../components/Toast';
 import { track } from '../../lib/analytics';
 import { COMPAT_PATH, pairTitle } from '../../lib/compat';
-import { COMPAT_PAIRS_KEY } from './Compat';
+import { S } from '../../lib/text';
 import { useShareReading } from '../share/useShareReading';
+import { COMPAT_PAIRS_KEY } from './Compat';
 
 export const pairKey = (pairId: string) => ['compat', 'pair', pairId] as const;
 
+const BACK = { to: COMPAT_PATH, label: 'К парам' };
+
 /**
- * Экран пары (docs/business-processes.md 2.6 п. 3–4): бесплатный тизер у обеих, под ним
- * «Открыть полный разбор». Полный разбор один на пару: если его уже открыла вторая, он сразу
- * здесь, без оплаты. Цена и наличие кредита приходят с сервера (`offer`).
+ * Экран пары (docs/business-processes.md 2.6 п. 3–4): короткий вывод бесплатно в обоих
+ * календарях, под ним «Полный разбор». Полный разбор один на пару: если его уже открыл второй
+ * человек, он сразу здесь, без оплаты. Цена и наличие в запасе приходят с сервера (`offer`).
  */
 export function Pair() {
   const { pairId = '' } = useParams();
@@ -37,33 +40,34 @@ export function Pair() {
 
   if (q.isPending) {
     return (
-      <Screen veil="dim">
-        <div className="flex flex-1 items-center justify-center">
-          <LoadingOrb label="считаем пару" />
-        </div>
+      <Screen where={S.compat.title} back={BACK}>
+        <LoadingFill label="считаем пару" />
       </Screen>
     );
   }
   if (q.isError) {
     const notFound = q.error instanceof ApiRequestError && q.error.status === 404;
     return (
-      <Screen veil="dim">
-        <div role="alert" className="flex flex-1 flex-col justify-center gap-3.5">
-          <h1 className="title-on-art text-[38px]">
-            {notFound ? 'пара не найдена' : 'не получилось'}
-          </h1>
-          <Card label="что случилось">
-            <p className="m-0">
-              {notFound
-                ? 'Эта пара недоступна. Проверь ссылку или посчитай совместимость заново.'
-                : q.error.message}
-            </p>
-          </Card>
-          {!notFound && <Button onClick={() => void q.refetch()}>Попробовать ещё раз</Button>}
-          <Button variant="secondary" onClick={() => void navigate(COMPAT_PATH)}>
-            К совместимости
-          </Button>
-        </div>
+      <Screen where={S.compat.title} back={BACK}>
+        <Notice
+          alert
+          title={notFound ? 'Пара не найдена' : 'Не получилось'}
+          label="что случилось"
+          actions={
+            <>
+              {!notFound && <Button onClick={() => void q.refetch()}>Попробовать ещё раз</Button>}
+              <Button variant="secondary" onClick={() => void navigate(COMPAT_PATH)}>
+                К совместимости
+              </Button>
+            </>
+          }
+        >
+          <p>
+            {notFound
+              ? 'Эта пара недоступна. Проверь ссылку или посчитай совместимость заново.'
+              : q.error.message}
+          </p>
+        </Notice>
       </Screen>
     );
   }
@@ -71,7 +75,6 @@ export function Pair() {
 }
 
 function PairView({ pair }: { pair: CompatPair }) {
-  const navigate = useNavigate();
   const toast = useToast();
   const share = useShareReading();
   const qc = useQueryClient();
@@ -100,15 +103,12 @@ function PairView({ pair }: { pair: CompatPair }) {
       setBought(out.reading);
       void qc.invalidateQueries({ queryKey: COMPAT_PAIRS_KEY });
     } else if (out.status === 'error') {
-      toast.show(
-        out.error instanceof Error ? out.error.message : 'Что-то пошло не так, попробуй ещё раз',
-        'error',
-      );
+      toast.show(out.error instanceof Error ? out.error.message : S.errors.generic, 'error');
     }
   };
 
   const fullOpen = full !== null && full.status !== 'failed';
-  // Делимся полным разбором, если он готов, иначе тизером: картинка у reading пары одна на двоих.
+  // Делимся полным разбором, если он готов, иначе коротким: картинка у пары одна на двоих.
   const shareTarget =
     fullOpen && fullLive.reading?.output
       ? fullLive.reading
@@ -117,10 +117,28 @@ function PairView({ pair }: { pair: CompatPair }) {
         : null;
 
   return (
-    <Screen veil="dim">
-      <header className="mt-2">
-        <div className="caps caps-on-art">совместимость</div>
-        <h1 className="title-on-art mt-1 text-[38px]">{pairTitle(pair.partner_name)}</h1>
+    <Screen
+      where={S.compat.title}
+      back={BACK}
+      footer={
+        <NavBottom
+          items={[
+            ...(shareTarget
+              ? [
+                  {
+                    label: S.reading.share,
+                    onClick: () => share.open(shareTarget.id, shareTarget.kind),
+                  },
+                ]
+              : []),
+            { label: S.reading.back_to_leaf, to: '/' },
+          ]}
+        />
+      }
+    >
+      <header className="mt-4 shrink-0">
+        <Label>По двум датам рождения</Label>
+        <h1 className="title mt-1">{pairTitle(pair.partner_name)}</h1>
       </header>
 
       {pair.teaser ? (
@@ -128,70 +146,60 @@ function PairView({ pair }: { pair: CompatPair }) {
           output={teaser.reading?.output}
           text={teaser.text}
           streaming={teaser.streaming}
-          bodyLabel="ваша пара"
+          bodyLabel={S.compat.teaser_label}
+          waitingLabel="Считаем пару"
           showQuote={!fullOpen}
         />
       ) : (
-        <Card label="ваша пара">
-          <p className="m-0">Разбор пары появится, как только у вас обеих будет дата рождения.</p>
-        </Card>
+        <Inset label={S.compat.teaser_label} className="mt-5">
+          <p>{S.compat.waiting}</p>
+        </Inset>
       )}
 
       {fullOpen ? (
         <>
-          <div className="caps caps-on-art mt-1">полный разбор · открыт для вас обеих</div>
+          <div className="mt-6 shrink-0">
+            <Tag tone="blue">{pair.mode === 'link' ? 'открыт в обоих календарях' : 'открыт'}</Tag>
+          </div>
           <ReadingSections
             output={fullLive.reading?.output}
             text={fullLive.text}
             streaming={fullLive.streaming}
-            bodyLabel="полный разбор"
+            bodyLabel="Полный разбор"
+            waitingLabel="Пишем разбор"
           />
           {fullLive.failed && (
-            <Card label="что случилось">
-              <p className="m-0">{fullLive.error?.message ?? 'Не получилось, попробуй ещё раз'}</p>
-            </Card>
+            <Inset label="что случилось" role="alert" className="mt-5">
+              <p>{fullLive.error?.message ?? S.errors.reading_failed}</p>
+            </Inset>
           )}
         </>
       ) : (
         teaserDone && (
-          <div className="flex flex-col gap-2.5">
+          <section className="mt-[22px] flex shrink-0 flex-col gap-2.5">
             <Button
-              size="lg"
               loading={paid.busy}
-              trailing={
-                pair.offer.has_credit ? undefined : (
-                  <PriceTag stars={pair.offer.stars} tone="rose" className="bg-paper" />
-                )
-              }
+              price={pair.offer.has_credit ? S.ladder.from_stock : pair.offer.stars}
               onClick={() => void open()}
             >
-              Открыть полный разбор
+              Полный разбор
             </Button>
-            <p className="caps caps-on-art m-0 text-center text-[10.5px]">
+            <p className="note text-center">
               {pair.mode === 'link'
-                ? 'откроется сразу для вас обеих'
-                : 'отношения, деньги и быт, урок пары'}
+                ? S.compat.full_note_pair
+                : 'Отношения, деньги и быт, общий урок пары.'}
             </p>
-          </div>
+          </section>
         )
       )}
-
-      {shareTarget && (
-        <Button variant="secondary" onClick={() => share.open(shareTarget.id, shareTarget.kind)}>
-          В сторис
-        </Button>
-      )}
-      <Button variant="secondary" onClick={() => void navigate('/')}>
-        На главную
-      </Button>
       {share.elements}
 
       <PaywallSheet
         {...paywall.sheet}
         note={
           pair.mode === 'link'
-            ? 'Полный разбор пары: отношения, деньги и быт, общий урок. Откроется вам обеим.'
-            : 'Полный разбор пары: отношения, деньги и быт, общий урок.'
+            ? `Отношения, деньги и быт, общий урок. ${S.compat.full_note_pair}`
+            : 'Отношения, деньги и быт, общий урок пары.'
         }
       />
     </Screen>

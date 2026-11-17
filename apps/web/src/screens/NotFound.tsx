@@ -1,19 +1,19 @@
 import { useNavigate } from 'react-router';
+import { Notice } from '../components/Blocks';
 import { Button } from '../components/Button';
-import { Card } from '../components/Card';
 import { Screen } from '../components/Screen';
 
 export function NotFound() {
   const navigate = useNavigate();
   return (
-    <Screen>
-      <div className="flex flex-1 flex-col justify-center gap-3.5">
-        <h1 className="title-on-art text-[38px]">тут пусто</h1>
-        <Card>
-          <p className="m-0">Такой страницы нет. Вернёмся на главную?</p>
-        </Card>
-        <Button onClick={() => void navigate('/', { replace: true })}>На главную</Button>
-      </div>
+    <Screen where="Нет такой страницы">
+      <Notice
+        title="Такого листка нет"
+        label="что случилось"
+        actions={<Button onClick={() => void navigate('/')}>К листку</Button>}
+      >
+        <p>Ссылка устарела или в ней опечатка. Календарь на месте.</p>
+      </Notice>
     </Screen>
   );
 }

@@ -8,6 +8,7 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiRequestError } from '../../api/client';
 import { ChartWheel } from '../../components/ChartWheel';
+import { S } from '../../lib/text';
 import { ToastProvider } from '../../components/Toast';
 import { READING_PATH } from '../paths';
 import { ReadingScreen } from '../reading/ReadingScreen';
@@ -167,8 +168,8 @@ describe('ChartWheel', () => {
     expect(container.querySelectorAll('[data-planet]')).toHaveLength(7);
     const main = container.querySelectorAll('line[data-main]');
     expect(main).toHaveLength(1);
-    // аспект Солнце–Юпитер без сигнификаторов не рисуем: только 2 линии аспектов
-    expect(container.querySelectorAll('line[stroke-dasharray]').length).toBe(2);
+    // аспект Солнце–Юпитер без сигнификаторов не рисуем: главный сплошной, ещё один пунктиром
+    expect(container.querySelectorAll('line[stroke-dasharray]').length).toBe(1);
     expect(screen.getByRole('img').getAttribute('aria-label')).toContain('Венера');
   });
 });
@@ -176,19 +177,19 @@ describe('ChartWheel', () => {
 describe('экран хорара', () => {
   it('вердикт, срок, свидетельства раскрываются, совет', async () => {
     renderAt(HORARY.id);
-    expect(await screen.findByText('скорее да')).toBeTruthy();
+    expect(await screen.findByText('Скорее да')).toBeTruthy();
     expect(screen.getByText('Ориентировочно 2–3 дня')).toBeTruthy();
-    expect(screen.getByText(/29 окт, 17:26, москва/)).toBeTruthy();
+    expect(screen.getByText(/29 окт, 17:26, Москва/)).toBeTruthy();
     expect(screen.queryByText('Венера и Марс сходятся трином.')).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: /Почему звёзды так считают/ }));
     expect(screen.getByText('Венера и Марс сходятся трином.')).toBeTruthy();
     expect(screen.getByText('Напиши первой.')).toBeTruthy();
-    expect(screen.queryByText('звёзды уже ответили на это сегодня')).toBeNull();
+    expect(screen.queryByText(S.limits.same_question)).toBeNull();
   });
 
-  it('повторный вопрос: пояснение «звёзды уже ответили на это сегодня»', async () => {
+  it('повторный вопрос: пояснение, что ответ уже лежит на обороте', async () => {
     renderAt(HORARY.id, { repeat: true });
-    expect(await screen.findByText('звёзды уже ответили на это сегодня')).toBeTruthy();
+    expect(await screen.findByText(S.limits.same_question)).toBeTruthy();
   });
 
   it('за полярным кругом: понятный отказ без колеса', async () => {
@@ -236,7 +237,7 @@ describe('экран хорара', () => {
       ),
     );
     // дубль: открылся прошлый ответ с пояснением
-    expect(await screen.findByText('звёзды уже ответили на это сегодня')).toBeTruthy();
+    expect(await screen.findByText(S.limits.same_question)).toBeTruthy();
   });
 
   it('409 city_required: открывается выбор города', async () => {

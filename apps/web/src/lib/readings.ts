@@ -1,54 +1,19 @@
 import type { Reading, ReadingKind } from '@ezokot/contracts';
 import { SPREADS, type SpreadId } from '@ezokot/core/browser';
 
-/** Названия видов для истории и подписей. */
+/** Названия видов для подписей на обороте листка и в истории. */
 export const KIND_LABELS: Record<ReadingKind, string> = {
-  daily_card: 'карта дня',
-  yesno: 'да или нет',
-  tarot3: 'три карты',
-  tarot5: 'что он думает',
-  tarot7: 'отношения',
-  followup: 'уточнение',
-  matrix_portrait: 'портрет по матрице',
-  matrix_full: 'полная матрица',
-  compat_teaser: 'совместимость',
-  compat_full: 'совместимость',
-  horary: 'хорар',
-};
-
-/** Названия видов кредитов (`me.balances`) для строки балансов на главной. */
-const CREDIT_LABELS: Record<string, string> = {
-  yesno: 'да или нет',
-  tarot3: 'три карты',
-  tarot5: 'что он думает',
-  tarot7: 'отношения',
-  followup: 'уточнения',
-  matrix_full: 'полная матрица',
-  compat: 'совместимость',
-  horary: 'хорар',
-};
-
-export interface BalanceItem {
-  kind: string;
-  label: string;
-  count: number;
-}
-
-/** Положительные балансы в порядке каталога. Незнакомый вид показываем как есть. */
-export function balanceItems(
-  balances: Readonly<Record<string, number>> | undefined,
-): BalanceItem[] {
-  if (!balances) return [];
-  const order = Object.keys(CREDIT_LABELS);
-  return Object.entries(balances)
-    .filter(([, n]) => Number.isFinite(n) && n > 0)
-    .sort(([a], [b]) => rank(order, a) - rank(order, b))
-    .map(([kind, count]) => ({ kind, label: CREDIT_LABELS[kind] ?? kind, count }));
-}
-
-const rank = (order: string[], k: string) => {
-  const i = order.indexOf(k);
-  return i < 0 ? order.length : i;
+  daily_card: 'Карта дня',
+  yesno: 'Одна карта',
+  tarot3: 'Три карты',
+  tarot5: 'Что он думает',
+  tarot7: 'Отношения',
+  followup: 'Уточнение',
+  matrix_portrait: 'Портрет',
+  matrix_full: 'Полная матрица',
+  compat_teaser: 'Совместимость',
+  compat_full: 'Совместимость',
+  horary: 'По звёздам',
 };
 
 export interface DrawnCardView {
@@ -88,8 +53,8 @@ export const VERDICT_LABELS: Record<Verdict, string> = {
 /** Что написать в строке истории: заголовок готового ответа или состояние. */
 export function historyTitle(r: Pick<Reading, 'status' | 'output' | 'kind'>): string {
   if (r.output?.title) return r.output.title;
-  if (r.status === 'failed') return 'не получилось, можно повторить';
-  return 'ещё пишется';
+  if (r.status === 'failed') return 'Не получилось, вопрос вернулся в запас';
+  return 'Ещё пишется';
 }
 
 /** Виды, которые можно открыть отдельным экраном из истории. */

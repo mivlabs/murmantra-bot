@@ -1,28 +1,28 @@
 import { DISPLAY_NAME_MAX } from '@ezokot/contracts';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { api, ApiRequestError } from '../api/client';
+import { ME_KEY } from '../app/me';
 import { useSession, useSetSession } from '../app/session';
 import { haptic } from '../app/telegram';
 import { Button } from '../components/Button';
-import { Card } from '../components/Card';
 import { CardArt } from '../components/CardArt';
 import { DateFields } from '../components/DateFields';
 import { Screen } from '../components/Screen';
 import { useToast } from '../components/Toast';
 import { track } from '../lib/analytics';
 import { checkBirthDate, isoToParts, type DateParts } from '../lib/birthDate';
-
-/** Веер обложки: три карты колоды, как в концепте. */
-const FAN = ['major-17-star', 'major-19-sun', 'major-18-moon'] as const;
+import { S } from '../lib/text';
 
 /**
- * Онбординг (docs/business-processes.md 2.1): имя (из Telegram) и дата рождения, одна кнопка.
- * После ответа сервера Gate сразу открывает портрет, запрос портрета уходит без лишних тапов.
+ * «Подпиши календарь» (docs/business-processes.md 2.1): имя и дата рождения на титульном листе.
+ * Сюда приходят после первого оторванного листка. После ответа сервера Gate сразу открывает
+ * портрет, а в запас ложится подарок к первому листку.
  */
 export function Onboarding() {
   const session = useSession();
   const setSession = useSetSession();
+  const qc = useQueryClient();
   const toast = useToast();
   const me = session.data;
 
@@ -46,6 +46,8 @@ export function Onboarding() {
       haptic.success();
       // Профиль с датой рождения: Gate сам уводит на портрет (один переход, без лишних тапов).
       setSession(updated);
+      // В запасе появился подарок к первому листку.
+      void qc.invalidateQueries({ queryKey: ME_KEY });
     },
     onError: (err) => {
       if (err instanceof ApiRequestError && err.code === 'validation_error') {
@@ -73,99 +75,77 @@ export function Onboarding() {
   };
 
   return (
-    <Screen bleed>
-      <div
-        role="img"
-        aria-label="Три карты колоды: Звезда, Солнце, Луна"
-        className="relative h-[calc(var(--safe-top)+var(--content-top)+330px)] flex-none"
-      >
-        <div
-          className="absolute inset-x-0 flex justify-center"
-          style={{ top: 'calc(var(--safe-top) + var(--content-top) + 28px)' }}
-        >
-          {FAN.map((id, i) => (
-            <CardArt
-              key={id}
-              cardId={id}
-              className={
-                i === 1
-                  ? 'z-[1] -mx-[20px] w-[124px]'
-                  : `-mx-[20px] w-[112px] translate-y-[22px] ${i === 0 ? '-rotate-12' : 'rotate-12'}`
-              }
-            />
-          ))}
-        </div>
-        <h1 className="title-on-art absolute bottom-[22px] left-[18px] z-[1] text-[44px]">
-          мурмантра
-        </h1>
-        <div className="caps caps-on-art absolute bottom-0 left-5 z-[1]">
-          таро · матрица судьбы · хорар
-        </div>
-      </div>
+    <Screen where="Подпись" className="pb-1.5">
+      <form className="flex flex-1 flex-col" onSubmit={onSubmit} noValidate>
+        <section className="mt-4 shrink-0">
+          <div className="label">Чтобы календарь стал твоим</div>
+          <h1 className="title">{S.onboarding.sign_title}</h1>
+        </section>
 
-      <form className="flex flex-1 flex-col gap-3 px-[18px]" onSubmit={onSubmit} noValidate>
-        <Card label="с чего начнём">
-          <p className="m-0">
-            По дате рождения рассчитаем твою матрицу судьбы: три главные энергии и сильные стороны.
-            Это бесплатно и займёт минуту.
-          </p>
-        </Card>
-        <Card variant="solid" className="flex flex-col gap-[11px]">
-          <div className="flex flex-col gap-1.5">
-            <label className="caps text-ink-soft" htmlFor={nameId}>
-              как тебя зовут
-            </label>
-            <input
-              id={nameId}
-              className="field-input"
-              value={name}
-              maxLength={DISPLAY_NAME_MAX}
-              autoComplete="given-name"
-              enterKeyHint="next"
-              aria-invalid={!!nameError || undefined}
-              aria-describedby={nameError ? nameErrorId : undefined}
-              onChange={(e) => {
-                setName(e.target.value);
-                setNameError(null);
-              }}
-            />
-            {nameError && (
-              <p id={nameErrorId} className="m-0 text-[13px] text-rose-text">
-                {nameError}
-              </p>
-            )}
+        <section className="mt-4 shrink-0 border-[1.5px] border-ink bg-field p-[5px]">
+          <div className="border border-ink px-[18px] pt-4 pb-5">
+            <div className="flex items-center gap-4">
+              <CardArt cardId="back" alt="" className="-my-1 -mr-1 -ml-1.5 w-[84px] shrink-0" />
+              <div className="min-w-0 flex-1">
+                <label className="label block" htmlFor={nameId}>
+                  Этот календарь ведёт
+                </label>
+                <input
+                  id={nameId}
+                  className={`mt-1 block h-[50px] w-full rounded-none border-0 border-b-[1.5px] bg-transparent p-0 font-serif text-[31px] text-ink outline-none ${nameError ? 'border-red' : 'border-ink'}`}
+                  value={name}
+                  maxLength={DISPLAY_NAME_MAX}
+                  autoComplete="given-name"
+                  enterKeyHint="next"
+                  aria-invalid={!!nameError || undefined}
+                  aria-describedby={nameError ? nameErrorId : undefined}
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    setNameError(null);
+                  }}
+                />
+                {nameError ? (
+                  <p id={nameErrorId} className="note mt-[5px] text-red-text!">
+                    {nameError}
+                  </p>
+                ) : (
+                  <div className="note mt-[5px]">как к тебе обращаться</div>
+                )}
+              </div>
+            </div>
+            <div className="mt-[18px] border-t border-ink pt-3.5">
+              <label id={dateLabelId} className="label mb-0.5 block" htmlFor={dateId}>
+                {S.onboarding.sign_birth_label}
+              </label>
+              <DateFields
+                id={dateId}
+                value={date}
+                labelledBy={dateLabelId}
+                invalid={!!dateError}
+                describedBy={dateError ? dateErrorId : hintId}
+                onChange={(v) => {
+                  setDate(v);
+                  setDateError(null);
+                }}
+              />
+              {dateError && (
+                <p id={dateErrorId} role="alert" className="note mt-2 text-red-text!">
+                  {dateError}
+                </p>
+              )}
+            </div>
           </div>
-          <div className="flex flex-col gap-1.5">
-            <label id={dateLabelId} className="caps text-ink-soft" htmlFor={dateId}>
-              дата рождения
-            </label>
-            <DateFields
-              id={dateId}
-              value={date}
-              labelledBy={dateLabelId}
-              invalid={!!dateError}
-              describedBy={dateError ? dateErrorId : hintId}
-              onChange={(v) => {
-                setDate(v);
-                setDateError(null);
-              }}
-            />
-            {dateError ? (
-              <p id={dateErrorId} role="alert" className="m-0 text-[13px] text-rose-text">
-                {dateError}
-              </p>
-            ) : (
-              <p id={hintId} className="m-0 text-[13px] leading-snug text-ink-soft">
-                Дата нужна только для расчёта матрицы. Никому её не покажем.
-              </p>
-            )}
-          </div>
-        </Card>
-        <Button type="submit" size="lg" loading={submit.isPending}>
-          Узнать, кто я ✦
-        </Button>
-        <div className="caps caps-on-art text-center text-[10.5px]">
-          бесплатно · время и город не нужны
+        </section>
+
+        <p id={hintId} className="mt-4 shrink-0 font-serif text-[17px] leading-[23px] italic">
+          По дате посчитаем аркан твоего портрета. Это бесплатно, а дату мы никому не покажем.
+        </p>
+
+        <div className="mt-auto shrink-0 pt-5">
+          <Button type="submit" loading={submit.isPending}>
+            {S.onboarding.sign_cta}
+          </Button>
+          <div className="label mt-3 text-center">Время и город рождения не нужны</div>
         </div>
       </form>
     </Screen>
