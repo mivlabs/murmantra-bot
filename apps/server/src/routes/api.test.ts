@@ -203,7 +203,10 @@ describe('PATCH /api/me', () => {
     const res = await patch({ address: 'm' });
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ address: 'm' });
-    expect((await patch({ address: 'она' })).status).toBe(400);
+    const bad = await patch({ address: 'она' });
+    expect(bad.status).toBe(400);
+    const err = (await bad.json()) as { error: { message: string } };
+    expect(err.error.message).toMatch(/в каком роде/);
   });
 
   it('400 на час вне 8–12, чужой tz и лишние поля', async () => {

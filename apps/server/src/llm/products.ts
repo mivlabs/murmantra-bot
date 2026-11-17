@@ -56,17 +56,19 @@ export function getClassifierConfig(overrides: ModelOverrides = {}): ProductConf
   return { ...CLASSIFIER_DEFAULTS, model: overrides.classifier ?? CLASSIFIER_DEFAULTS.model };
 }
 
-const ADDRESS_LINE: Readonly<Record<AddressForm, string | null>> = {
+/** Строка идёт всегда: без неё модель по умолчанию сползает в мужской род. */
+const ADDRESS_LINE: Readonly<Record<AddressForm, string>> = {
   f: 'Обращение к собеседнику: женский род.',
   m: 'Обращение к собеседнику: мужской род.',
-  neutral: null,
+  neutral:
+    'Обращение к собеседнику: без рода. Пол неизвестен: ни одного слова о собеседнике в мужском или женском роде.',
 };
 /** Тексты пары читают двое: в них род одного читателя не подставляем. */
 const SHARED_KINDS: ReadonlySet<LlmKind> = new Set(['compat_teaser', 'compat_full']);
 
 /**
  * Собирает запрос к LLM для продукта: конфиг + стабильный системный блок + данные запроса.
- * `address` это выбор человека, в каком роде о нём писать; без него тексты пишутся без рода.
+ * `address` это выбор человека, в каком роде о нём писать; без выбора тексты пишутся без рода.
  */
 export function buildReadingRequest<K extends LlmKind>(
   kind: K,
@@ -74,7 +76,7 @@ export function buildReadingRequest<K extends LlmKind>(
   overrides: ModelOverrides = {},
   address: AddressForm = 'neutral',
 ): LlmRequest {
-  const line = SHARED_KINDS.has(kind) ? null : ADDRESS_LINE[address];
+  const line = ADDRESS_LINE[SHARED_KINDS.has(kind) ? 'neutral' : address];
   const cfg = getProductConfig(kind, overrides);
   const prompt = PROMPTS[kind];
   return {
@@ -82,6 +84,6 @@ export function buildReadingRequest<K extends LlmKind>(
     effort: cfg.effort,
     maxTokens: cfg.maxTokens,
     system: prompt.system,
-    user: line ? `${line}\n${prompt.buildUser(input)}` : prompt.buildUser(input),
+    user: `${line}\n${prompt.buildUser(input)}`,
   };
 }

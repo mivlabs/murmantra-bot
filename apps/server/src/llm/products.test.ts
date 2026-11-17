@@ -38,9 +38,9 @@ describe('products', () => {
     expect(req.user).toContain('<question>Что с моей работой?</question>');
   });
 
-  it('род обращения: строка в данных запроса, без выбора и в текстах пары её нет', () => {
+  it('род обращения: строка идёт всегда, без выбора и в текстах пары это «без рода»', () => {
     const plain = buildReadingRequest('tarot3', SAMPLES.tarot3);
-    expect(plain.user).not.toContain('Обращение к собеседнику');
+    expect(plain.user.startsWith('Обращение к собеседнику: без рода.')).toBe(true);
     const f = buildReadingRequest('tarot3', SAMPLES.tarot3, {}, 'f');
     expect(f.user.startsWith('Обращение к собеседнику: женский род.\n')).toBe(true);
     expect(f.system).toBe(plain.system);
@@ -49,7 +49,7 @@ describe('products', () => {
     expect(buildReadingRequest('tarot3', SAMPLES.tarot3, {}, 'neutral').user).toBe(plain.user);
     // Разбор пары читают двое: род одного из них туда не идёт.
     const pair = buildReadingRequest('compat_full', SAMPLES.compat_full, {}, 'f');
-    expect(pair.user).not.toContain('Обращение к собеседнику');
+    expect(pair.user.startsWith('Обращение к собеседнику: без рода.')).toBe(true);
   });
 
   it('followup называет расклад по-русски, а не id', () => {

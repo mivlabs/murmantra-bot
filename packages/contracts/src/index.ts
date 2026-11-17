@@ -41,7 +41,9 @@ export type FreeLimitsToday = z.infer<typeof FreeLimitsToday>;
  * при знакомстве или в настройках; пока не выбрал, тексты пишутся без рода.
  */
 export const ADDRESS_FORMS = ['f', 'm', 'neutral'] as const;
-export const AddressForm = z.enum(ADDRESS_FORMS);
+export const AddressForm = z.enum(ADDRESS_FORMS, {
+  error: 'Выбери, в каком роде писать: в женском, в мужском или без рода',
+});
 export type AddressForm = z.infer<typeof AddressForm>;
 
 /** Профиль. Балансы и лимиты отдаёт `GET /me` (в ответах `/auth`, онбординга и PATCH их нет). */
