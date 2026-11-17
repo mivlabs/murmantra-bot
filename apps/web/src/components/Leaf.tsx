@@ -62,7 +62,7 @@ export function LeafFace({ almanac: a, daily, titleAs: Title = 'h1', to }: LeafF
       <div
         className={cx(
           'flex h-[34px] shrink-0 items-center justify-between font-serif text-[15px] leading-5 tracking-[0.34em] uppercase',
-          a.red && 'text-red',
+          a.red && 'text-red-text',
         )}
       >
         <span>{a.month_ru}</span>
