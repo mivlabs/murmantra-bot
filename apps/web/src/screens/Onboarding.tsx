@@ -29,10 +29,11 @@ export function Onboarding() {
 
   const [name, setName] = useState(() => me?.display_name ?? me?.first_name ?? '');
   const [date, setDate] = useState<DateParts>(() => isoToParts(me?.birth_date));
-  // Род обращения выбирает сам человек; не выбрал, значит ответы пишутся без рода.
+  // Род обращения выбирает сам человек, за него не угадываем: без выбора анкета не уходит.
   const [address, setAddress] = useState<AddressForm | null>(() =>
-    me?.address && me.address !== 'neutral' ? me.address : null,
+    me?.onboarded || (me?.address && me.address !== 'neutral') ? (me?.address ?? null) : null,
   );
+  const [addressError, setAddressError] = useState(false);
   const [dateError, setDateError] = useState<string | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
   const nameId = useId();
@@ -42,6 +43,7 @@ export function Onboarding() {
   const dateErrorId = useId();
   const nameErrorId = useId();
   const addressLabelId = useId();
+  const addressNoteId = useId();
 
   useEffect(() => track('onboarding_started', {}, 'onboarding_started'), []);
 
@@ -73,11 +75,12 @@ export function Onboarding() {
     const d = checkBirthDate(date);
     setNameError(nErr);
     setDateError(d.ok ? null : d.error);
-    if (nErr || !d.ok) {
+    setAddressError(address === null);
+    if (nErr || !d.ok || address === null) {
       haptic.error();
       return;
     }
-    submit.mutate({ display_name: trimmed, birth_date: d.iso, ...(address ? { address } : {}) });
+    submit.mutate({ display_name: trimmed, birth_date: d.iso, address });
   };
 
   return (
@@ -140,19 +143,41 @@ export function Onboarding() {
                 </p>
               )}
             </div>
-            <div className="mt-[18px] border-t border-ink pt-3.5">
-              <div id={addressLabelId} className="label mb-2 block">
-                {S.onboarding.sign_address_label}
-              </div>
-              <AddressChoice value={address} onChange={setAddress} labelledBy={addressLabelId} />
-              <p className="note mt-2">{S.onboarding.address_note}</p>
-            </div>
           </div>
         </section>
 
         <p id={hintId} className="mt-4 shrink-0 font-serif text-[17px] leading-[23px] italic">
           По дате посчитаем аркан твоего портрета. Это бесплатно, а дату мы никому не покажем.
         </p>
+
+        <section className="mt-5 shrink-0 border-t border-ink pt-3.5">
+          <div id={addressLabelId} className="label">
+            {S.onboarding.sign_address_label}
+          </div>
+          <div className="mt-2.5">
+            <AddressChoice
+              value={address}
+              labelledBy={addressLabelId}
+              describedBy={addressNoteId}
+              invalid={addressError}
+              onChange={(v) => {
+                setAddress(v);
+                setAddressError(false);
+              }}
+            />
+          </div>
+          {addressError ? (
+            <p id={addressNoteId} role="alert" className="note mt-2 text-red-text!">
+              {S.onboarding.address_required}
+            </p>
+          ) : (
+            <p id={addressNoteId} className="note mt-2">
+              {S.onboarding.address_note}
+              <br />
+              {S.onboarding.address_note_change}
+            </p>
+          )}
+        </section>
 
         <div className="mt-auto shrink-0 pt-5">
           <Button type="submit" loading={submit.isPending}>

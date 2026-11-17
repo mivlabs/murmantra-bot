@@ -61,7 +61,22 @@ export function Settings() {
         <h1 className="title mt-1">Настройки</h1>
       </header>
 
-      <ListSection title={S.settings.push_title} className="mt-5">
+      <section className="mt-5 shrink-0">
+        <h2 id={addressId} className="label border-b border-ink pb-1.5">
+          {S.settings.address}
+        </h2>
+        <div className="mt-2.5">
+          <AddressChoice
+            value={d.address}
+            labelledBy={addressId}
+            disabled={saving === 'address'}
+            onChange={(address) => void save({ address }, 'address')}
+          />
+        </div>
+        <p className="note mt-2">{S.onboarding.address_note}</p>
+      </section>
+
+      <ListSection title={S.settings.push_title} className="mt-6">
         <div role="radiogroup" aria-label={S.settings.push_title} className="mt-3 flex gap-2">
           <Choice
             on={d.push_enabled}
@@ -112,21 +127,6 @@ export function Settings() {
           По нему строится карта неба для вопросов звёздам и считается, когда у тебя утро.
         </p>
       </ListSection>
-
-      <section className="mt-6 shrink-0">
-        <h2 id={addressId} className="label border-b border-ink pb-1.5">
-          {S.settings.address}
-        </h2>
-        <div className="mt-3">
-          <AddressChoice
-            value={d.address}
-            labelledBy={addressId}
-            disabled={saving === 'address'}
-            onChange={(address) => void save({ address }, 'address')}
-          />
-        </div>
-        <p className="note mt-2.5">{S.onboarding.address_note}</p>
-      </section>
 
       <ListSection title="Данные" className="mt-6">
         <p className="reading mt-3">
