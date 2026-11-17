@@ -160,10 +160,22 @@ export function PullHint() {
   );
 }
 
-/** Сколько надо протянуть листок вниз, чтобы он оторвался, px. */
-export const TEAR_DISTANCE = 96;
+/** Путь пальца вниз до отрыва, px. После него листок уже не возвращается. */
+export const TEAR_DISTANCE = 76;
 /** Насколько листок сдвинут вниз в покое: над ним видна шапка сегодняшнего листка. */
 const REST_Y = 276;
+const REST_X = 12;
+const REST_ROT = 2.5;
+/** На сколько градусов раскрывается щель у перфорации перед отрывом. */
+const WEDGE = 2.4;
+/** Лёгких щелчков по пути до отрыва. */
+const TICKS = 7;
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+const reducedMotion = () =>
+  typeof window !== 'undefined' &&
+  typeof window.matchMedia === 'function' &&
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export interface LooseLeafProps {
   children: ReactNode;
@@ -173,55 +185,106 @@ export interface LooseLeafProps {
   label: string;
 }
 
+interface Pose {
+  /** Смещение за пальцем: по вертикали всегда, по горизонтали только после отрыва. */
+  dx: number;
+  dy: number;
+  /** Перфорация уже порвалась: листок идёт за пальцем и на место не вернётся. */
+  ripped: boolean;
+}
+const REST: Pose = { dx: 0, dy: 0, ripped: false };
+
 /**
  * Листок, который лежит поверх сегодняшнего: вчерашний утром или обложка в первый день.
- * Отрывается жестом вниз; для клавиатуры и скринридера он же кнопка.
+ * Тянешь вниз: щель у перфорации раскрывается, на пороге листок рвётся (один раз, назад не
+ * приклеится), идёт за пальцем и падает, когда отпустишь. Касание и клавиатура отрывают без жеста.
  */
 export function LooseLeaf({ children, onTear, label }: LooseLeafProps) {
-  const [pull, setPull] = useState(0);
+  const [pose, setPose] = useState<Pose>(REST);
   const [dragging, setDragging] = useState(false);
-  const [gone, setGone] = useState(false);
-  const start = useRef<number | null>(null);
+  /** Куда улетает оторванный листок; null, пока он на месте или в руке. */
+  const [fall, setFall] = useState<{ x: number; rot: number; fade: boolean } | null>(null);
+  const grip = useRef<{ x: number; y: number; at: number; moved: number } | null>(null);
+  const last = useRef<{ x: number; at: number; vx: number }>({ x: 0, at: 0, vx: 0 });
+  const live = useRef<Pose>(REST);
+  const tick = useRef(0);
   const busy = useRef(false);
 
-  const tear = async () => {
+  const put = (next: Pose) => {
+    live.current = next;
+    setPose(next);
+  };
+
+  const tear = async (vx = 0) => {
     if (busy.current) return;
     busy.current = true;
-    haptic.heavy();
-    setGone(true);
+    if (!live.current.ripped) haptic.heavy();
+    const side = vx === 0 ? 1 : Math.sign(vx);
+    setFall({
+      x: REST_X + live.current.dx + clamp(vx * 0.35, -220, 220) + side * 40,
+      rot: side * 16 + clamp(vx * 0.02, -8, 8),
+      fade: reducedMotion(),
+    });
     const ok = await onTear();
     if (!ok) {
-      setGone(false);
-      setPull(0);
+      setFall(null);
+      put(REST);
+      tick.current = 0;
     }
     busy.current = false;
   };
 
   const onDown = (e: PointerEvent<HTMLDivElement>) => {
-    if (gone) return;
-    start.current = e.clientY;
+    if (fall || busy.current || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    grip.current = { x: e.clientX, y: e.clientY, at: e.timeStamp, moved: 0 };
+    last.current = { x: e.clientX, at: e.timeStamp, vx: 0 };
     setDragging(true);
     e.currentTarget.setPointerCapture?.(e.pointerId);
   };
   const onMove = (e: PointerEvent<HTMLDivElement>) => {
-    if (start.current === null) return;
-    const dy = e.clientY - start.current;
-    // Вверх листок почти не идёт: он держится за корешок.
-    setPull(dy > 0 ? dy : dy / 6);
+    const g = grip.current;
+    if (!g) return;
+    const dx = e.clientX - g.x;
+    const dy = e.clientY - g.y;
+    g.moved = Math.max(g.moved, Math.hypot(dx, dy));
+    const dt = e.timeStamp - last.current.at;
+    if (dt > 0) {
+      const vx = ((e.clientX - last.current.x) / dt) * 1000;
+      last.current = { x: e.clientX, at: e.timeStamp, vx: last.current.vx * 0.5 + vx * 0.5 };
+    }
+    let ripped = live.current.ripped;
+    if (!ripped) {
+      const step = Math.floor(clamp(dy / TEAR_DISTANCE, 0, 1) * TICKS);
+      if (step > tick.current) haptic.select();
+      tick.current = step;
+      if (dy >= TEAR_DISTANCE) {
+        ripped = true;
+        haptic.heavy();
+      }
+    }
+    // До отрыва листок держится за корешок: вверх почти не идёт, вбок не идёт совсем.
+    put({ dx: ripped ? dx : 0, dy: dy > 0 || ripped ? dy : dy / 6, ripped });
   };
-  const onUp = () => {
-    if (start.current === null) return;
-    start.current = null;
+  const release = (cancelled: boolean) => (e: PointerEvent<HTMLDivElement>) => {
+    const g = grip.current;
+    if (!g) return;
+    grip.current = null;
     setDragging(false);
-    if (pull >= TEAR_DISTANCE) void tear();
-    // Короткий тап без движения: тоже отрываем, жест не должен быть единственным способом.
-    else if (Math.abs(pull) < 6) void tear();
-    else setPull(0);
+    if (live.current.ripped) void tear(last.current.vx);
+    // Короткое касание без движения тоже отрывает: жест не должен быть единственным способом.
+    else if (!cancelled && g.moved < 6 && e.timeStamp - g.at < 450) void tear();
+    else {
+      put(REST);
+      tick.current = 0;
+    }
   };
 
-  const y = gone ? 1400 : REST_Y + pull;
-  const rot = gone ? 16 : 2.5 + Math.max(0, pull) * 0.02;
-  const x = gone ? 60 : 12;
+  const give = 1 - Math.pow(1 - clamp(pose.dy / TEAR_DISTANCE, 0, 1), 1.7);
+  const x = fall ? fall.x : REST_X + pose.dx;
+  const y = fall && !fall.fade ? 1400 : REST_Y + pose.dy;
+  const rot = fall
+    ? REST_ROT + WEDGE + fall.rot
+    : REST_ROT + WEDGE * give + (pose.ripped ? clamp(pose.dx * 0.03, -9, 9) : 0);
 
   return (
     <div
@@ -230,12 +293,8 @@ export function LooseLeaf({ children, onTear, label }: LooseLeafProps) {
       aria-label={`${label}. ${S.home.pull_hint}`}
       onPointerDown={onDown}
       onPointerMove={onMove}
-      onPointerUp={onUp}
-      onPointerCancel={() => {
-        start.current = null;
-        setDragging(false);
-        setPull(0);
-      }}
+      onPointerUp={release(false)}
+      onPointerCancel={release(true)}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
@@ -245,12 +304,19 @@ export function LooseLeaf({ children, onTear, label }: LooseLeafProps) {
       className="absolute top-0 left-0 w-full origin-top-left cursor-grab touch-none select-none active:cursor-grabbing"
       style={{
         height: 'calc(100% + 60px)',
-        transform: `translate(${x}px, ${y}px) rotate(${rot}deg)`,
+        transform:
+          fall && fall.fade
+            ? `translate(${REST_X + pose.dx}px, ${y}px) rotate(${REST_ROT}deg)`
+            : `translate(${x}px, ${y}px) rotate(${rot}deg)`,
+        opacity: fall?.fade ? 0 : 1,
+        pointerEvents: fall ? 'none' : undefined,
         transition: dragging
           ? 'none'
-          : gone
-            ? 'transform 0.55s cubic-bezier(0.5, 0, 0.9, 0.6)'
-            : 'transform 0.4s cubic-bezier(0.3, 1.3, 0.5, 1)',
+          : fall
+            ? fall.fade
+              ? 'opacity 0.15s linear'
+              : 'transform 0.5s cubic-bezier(0.5, 0, 0.9, 0.55)'
+            : 'transform 0.22s cubic-bezier(0.2, 0.7, 0.3, 1)',
         filter:
           'drop-shadow(0 -1px 2px rgb(23 19 15 / 0.16)) drop-shadow(0 -8px 24px rgb(23 19 15 / 0.24))',
       }}
