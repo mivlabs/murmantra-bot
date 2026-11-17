@@ -16,7 +16,9 @@ users (
   ref_code        text unique not null,      -- короткий код для ссылок
   start_param     text,                      -- откуда пришла (первый вход)
   push_enabled    boolean not null default true,
-  push_hour       smallint not null default 9,
+  push_hour       smallint not null default 9,   -- 8..12
+  push_mode       text not null default 'daily', -- daily | quiet | off (адаптивная частота, business-processes 2.10)
+  push_missed     smallint not null default 0,   -- пушей подряд без захода; любой заход обнуляет
   last_push_on    date,
   blocked_at      timestamptz,               -- заблокировала бота
   is_admin        boolean not null default false,
@@ -145,9 +147,9 @@ payments (
 credit_ledger (                -- единственный источник правды о балансе
   id          bigserial primary key,
   user_id     bigint not null references users(id),
-  credit_kind text not null,   -- yesno | tarot3 | tarot5 | followup | matrix_full | compat | horary ...
+  credit_kind text not null,   -- tarot3 | tarot5 | followup | matrix_full | compat | horary (кредита yesno больше нет)
   delta       int not null,    -- +N покупка/награда, -1 списание, +1 возврат за failed
-  reason      text not null,   -- purchase | consume | refund_failed | referral | admin | payment_refund
+  reason      text not null,   -- purchase | consume | refund_failed | refund_unclear | referral | welcome | admin | payment_refund
   payment_id  uuid references payments(id),
   reading_id  uuid references readings(id),
   created_at  timestamptz not null default now()

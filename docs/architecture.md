@@ -91,11 +91,14 @@ cron (node-cron, в том же процессе, pg_advisory_lock):
 | GET | `/cities?q=` | поиск города, топ-10 |
 | POST | `/cities/nearest {lat, lon}` | ближайший город в радиусе 200 км или `null`; координаты в теле, не в URL, не храним (клиент округляет до 0.01°) |
 | POST | `/questions` | `{text}` → `{question_id, classification, options[]}` или отказ safety |
-| POST | `/readings` | `{kind, question_id?, parent_id?, pair_id?, idempotency_key}` → `201 {reading}` или `402 {sku, invoice_url}`; хорар на тот же вопрос за сутки → `200 {reading, duplicate: true}` (прошлый ответ) |
+| POST | `/readings` | `{kind, question_id?, parent_id?, pair_id?, idempotency_key}` → `201 {reading}` или `402 {sku, invoice_url}`; тот же вопрос тем же способом за сутки (таро и хорар) → `200 {reading, duplicate: true}` (прошлый ответ, кредит не тратится); второй бесплатный «да/нет» за сутки → `429 limit_reached`; хорар с вердиктом `unclear` возвращает кредит (`output.refunded: true`) |
 | GET | `/readings/:id` | готовый reading (доступ: владелец или участник пары) |
 | GET | `/readings/:id/stream` | SSE: `cards`/`chart` → `delta`* → `done` / `error` |
 | GET | `/readings?kind=&cursor=` | история |
-| GET | `/daily` | карта дня (создаёт при первом запросе за сутки) |
+| GET | `/daily` | карта дня (создаёт при первом запросе за сутки); старый путь, главная ходит в `/leaf` |
+| GET | `/leaf` | `{today, yesterday, streak, …}`: листок сегодня и вчера (его отрывают утром); календарь и небо из `core/almanac`, карта дня и вопросы дня из БД |
+| POST | `/leaf/tear` | отрывает листок: создаёт карту дня на сегодня (без LLM), пишет `leaf_torn {streak}`; повторный вызов за сутки отдаёт то же |
+| GET | `/leaves?before=&limit=` | история: прошлые листки с картой и вопросами дня, курсор по дате |
 | POST | `/compat/invites` | → `{code, link, share_text, prepared_message_id}` (ссылка `MINI_APP_LINK?startapp=compat_<code>`; `prepared_message_id` для `WebApp.shareMessage`, null без бота) |
 | POST | `/compat/manual` | `{partner_name, partner_birth}` → `{pair_id}` (та же дата второго человека → та же пара) |
 | GET | `/compat` | пары участницы (без дат рождения) |
@@ -137,12 +140,13 @@ cron (node-cron, в том же процессе, pg_advisory_lock):
 - **Матрица:** метод Ладини, сведение «если > 22, сумма цифр, повторять до ≤ 22» (фиксируем этот метод). Функции чистые, тесты на эталонных датах.
 - **Астро:** `astronomy-engine` (MIT) для эклиптических долгот Солнца, Луны, Меркурия–Сатурна (септенер, классика хорара) и скорости (ретроградность). ASC/MC и дома Региомонтана считаем сами. Эталоны для тестов один раз генерируем скриптом на pyswisseph и кладём JSON-фикстуры в репо (Swiss Ephemeris в рантайм не попадает, AGPL не задевает).
 - **Хорар:** вход `{chart, house_of_quesited}`, выход `{testimonies[], verdict: yes|no|unclear, timing?, warnings[]}`. Правила в разделе 3.1 ТЗ.
-- **Каталог:** SKU, цены, вид и количество кредитов, бесплатные лимиты. Единый источник для сервера.
+- **Каталог:** SKU, цены, вид и количество кредитов, бесплатные лимиты, подарок за знакомство и награда за приглашение. Единый источник для сервера и веба (`@ezokot/core/browser`).
 
 ## 7а. Ассеты
-- Арт карт: у каждого из 22 старших арканов свой арт кота (генерится по маскоту-эталону вне кода). Файлы `apps/web/public/assets/arcana/<cardId>.webp` (и JPEG-копия для карточек сторис в `apps/server/assets/arcana/<cardId>.jpg`: resvg не читает webp), манифест `packages/core/src/tarot/art.ts` (`cardId → путь`, флаг `hasArt`). Нет файла → плейсхолдер в стиле бренда, приложение не ломается.
-- **Колода MVP: только 22 старших аркана** (решение дизайна 29.10). В JSON лежат все 78 карт, активная колода задаётся конфигом `DECK=majors|full`, по умолчанию `majors`. Младшие включаются, когда будет их арт.
-- Маскот: `apps/web/public/assets/mascot/*` за компонентом `Mascot`, фоны экранов это размытый маскот.
+- **Колода:** линогравюра, рисует код (`tools/deck/render.mjs` в headless-браузере, исходники штрихов `tools/deck/lino*.js`). 22 старших аркана, рубашка, три аркана матрицы (8, 11, 22 по счёту матрицы) и штампы. Файлы `apps/web/public/assets/arcana/<cardId>.webp` и JPEG-копии для карточек сторис в `apps/server/assets/arcana/<cardId>.jpg` (resvg не читает webp), манифест `packages/core/src/tarot/art.ts` (`cardId → путь`, флаг `hasArt`). Нет файла → плейсхолдер, приложение не ломается.
+- **Колода MVP: только 22 старших аркана.** В JSON лежат все 78 карт, активная колода задаётся конфигом `DECK=majors|full`, по умолчанию `majors`. Младшие включаются, когда будет их арт.
+- **Шрифты:** Old Standard TT и Libre Franklin (OFL). В вебе через `@fontsource`, для карточек сторис woff-файлы в `apps/server/assets/fonts/`.
+- **Альманах** (`packages/core/src/almanac`): число, день недели, фаза Луны, знак Солнца, примета дня, красные дни. Чистые функции, тесты рядом.
 
 ## 8. Оплата
 Подробно в `business-processes.md` 2.5. Технически: `bot.api.createInvoiceLink(title, description, payload=order_id, "", "XTR", [{label, amount}])`. Обработчики `pre_checkout_query` и `message:successful_payment` в grammY. Начисление в одной транзакции, уникальность по `telegram_payment_charge_id`.
