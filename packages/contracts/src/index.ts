@@ -36,6 +36,14 @@ export const FreeLimitsToday = z.object({
 });
 export type FreeLimitsToday = z.infer<typeof FreeLimitsToday>;
 
+/**
+ * В каком роде писать о человеке в ответах: женский, мужской или без рода. Выбирает сам человек
+ * при знакомстве или в настройках; пока не выбрал, тексты пишутся без рода.
+ */
+export const ADDRESS_FORMS = ['f', 'm', 'neutral'] as const;
+export const AddressForm = z.enum(ADDRESS_FORMS);
+export type AddressForm = z.infer<typeof AddressForm>;
+
 /** Профиль. Балансы и лимиты отдаёт `GET /me` (в ответах `/auth`, онбординга и PATCH их нет). */
 export const Me = z.object({
   id: z.number().int(),
@@ -48,6 +56,7 @@ export const Me = z.object({
   ref_code: z.string(),
   push_enabled: z.boolean(),
   push_hour: z.number().int(),
+  address: AddressForm,
   onboarded: z.boolean(),
   is_admin: z.boolean(),
   /** Баланс кредитов по видам (`credit_kind → количество`), только положительные. */
@@ -81,6 +90,7 @@ export const OnboardingRequest = z.object({
     .min(1, 'Напиши, как к тебе обращаться')
     .max(DISPLAY_NAME_MAX, `Имя не длиннее ${DISPLAY_NAME_MAX} символов`),
   birth_date: isoDate,
+  address: AddressForm.optional(),
 });
 export type OnboardingRequest = z.infer<typeof OnboardingRequest>;
 
@@ -98,6 +108,7 @@ export const PatchMeRequest = z
       .min(PUSH_HOUR_MIN, `Час от ${PUSH_HOUR_MIN} до ${PUSH_HOUR_MAX}`)
       .max(PUSH_HOUR_MAX, `Час от ${PUSH_HOUR_MIN} до ${PUSH_HOUR_MAX}`),
     tz: z.string().min(1),
+    address: AddressForm,
   })
   .partial()
   .strict();

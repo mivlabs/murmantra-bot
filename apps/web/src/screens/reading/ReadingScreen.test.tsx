@@ -43,6 +43,7 @@ const ME: Me = {
   ref_code: 'abc',
   push_enabled: false,
   push_hour: 9,
+  address: 'neutral',
   onboarded: true,
   is_admin: false,
   balances: {},

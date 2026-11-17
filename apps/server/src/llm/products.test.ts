@@ -38,6 +38,20 @@ describe('products', () => {
     expect(req.user).toContain('<question>Что с моей работой?</question>');
   });
 
+  it('род обращения: строка в данных запроса, без выбора и в текстах пары её нет', () => {
+    const plain = buildReadingRequest('tarot3', SAMPLES.tarot3);
+    expect(plain.user).not.toContain('Обращение к собеседнику');
+    const f = buildReadingRequest('tarot3', SAMPLES.tarot3, {}, 'f');
+    expect(f.user.startsWith('Обращение к собеседнику: женский род.\n')).toBe(true);
+    expect(f.system).toBe(plain.system);
+    const m = buildReadingRequest('horary', SAMPLES.horary, {}, 'm');
+    expect(m.user.startsWith('Обращение к собеседнику: мужской род.\n')).toBe(true);
+    expect(buildReadingRequest('tarot3', SAMPLES.tarot3, {}, 'neutral').user).toBe(plain.user);
+    // Разбор пары читают двое: род одного из них туда не идёт.
+    const pair = buildReadingRequest('compat_full', SAMPLES.compat_full, {}, 'f');
+    expect(pair.user).not.toContain('Обращение к собеседнику');
+  });
+
   it('followup называет расклад по-русски, а не id', () => {
     const req = buildReadingRequest('followup', SAMPLES.followup);
     expect(req.user).toContain(`Расклад: ${getSpread(SAMPLES.followup.spread).title_ru}\n`);

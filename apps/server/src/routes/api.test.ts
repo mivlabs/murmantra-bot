@@ -131,6 +131,19 @@ describe('POST /api/me/onboarding', () => {
     });
   });
 
+  it('род обращения: по умолчанию без рода, выбор сохраняется, чужое значение 400', async () => {
+    const plain = await post({ display_name: 'Маша', birth_date: '1990-05-17' });
+    expect(await plain.json()).toMatchObject({ address: 'neutral' });
+    const chosen = await post({ display_name: 'Маша', birth_date: '1990-05-17', address: 'f' });
+    expect(await chosen.json()).toMatchObject({ address: 'f' });
+    // Повторная подпись без поля выбор не сбрасывает.
+    const again = await post({ display_name: 'Маша', birth_date: '1990-05-17' });
+    expect(await again.json()).toMatchObject({ address: 'f' });
+    expect(
+      (await post({ display_name: 'Маша', birth_date: '1990-05-17', address: 'x' })).status,
+    ).toBe(400);
+  });
+
   it('400 с понятным сообщением на невалидные данные', async () => {
     const future = new Date().toISOString().slice(0, 10);
     const cases: unknown[] = [
@@ -184,6 +197,13 @@ describe('PATCH /api/me', () => {
       push_hour: 8,
       tz: 'Asia/Yekaterinburg',
     });
+  });
+
+  it('меняет род обращения', async () => {
+    const res = await patch({ address: 'm' });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ address: 'm' });
+    expect((await patch({ address: 'она' })).status).toBe(400);
   });
 
   it('400 на час вне 8–12, чужой tz и лишние поля', async () => {

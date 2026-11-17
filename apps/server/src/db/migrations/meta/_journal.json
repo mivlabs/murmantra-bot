@@ -50,6 +50,13 @@
       "when": 1794883385032,
       "tag": "0006_push_mode",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1794920159340,
+      "tag": "0007_address_form",
+      "breakpoints": true
     }
   ]
 }

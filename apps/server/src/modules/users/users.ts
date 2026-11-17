@@ -1,4 +1,4 @@
-import type { Me, OnboardingRequest, PatchMeRequest } from '@ezokot/contracts';
+import type { AddressForm, Me, OnboardingRequest, PatchMeRequest } from '@ezokot/contracts';
 import { BIRTH_DATE_MIN } from '@ezokot/contracts';
 import { randomInt } from 'node:crypto';
 import { eq, getTableColumns, sql } from 'drizzle-orm';
@@ -84,6 +84,11 @@ export async function getUser(db: Db, id: number): Promise<User | null> {
   return row ?? null;
 }
 
+/** Значение из БД → форма обращения; всё незнакомое считаем «без рода». */
+export function toAddress(value: string): AddressForm {
+  return value === 'f' || value === 'm' ? value : 'neutral';
+}
+
 export function toMe(u: User): Me {
   return {
     id: u.id,
@@ -96,6 +101,7 @@ export function toMe(u: User): Me {
     ref_code: u.refCode,
     push_enabled: u.pushEnabled,
     push_hour: u.pushHour,
+    address: toAddress(u.address),
     onboarded: u.onboardedAt !== null,
     is_admin: u.isAdmin,
   };
@@ -142,6 +148,7 @@ export async function completeOnboardingTx(
     .set({
       displayName: req.display_name,
       birthDate: req.birth_date,
+      ...(req.address ? { address: req.address } : {}),
       onboardedAt: sql`coalesce(${users.onboardedAt}, now())`,
     })
     .where(eq(users.id, userId))
@@ -196,6 +203,7 @@ export async function patchUser(db: Db, userId: number, req: PatchMeRequest): Pr
     if (req.push_enabled) set.blockedAt = null;
   }
   if (req.push_hour !== undefined) set.pushHour = req.push_hour;
+  if (req.address !== undefined) set.address = req.address;
 
   if (Object.keys(set).length === 0) {
     const current = await getUser(db, userId);

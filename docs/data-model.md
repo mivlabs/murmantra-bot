@@ -19,6 +19,7 @@ users (
   push_hour       smallint not null default 9,   -- 8..12
   push_mode       text not null default 'daily', -- daily | quiet | off (адаптивная частота, business-processes 2.10)
   push_missed     smallint not null default 0,   -- пушей подряд без захода; любой заход обнуляет
+  address         text not null default 'neutral', -- в каком роде писать о ней в ответах: f | m | neutral
   last_push_on    date,
   blocked_at      timestamptz,               -- заблокировала бота
   is_admin        boolean not null default false,

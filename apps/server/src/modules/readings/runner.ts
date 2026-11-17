@@ -1,7 +1,7 @@
 import type { ReadingOutput } from '@ezokot/contracts';
 import { and, eq, inArray } from 'drizzle-orm';
 import type { Db } from '../../db/client';
-import { questions, readings } from '../../db/schema';
+import { questions, readings, users } from '../../db/schema';
 import { fallbackReading } from '../../llm/fallback';
 import { LLM_KINDS, type LlmKind, type ProductInputs } from '../../llm/inputs';
 import { parseReading } from '../../llm/parse';
@@ -11,6 +11,7 @@ import { LlmError, type LlmClient } from '../../llm/types';
 import type { Logger } from '../../logger';
 import { refundForFailed } from '../credits/credits';
 import { track } from '../analytics/events';
+import { toAddress } from '../users/users';
 import type { ReadingBus } from './bus';
 import { tarotInputSchema, toProductInput, type ReadingTexts } from './compute';
 import { horaryInputSchema, horaryVerdictFields } from './horary';
@@ -243,7 +244,11 @@ async function runReading(deps: RunnerDeps, id: string): Promise<void> {
   }
 
   try {
-    const req = buildReadingRequest(kind, input, deps.overrides);
+    const [owner] = await deps.db
+      .select({ address: users.address })
+      .from(users)
+      .where(eq(users.id, row.userId));
+    const req = buildReadingRequest(kind, input, deps.overrides, toAddress(owner?.address ?? ''));
     const stream = deps.llm.stream(req);
     for await (const delta of stream) deps.bus.delta(id, delta);
     const result = await stream.final();

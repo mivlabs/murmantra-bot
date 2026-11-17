@@ -1,15 +1,15 @@
 import { PUSH_HOUR_MAX, PUSH_HOUR_MIN, type PatchMeRequest } from '@ezokot/contracts';
-import { useState, type ReactNode } from 'react';
+import { useId, useState } from 'react';
 import { api } from '../../api/client';
 import { useInvalidateMe, useMe } from '../../app/me';
 import { haptic } from '../../app/telegram';
 import { Label, ListSection, PriceRow, RowValue } from '../../components/Blocks';
+import { AddressChoice, Choice } from '../../components/Choice';
 import { CitySheet } from '../../components/CitySheet';
 import { LoadingFill } from '../../components/Loading';
 import { Screen } from '../../components/Screen';
 import { useToast } from '../../components/Toast';
 import { cityLabel } from '../../lib/cities';
-import { cx } from '../../lib/cx';
 import { S } from '../../lib/text';
 import { toPortraitError } from '../portrait/flow';
 
@@ -29,6 +29,7 @@ export function Settings() {
   const invalidateMe = useInvalidateMe();
   const [cityOpen, setCityOpen] = useState(false);
   const [saving, setSaving] = useState<keyof PatchMeRequest | null>(null);
+  const addressId = useId();
 
   const save = async (patch: PatchMeRequest, field: keyof PatchMeRequest) => {
     if (saving) return;
@@ -112,6 +113,21 @@ export function Settings() {
         </p>
       </ListSection>
 
+      <section className="mt-6 shrink-0">
+        <h2 id={addressId} className="label border-b border-ink pb-1.5">
+          {S.settings.address}
+        </h2>
+        <div className="mt-3">
+          <AddressChoice
+            value={d.address}
+            labelledBy={addressId}
+            disabled={saving === 'address'}
+            onChange={(address) => void save({ address }, 'address')}
+          />
+        </div>
+        <p className="note mt-2.5">{S.onboarding.address_note}</p>
+      </section>
+
       <ListSection title="Данные" className="mt-6">
         <p className="reading mt-3">
           Удалить имя, дату рождения и историю можно командой /deleteme в чате с ботом. Вопросы об
@@ -131,34 +147,5 @@ export function Settings() {
         note="Новые вопросы звёздам будем считать по этому городу."
       />
     </Screen>
-  );
-}
-
-/** Пилюля выбора (радио): выбранная залита чернилами. */
-function Choice({
-  on,
-  disabled,
-  onClick,
-  children,
-}: {
-  on: boolean;
-  disabled?: boolean;
-  onClick: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={on}
-      disabled={disabled}
-      onClick={() => !on && onClick()}
-      className={cx(
-        'h-10 min-w-[56px] flex-1 cursor-pointer rounded-[20px] border px-3 font-sans text-[13px] font-semibold whitespace-nowrap tabular-nums disabled:cursor-default',
-        on ? 'border-ink bg-ink text-paper' : 'border-ink bg-transparent text-ink active:bg-field',
-      )}
-    >
-      {children}
-    </button>
   );
 }

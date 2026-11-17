@@ -82,6 +82,8 @@ export const users = pgTable('users', {
   pushMode: text('push_mode').notNull().default('daily'),
   // Сколько нетранзакционных пушей подряд ушло без захода в приложение (обнуляет любой заход).
   pushMissed: smallint('push_missed').notNull().default(0),
+  // В каком роде писать о ней в ответах: f | m | neutral (не спрашивали или «без рода»).
+  address: text('address').notNull().default('neutral'),
   blockedAt: tstz('blocked_at'),
   isAdmin: boolean('is_admin').notNull().default(false),
   createdAt: tstz('created_at').notNull().defaultNow(),

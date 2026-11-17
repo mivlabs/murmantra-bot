@@ -84,8 +84,8 @@ cron (node-cron, в том же процессе, pg_advisory_lock):
 |---|---|---|
 | POST | `/auth` | проверка initData, upsert user, возвращает `me` |
 | GET | `/me` | профиль, балансы кредитов, флаги бесплатных лимитов на сегодня, город для показа (`city`) |
-| POST | `/me/onboarding` | `{display_name, birth_date}` → профиль + `compat_pair_id`, если пришла по ссылке совместимости; первый онбординг выдаёт реферальную награду |
-| PATCH | `/me` | `{city_id?, push_enabled?, push_hour?, tz?}` |
+| POST | `/me/onboarding` | `{display_name, birth_date, address?}` → профиль + `compat_pair_id`, если пришла по ссылке совместимости; первый онбординг выдаёт реферальную награду |
+| PATCH | `/me` | `{city_id?, push_enabled?, push_hour?, tz?, address?}` (`address`: `f`, `m` или `neutral`, в каком роде писать ответы) |
 | GET | `/catalog` | SKU и цены |
 | POST | `/orders` | `{sku}` → `{order_id, invoice_url}` |
 | GET | `/cities?q=` | поиск города, топ-10 |

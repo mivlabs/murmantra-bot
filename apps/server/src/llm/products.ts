@@ -1,3 +1,4 @@
+import type { AddressForm } from '@ezokot/contracts';
 import type { Config } from '../config';
 import { LLM_KINDS, type LlmKind, type ProductInputs } from './inputs';
 import { PROMPTS } from './prompts';
@@ -55,12 +56,25 @@ export function getClassifierConfig(overrides: ModelOverrides = {}): ProductConf
   return { ...CLASSIFIER_DEFAULTS, model: overrides.classifier ?? CLASSIFIER_DEFAULTS.model };
 }
 
-/** Собирает запрос к LLM для продукта: конфиг + стабильный системный блок + данные запроса. */
+const ADDRESS_LINE: Readonly<Record<AddressForm, string | null>> = {
+  f: 'Обращение к собеседнику: женский род.',
+  m: 'Обращение к собеседнику: мужской род.',
+  neutral: null,
+};
+/** Тексты пары читают двое: в них род одного читателя не подставляем. */
+const SHARED_KINDS: ReadonlySet<LlmKind> = new Set(['compat_teaser', 'compat_full']);
+
+/**
+ * Собирает запрос к LLM для продукта: конфиг + стабильный системный блок + данные запроса.
+ * `address` это выбор человека, в каком роде о нём писать; без него тексты пишутся без рода.
+ */
 export function buildReadingRequest<K extends LlmKind>(
   kind: K,
   input: ProductInputs[K],
   overrides: ModelOverrides = {},
+  address: AddressForm = 'neutral',
 ): LlmRequest {
+  const line = SHARED_KINDS.has(kind) ? null : ADDRESS_LINE[address];
   const cfg = getProductConfig(kind, overrides);
   const prompt = PROMPTS[kind];
   return {
@@ -68,6 +82,6 @@ export function buildReadingRequest<K extends LlmKind>(
     effort: cfg.effort,
     maxTokens: cfg.maxTokens,
     system: prompt.system,
-    user: prompt.buildUser(input),
+    user: line ? `${line}\n${prompt.buildUser(input)}` : prompt.buildUser(input),
   };
 }

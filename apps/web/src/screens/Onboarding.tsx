@@ -1,4 +1,4 @@
-import { DISPLAY_NAME_MAX } from '@ezokot/contracts';
+import { DISPLAY_NAME_MAX, type AddressForm, type OnboardingRequest } from '@ezokot/contracts';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { api, ApiRequestError } from '../api/client';
@@ -7,6 +7,7 @@ import { useSession, useSetSession } from '../app/session';
 import { haptic } from '../app/telegram';
 import { Button } from '../components/Button';
 import { CardArt } from '../components/CardArt';
+import { AddressChoice } from '../components/Choice';
 import { DateFields } from '../components/DateFields';
 import { Screen } from '../components/Screen';
 import { useToast } from '../components/Toast';
@@ -28,6 +29,10 @@ export function Onboarding() {
 
   const [name, setName] = useState(() => me?.display_name ?? me?.first_name ?? '');
   const [date, setDate] = useState<DateParts>(() => isoToParts(me?.birth_date));
+  // Род обращения выбирает сам человек; не выбрал, значит ответы пишутся без рода.
+  const [address, setAddress] = useState<AddressForm | null>(() =>
+    me?.address && me.address !== 'neutral' ? me.address : null,
+  );
   const [dateError, setDateError] = useState<string | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
   const nameId = useId();
@@ -36,11 +41,12 @@ export function Onboarding() {
   const dateLabelId = useId();
   const dateErrorId = useId();
   const nameErrorId = useId();
+  const addressLabelId = useId();
 
   useEffect(() => track('onboarding_started', {}, 'onboarding_started'), []);
 
   const submit = useMutation({
-    mutationFn: (body: { display_name: string; birth_date: string }) => api.onboarding(body),
+    mutationFn: (body: OnboardingRequest) => api.onboarding(body),
     onSuccess: (updated) => {
       // onboarding_completed пишет сервер в транзакции онбординга (modules/users/onboarding.ts).
       haptic.success();
@@ -71,7 +77,7 @@ export function Onboarding() {
       haptic.error();
       return;
     }
-    submit.mutate({ display_name: trimmed, birth_date: d.iso });
+    submit.mutate({ display_name: trimmed, birth_date: d.iso, ...(address ? { address } : {}) });
   };
 
   return (
@@ -133,6 +139,13 @@ export function Onboarding() {
                   {dateError}
                 </p>
               )}
+            </div>
+            <div className="mt-[18px] border-t border-ink pt-3.5">
+              <div id={addressLabelId} className="label mb-2 block">
+                {S.onboarding.sign_address_label}
+              </div>
+              <AddressChoice value={address} onChange={setAddress} labelledBy={addressLabelId} />
+              <p className="note mt-2">{S.onboarding.address_note}</p>
             </div>
           </div>
         </section>
