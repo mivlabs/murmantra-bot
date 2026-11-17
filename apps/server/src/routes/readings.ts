@@ -1,9 +1,15 @@
-import { CreateReadingRequest, QuestionRequest, ReadingsQuery } from '@ezokot/contracts';
+import {
+  CreateReadingRequest,
+  LeavesQuery,
+  QuestionRequest,
+  ReadingsQuery,
+} from '@ezokot/contracts';
 import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import { z } from 'zod';
 import { authMiddleware, requireOnboarded, type AuthConfig } from '../auth/middleware';
 import { AppError } from '../errors';
+import { getLeaf, listLeaves } from '../modules/leaf/leaf';
 import { askQuestion, type QuestionsDeps } from '../modules/questions/questions';
 import {
   createReading,
@@ -33,12 +39,13 @@ function parseId(raw: string): string {
   return r.data;
 }
 
-/** `/questions`, `/readings*`, `/daily`. Роуты тонкие: логика в modules/questions и modules/readings. */
+/** `/questions`, `/readings*`, `/daily`, `/leaf`, `/leaves`. Роуты тонкие: логика в modules/questions и modules/readings. */
 export function readingRoutes(deps: ReadingRoutesDeps) {
   const r = new Hono<AppEnv>();
   const { db } = deps.readings;
   const guard = [authMiddleware(db, deps.auth), requireOnboarded] as const;
-  for (const path of ['/questions', '/readings', '/readings/*', '/daily']) r.use(path, ...guard);
+  for (const path of ['/questions', '/readings', '/readings/*', '/daily', '/leaf', '/leaves'])
+    r.use(path, ...guard);
 
   r.post('/questions', async (c) => {
     const req = await parseBody(c.req.raw, QuestionRequest);
@@ -87,6 +94,20 @@ export function readingRoutes(deps: ReadingRoutesDeps) {
   r.get('/daily', async (c) => {
     const res = await getOrCreateDaily(deps.readings, c.var.user);
     return c.json({ local_date: res.localDate, reading: res.reading });
+  });
+
+  // Листок дня: сегодняшний и вчерашний (его отрывают утром).
+  r.get('/leaf', async (c) => {
+    return c.json(await getLeaf(db, c.var.user, deps.readings.now?.() ?? new Date()));
+  });
+
+  // Оторванные листки: история по дням.
+  r.get('/leaves', async (c) => {
+    const q = LeavesQuery.safeParse(c.req.query());
+    if (!q.success) {
+      throw new AppError('validation_error', q.error.issues[0]?.message ?? 'Неверный запрос', 400);
+    }
+    return c.json(await listLeaves(db, c.var.user, q.data, deps.readings.now?.() ?? new Date()));
   });
 
   return r;

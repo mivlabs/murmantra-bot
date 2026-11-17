@@ -632,3 +632,103 @@ export const EventsResponse = z.object({
   rejected: z.number().int().nonnegative(),
 });
 export type EventsResponse = z.infer<typeof EventsResponse>;
+
+// ---------- Листок дня (редизайн «Отрывной календарь») ----------
+
+export const MoonPhaseId = z.enum([
+  'new',
+  'waxing_crescent',
+  'first_quarter',
+  'waxing_gibbous',
+  'full',
+  'waning_gibbous',
+  'last_quarter',
+  'waning_crescent',
+]);
+export type MoonPhaseId = z.infer<typeof MoonPhaseId>;
+
+/**
+ * Астрономия и календарь одного дня (`packages/core/src/almanac`): считает код, клиент только
+ * показывает. Небо на полдень UTC этой даты.
+ */
+export const Almanac = z.object({
+  date: isoDate,
+  year: z.number().int(),
+  /** 1..12. */
+  month: z.number().int().min(1).max(12),
+  day: z.number().int().min(1).max(31),
+  /** 0 = воскресенье … 6 = суббота. */
+  weekday: z.number().int().min(0).max(6),
+  month_ru: z.string(),
+  weekday_ru: z.string(),
+  day_of_year: z.number().int(),
+  days_in_year: z.number().int(),
+  days_to_new_year: z.number().int(),
+  moon: z.object({
+    phase: MoonPhaseId,
+    /** Элонгация Луны от Солнца, [0, 360): 0 новолуние, 180 полнолуние. */
+    elongation: z.number(),
+    /** Освещённая доля диска, 0..1. */
+    illumination: z.number(),
+    /** «Луна растёт». */
+    label_ru: z.string(),
+    /** «первая четверть». */
+    detail_ru: z.string(),
+    next: z.object({
+      kind: z.enum(['full', 'new']),
+      days: z.number().int().nonnegative(),
+      /** «до полнолуния 7 дней». */
+      text_ru: z.string(),
+    }),
+  }),
+  sun: z.object({ sign: z.string(), text_ru: z.string() }),
+  /** Народная примета про кошку на этот день. */
+  omen: z.string(),
+});
+export type Almanac = z.infer<typeof Almanac>;
+
+/** Строка «Вопросы дня» на листке: вопрос в нормализованном виде и короткий итог. */
+export const LeafQuestion = z.object({
+  reading_id: z.uuid(),
+  kind: ReadingKind,
+  /** null: вопрос был задуман про себя (да/нет без текста). */
+  question: z.string().nullable(),
+  /** «да», «скорее нет», «три карты». */
+  answer: z.string(),
+});
+export type LeafQuestion = z.infer<typeof LeafQuestion>;
+
+export const Leaf = z.object({
+  date: isoDate,
+  almanac: Almanac,
+  /** Карта дня этого листка; null, если её не открывали. */
+  daily: Reading.nullable(),
+  questions: z.array(LeafQuestion),
+});
+export type Leaf = z.infer<typeof Leaf>;
+
+/**
+ * `GET /leaf`: сегодняшний листок и вчерашний (его отрывают утром). `yesterday: null`, если вчера
+ * её ещё не было в приложении (первый день).
+ */
+export const LeafResponse = z.object({
+  today: Leaf,
+  yesterday: Leaf.nullable(),
+});
+export type LeafResponse = z.infer<typeof LeafResponse>;
+
+export const LEAVES_LIMIT_MAX = 31;
+
+/** `GET /leaves?before=&limit=`: прошлые листки, новые сверху (только дни, где что-то было). */
+export const LeavesQuery = z.object({
+  before: isoDate.optional(),
+  limit: z.coerce.number().int().min(1).max(LEAVES_LIMIT_MAX).default(14),
+});
+export type LeavesQuery = z.infer<typeof LeavesQuery>;
+
+export const LeavesResponse = z.object({
+  items: z.array(Leaf),
+  /** Дата для следующего `before`; null, если листков больше нет. */
+  next_before: isoDate.nullable(),
+});
+export type LeavesResponse = z.infer<typeof LeavesResponse>;

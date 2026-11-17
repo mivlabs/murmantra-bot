@@ -124,7 +124,8 @@ describe('POST /api/readings: кредиты', () => {
     llm.set({ text: READING_TEXT, failAfterChunks: 2 });
     const res = await post('/api/readings', { kind: 'tarot3', idempotency_key: 'fail-reading-1' });
     const id = (await readingOf(res)).id;
-    expect(await getBalance(t.db, USER, 'tarot3')).toBe(0);
+    // Баланс сразу после POST не проверяем: на быстрой БД возврат успевает раньше. Списание
+    // видно по журналу ниже (consume -1 и refund_failed +1).
     await services.runner.idle();
     const r = await readingOf(await get(`/api/readings/${id}`));
     expect(r.status).toBe('failed');
