@@ -11,11 +11,17 @@ describe('POST /api/questions', () => {
     const body = (await res.json()) as {
       question_id: string;
       classification: { topic: string; is_yes_no: boolean };
-      options: { kind: string; sku: string; stars: number; free: boolean; has_credit: boolean }[];
+      options: {
+        kind: string;
+        sku: string | null;
+        stars: number;
+        free: boolean;
+        has_credit: boolean;
+      }[];
     };
     expect(body.classification).toMatchObject({ topic: 'love', is_yes_no: true, house: 7 });
     expect(body.options).toEqual([
-      { kind: 'yesno', sku: 'yesno_extra', stars: 15, free: true, has_credit: false },
+      { kind: 'yesno', sku: null, stars: 0, free: true, has_credit: false },
       { kind: 'tarot3', sku: 'tarot3', stars: 25, free: false, has_credit: false },
       { kind: 'tarot5', sku: 'tarot_he_thinks', stars: 50, free: false, has_credit: false },
       { kind: 'horary', sku: 'horary1', stars: 75, free: false, has_credit: false },

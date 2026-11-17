@@ -45,7 +45,9 @@ export async function recordReferralForNewUser(
     .values({ inviterId: inviter.id, inviteeId })
     .onConflictDoNothing()
     .returning({ id: referrals.inviteeId });
-  return rows.length > 0;
+  if (rows.length === 0) return false;
+  await track(db, inviteeId, 'gift_opened', { inviter_id: inviter.id });
+  return true;
 }
 
 const windowStart = (now: Date) =>
@@ -109,7 +111,27 @@ export async function rewardReferral(
 }
 
 export const REFERRAL_SHARE_TEXT =
-  'Загляни в мурмантру: карта дня, расклады таро и матрица судьбы. По моей ссылке тебе расклад «Три карты» в подарок ✨';
+  'Дарю тебе расклад на три карты в Мурмантре. Это отрывной календарь: каждый день листок с картой, луной и приметой. Открой и оторви первый.';
+
+/**
+ * Имя подруги, чей подарок ждёт ещё не прошедшую онбординг: для строки «{Имя} дарит тебе расклад
+ * на три карты» после первого листка. null: пришла сама, подарок уже выдан или подруга удалилась.
+ */
+export async function pendingGiftFrom(db: DbOrTx, inviteeId: number): Promise<string | null> {
+  const [row] = await db
+    .select({ displayName: users.displayName, firstName: users.firstName })
+    .from(referrals)
+    .innerJoin(users, eq(users.id, referrals.inviterId))
+    .where(
+      and(
+        eq(referrals.inviteeId, inviteeId),
+        isNull(referrals.rewardedAt),
+        isNull(users.deletedAt),
+      ),
+    );
+  if (!row) return null;
+  return row.displayName ?? row.firstName;
+}
 
 /** `GET /referrals`: ссылка и счётчики пригласившей. */
 export async function referralStats(

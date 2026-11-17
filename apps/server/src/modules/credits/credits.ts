@@ -1,4 +1,4 @@
-import { DEFAULT_SKU_FOR_CREDIT, type CreditKind } from '@ezokot/core';
+import { DEFAULT_SKU_FOR_CREDIT, WELCOME_GIFT, type CreditKind } from '@ezokot/core';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { DbOrTx, Tx } from '../../db/client';
 import { creditLedger, readings, users } from '../../db/schema';
@@ -9,7 +9,13 @@ import { AppError } from '../../errors';
  * Любое изменение баланса идёт строкой в ledger, отдельного поля «баланс» нет.
  */
 
-export type GrantReason = 'purchase' | 'referral' | 'admin';
+export type GrantReason = 'purchase' | 'referral' | 'admin' | 'welcome';
+
+/** Причины начислений, из которых складывается «купленное и подаренное» (для возврата платежа). */
+const GRANT_REASONS: readonly GrantReason[] = ['purchase', 'referral', 'admin', 'welcome'];
+
+/** Строки ledger одного reading: списание и возвраты по нему. */
+const READING_REASONS = ['consume', 'refund_failed', 'refund_unclear'] as const;
 
 /** Балансы по видам, только положительные. */
 export async function getBalances(db: DbOrTx, userId: number): Promise<Record<string, number>> {
@@ -74,6 +80,39 @@ export async function grant(
   });
 }
 
+/**
+ * Подарок к первому листку: расклад на три карты в запас, один раз на аккаунт. Только в
+ * транзакции первого онбординга (строка users уже заблокирована). Строки ledger переживают
+ * `/deleteme`, поэтому вернувшаяся после удаления второй подарок не получит.
+ */
+export async function grantWelcomeGift(tx: Tx, userId: number): Promise<boolean> {
+  await lockUser(tx, userId);
+  const [had] = await tx
+    .select({ id: creditLedger.id })
+    .from(creditLedger)
+    .where(and(eq(creditLedger.userId, userId), eq(creditLedger.reason, 'welcome')))
+    .limit(1);
+  if (had) return false;
+  await grant(tx, { userId, ...WELCOME_GIFT, reason: 'welcome' });
+  return true;
+}
+
+/**
+ * Этим списанием потрачен подарок к первому листку: он был, а до этого расклада она ничего этого
+ * вида не тратила (возвращённые списания не в счёт). Вызывать после `consume` в той же транзакции.
+ */
+export async function isWelcomeGiftSpend(tx: Tx, userId: number): Promise<boolean> {
+  const { creditKind } = WELCOME_GIFT;
+  const [row] = await tx
+    .select({
+      welcome: sql<string>`count(*) filter (where ${creditLedger.reason} = 'welcome')`,
+      spent: sql<string>`coalesce(-sum(${creditLedger.delta}) filter (where ${creditLedger.reason} in ('consume', 'refund_failed', 'refund_unclear')), 0)`,
+    })
+    .from(creditLedger)
+    .where(and(eq(creditLedger.userId, userId), eq(creditLedger.creditKind, creditKind)));
+  return Number(row?.welcome ?? 0) > 0 && Number(row?.spent ?? 0) === 1;
+}
+
 export function paymentRequired(creditKind: CreditKind, invoiceUrl: string | null = null) {
   return new AppError('payment_required', 'Нужна оплата', 402, {
     sku: DEFAULT_SKU_FOR_CREDIT[creditKind],
@@ -106,11 +145,27 @@ export async function consume(
 
 /**
  * Возврат кредита за упавший reading. Идемпотентно: возвращает ровно столько, сколько чистыми
- * списано под этот reading (consume минус уже сделанные refund_failed), повторный вызов ничего
+ * списано под этот reading (consume минус уже сделанные возвраты), повторный вызов ничего
  * не делает. Строка reading блокируется, поэтому runner и sweeper не вернут дважды.
  * Возвращает число возвращённых кредитов.
  */
 export async function refundForFailed(tx: Tx, readingId: string): Promise<number> {
+  return refundReading(tx, readingId, 'refund_failed');
+}
+
+/**
+ * Хорар с вердиктом «небо молчит»: расклад возвращается в запас (`refund_unclear`). Та же
+ * идемпотентность, что у возврата за упавший: если генерация потом упадёт, второго возврата не будет.
+ */
+export async function refundUnclear(tx: Tx, readingId: string): Promise<number> {
+  return refundReading(tx, readingId, 'refund_unclear');
+}
+
+async function refundReading(
+  tx: Tx,
+  readingId: string,
+  reason: 'refund_failed' | 'refund_unclear',
+): Promise<number> {
   const [reading] = await tx
     .select({ id: readings.id })
     .from(readings)
@@ -127,7 +182,7 @@ export async function refundForFailed(tx: Tx, readingId: string): Promise<number
     .where(
       and(
         eq(creditLedger.readingId, readingId),
-        inArray(creditLedger.reason, ['consume', 'refund_failed']),
+        inArray(creditLedger.reason, [...READING_REASONS]),
       ),
     )
     .groupBy(creditLedger.userId, creditLedger.creditKind);
@@ -139,7 +194,7 @@ export async function refundForFailed(tx: Tx, readingId: string): Promise<number
       userId: r.userId,
       creditKind: r.kind,
       delta: owed,
-      reason: 'refund_failed',
+      reason,
       readingId,
     });
     refunded += owed;
@@ -188,7 +243,7 @@ export async function debitForPaymentRefund(
       and(
         eq(creditLedger.userId, args.userId),
         eq(creditLedger.creditKind, args.creditKind),
-        inArray(creditLedger.reason, ['purchase', 'referral', 'admin', 'payment_refund']),
+        inArray(creditLedger.reason, [...GRANT_REASONS, 'payment_refund']),
       ),
     );
   // Начисления: строки без платежа по одной, строки платежа (покупка и уже сделанные возвраты)

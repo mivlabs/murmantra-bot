@@ -16,7 +16,7 @@ const EXAMPLES = `Пример входа:
 
 Подготовь два-три факта о том, что изменилось в твоей работе за год, и назови цифру, а не «как получится».
 ## Совет
-Скажи про повышение первым делом на встрече, пока энергия на подъёме.
+Скажи про повышение первым делом на встрече, пока разгон не остыл.
 ## Цитата
 Когда ты в движении, просить своё легче.`;
 
@@ -29,7 +29,9 @@ export const yesNoPrompt: ProductPrompt<YesNoInput> = {
     const keywords = drawn.reversed ? card.keywords_reversed : card.keywords_upright;
     const meaning = drawn.reversed ? card.meaning_reversed : card.meaning_upright;
     return [
-      question ? `Вопрос: ${tag('question', question)}` : 'Вопрос: не задан, общий ответ да или нет.',
+      question
+        ? `Вопрос: ${tag('question', question)}`
+        : 'Вопрос: не задан, общий ответ да или нет.',
       `Карта: ${card.name_ru} (${drawn.reversed ? 'перевёрнутая' : 'прямая'}). Ключевые слова: ${keywords.join(', ')}. Значение: ${meaning}`,
       `Вердикт: ${VERDICT_RU[verdict]}`,
     ].join('\n');

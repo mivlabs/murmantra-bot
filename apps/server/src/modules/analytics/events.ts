@@ -41,6 +41,16 @@ export const SERVER_EVENT_PROPS = {
   compat_invite_opened: z.strictObject({ status: code }),
   compat_paired: z.strictObject({ inviter_id: id.optional(), mode: z.enum(['link', 'manual']) }),
   referral_rewarded: z.strictObject({ inviter_id: id, inviter_rewarded: z.boolean() }),
+  /** Новая пользовательница пришла по ссылке-подарку подруги. */
+  gift_opened: z.strictObject({ inviter_id: id }),
+  /** Листок оторван (первая карта дня за локальные сутки). По нему считаем D1 и D7. */
+  leaf_torn: z.strictObject({ streak: count }),
+  /** Подарок к первому листку лёг в запас и был потрачен на расклад. */
+  welcome_gift_granted: z.strictObject({}),
+  welcome_gift_used: z.strictObject({}),
+  /** Хорар «небо молчит»: расклад вернулся в запас. */
+  horary_unclear_refund: z.strictObject({}),
+  push_mode_changed: z.strictObject({ mode: z.enum(['daily', 'quiet', 'off']) }),
   push_sent: z.strictObject({
     template: count,
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),

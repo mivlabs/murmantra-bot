@@ -1,7 +1,7 @@
 import pino from 'pino';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../app';
-import { orders } from '../db/schema';
+import { orders, payments } from '../db/schema';
 import { completeOnboarding, upsertUser } from '../modules/users/users';
 import { createServices } from '../services';
 import { setupTestDb } from '../test/db';
@@ -44,6 +44,31 @@ describe('POST /api/orders', () => {
     const [o] = await t.db.select().from(orders);
     expect(o).toMatchObject({ id: body.order_id, sku: 'followup5', stars: 20, status: 'created' });
     expect(body.invoice_url).toContain(body.order_id);
+  });
+
+  it('стартовый набор: 50 звёзд за три расклада, только пока покупок не было', async () => {
+    const app = build();
+    const res = await post(app, '/api/orders', { sku: 'tarot3_start' });
+    expect(res.status).toBe(201);
+    const [o] = await t.db.select().from(orders);
+    expect(o).toMatchObject({ sku: 'tarot3_start', stars: 50, status: 'created' });
+
+    // Любая принятая оплата закрывает стартовый набор навсегда.
+    await t.db.insert(payments).values({
+      orderId: o!.id,
+      userId: USER,
+      telegramPaymentChargeId: 'charge-starter-1',
+      stars: 50,
+      status: 'paid',
+      raw: {},
+    });
+    const again = await post(app, '/api/orders', { sku: 'tarot3_start' });
+    expect(again.status).toBe(400);
+    expect(((await again.json()) as { error: { message: string } }).error.message).toContain(
+      'первой покупке',
+    );
+    expect((await post(app, '/api/orders', { sku: 'tarot3_x5' })).status).toBe(201);
+    expect((await post(app, '/api/orders', { sku: 'yesno_extra' })).status).toBe(400);
   });
 
   it('неизвестный SKU и попытка задать цену: 400', async () => {

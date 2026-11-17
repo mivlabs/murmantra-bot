@@ -165,6 +165,29 @@ describe('validatePreCheckout', () => {
     expect(await validatePreCheckout(t.db, q(await order()))).toEqual({ ok: true });
   });
 
+  it('стартовый набор: два открытых инвойса, оплатить можно только первый', async () => {
+    const first = (await createOrder({ db: t.db, api }, USER, 'tarot3_start')).orderId;
+    // Второй order появился до оплаты первого (например, со старой ссылки).
+    const [second] = await t.db
+      .insert(orders)
+      .values({ userId: USER, sku: 'tarot3_start', stars: 50, status: 'created' })
+      .returning({ id: orders.id });
+    expect(await validatePreCheckout(t.db, q(first, { totalAmount: 50 }))).toEqual({ ok: true });
+    const paid = await fulfill(t.db, { userId: USER, payment: paymentOf(first, 50) });
+    expect(paid).toMatchObject({ status: 'paid', sku: 'tarot3_start', credits: 3 });
+    expect(await getBalance(t.db, USER, 'tarot3')).toBe(3);
+    expect(await validatePreCheckout(t.db, q(second!.id, { totalAmount: 50 }))).toEqual({
+      ok: false,
+      message: PRE_CHECKOUT_ERRORS.starterTaken,
+    });
+    // Обычный пакет после стартового набора покупается как раньше.
+    const pack = (await createOrder({ db: t.db, api }, USER, 'tarot3_x5')).orderId;
+    expect(await validatePreCheckout(t.db, q(pack, { totalAmount: 99 }))).toEqual({ ok: true });
+    await expect(createOrder({ db: t.db, api }, USER, 'tarot3_start')).rejects.toMatchObject({
+      code: 'validation_error',
+    });
+  });
+
   it('изменённая сумма, другая валюта, чужой пользователь, мусорный payload: ok=false', async () => {
     const id = await order();
     expect(await validatePreCheckout(t.db, q(id, { totalAmount: 1 }))).toEqual({

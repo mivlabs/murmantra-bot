@@ -53,6 +53,11 @@ export const Me = z.object({
   /** Баланс кредитов по видам (`credit_kind → количество`), только положительные. */
   balances: z.record(z.string(), z.number().int()).optional(),
   limits: FreeLimitsToday.optional(),
+  /**
+   * Покупок ещё не было (только в `GET /me`): талон покупки по умолчанию предлагает стартовый
+   * набор. Решает всё равно сервер: `tarot3_start` второй раз он не продаст.
+   */
+  first_purchase: z.boolean().optional(),
   /** Город профиля (только в `GET /me`); null, если не выбран. */
   city: z
     .object({
@@ -79,11 +84,19 @@ export const OnboardingRequest = z.object({
 });
 export type OnboardingRequest = z.infer<typeof OnboardingRequest>;
 
+/** Утренний листок приходит не раньше 8:00 по местному времени: ночью и рано утром молчим. */
+export const PUSH_HOUR_MIN = 8;
+export const PUSH_HOUR_MAX = 12;
+
 export const PatchMeRequest = z
   .object({
     city_id: z.number().int().positive(),
     push_enabled: z.boolean(),
-    push_hour: z.number().int().min(6, 'Час от 6 до 12').max(12, 'Час от 6 до 12'),
+    push_hour: z
+      .number()
+      .int()
+      .min(PUSH_HOUR_MIN, `Час от ${PUSH_HOUR_MIN} до ${PUSH_HOUR_MAX}`)
+      .max(PUSH_HOUR_MAX, `Час от ${PUSH_HOUR_MIN} до ${PUSH_HOUR_MAX}`),
     tz: z.string().min(1),
   })
   .partial()
@@ -187,7 +200,8 @@ export type ReadingKind = z.infer<typeof ReadingKind>;
 /** Продукт, который можно выбрать для вопроса. Цена приходит только с сервера. */
 export const QuestionOption = z.object({
   kind: ReadingKind,
-  sku: z.string(),
+  /** SKU для покупки; null у бесплатной ступени (одна карта «да/нет» не продаётся). */
+  sku: z.string().nullable(),
   stars: z.number().int().nonnegative(),
   /** true: этот ответ сейчас бесплатный (бесплатный «да/нет» на сегодня). */
   free: z.boolean(),
@@ -287,6 +301,8 @@ export const ReadingOutput = ReadingText.extend({
   verdict_label: z.string().optional(),
   /** Хорар: срок, если движок его дал (только при `yes`). */
   timing: HoraryTiming.optional(),
+  /** Хорар с вердиктом `unclear`: небо не ответило, расклад вернулся в запас. */
+  refunded: z.boolean().optional(),
 });
 export type ReadingOutput = z.infer<typeof ReadingOutput>;
 
@@ -317,8 +333,8 @@ export type Reading = z.infer<typeof Reading>;
 export const ReadingResponse = z.object({
   reading: Reading,
   /**
-   * Только `POST /readings` хорара: тот же вопрос уже задан за последние сутки, вернули прошлый
-   * ответ, кредит не списан («один вопрос, одна карта»).
+   * Только `POST /readings` расклада на вопрос (три карты, пять карт, хорар): тот же вопрос тем же
+   * способом уже задан за последние сутки, вернули прошлый ответ, кредит не списан.
    */
   duplicate: z.boolean().optional(),
 });
@@ -349,8 +365,9 @@ export type DailyResponse = z.infer<typeof DailyResponse>;
 
 /** SKU каталога (packages/core/src/catalog). Цены знает только сервер. */
 export const SkuId = z.enum([
-  'yesno_extra',
   'tarot3',
+  'tarot3_start',
+  'tarot3_x5',
   'tarot_he_thinks',
   'followup5',
   'matrix_full',
@@ -532,11 +549,22 @@ export const StartOutcome = z.object({
 });
 export type StartOutcome = z.infer<typeof StartOutcome>;
 
-export const AuthResponse = Me.extend({ start: StartOutcome.optional() });
+export const AuthResponse = Me.extend({
+  start: StartOutcome.optional(),
+  /**
+   * Имя подруги, по чьей ссылке она пришла, пока онбординг не пройден: после первого листка
+   * показываем «{Имя} дарит тебе расклад на три карты». null: пришла сама или подарок уже выдан.
+   */
+  gift_from: z.string().nullable().optional(),
+});
 export type AuthResponse = z.infer<typeof AuthResponse>;
 
 /** Ответ онбординга: если она пришла по ссылке совместимости, `compat_pair_id` новой пары. */
-export const OnboardingResponse = Me.extend({ compat_pair_id: z.uuid().nullable().optional() });
+export const OnboardingResponse = Me.extend({
+  compat_pair_id: z.uuid().nullable().optional(),
+  /** true: этим онбордингом в запас лёг подарок к первому листку (расклад на три карты). */
+  welcome_gift: z.boolean().optional(),
+});
 export type OnboardingResponse = z.infer<typeof OnboardingResponse>;
 
 /** `GET /referrals`: реферальная ссылка и счётчики. */
@@ -592,7 +620,17 @@ export const CLIENT_EVENT_PROPS = {
   invoice_opened: z.strictObject({ sku: SkuId }),
   paywall_cancelled: z.strictObject({ sku: SkuId }),
   compat_invite_shared: z.strictObject({}),
-  referral_link_shared: z.strictObject({}),
+  /** Отправила подруге подарок (свою ссылку). */
+  gift_sent: z.strictObject({}),
+  /** Открыла пилюлю «N в запасе». */
+  stock_opened: z.strictObject({}),
+  /** Лесенка «Как ответить»: какие ступени показали и какую выбрали. */
+  ladder_shown: z.strictObject({ options: z.array(ReadingKind).min(1).max(6) }),
+  ladder_selected: z.strictObject({ tier: ReadingKind }),
+  /** На талоне покупки показали стартовый набор. */
+  starter_shown: z.strictObject({}),
+  /** Тот же вопрос за сутки: показали прошлый ответ вместо покупки. */
+  dup_question_shown: z.strictObject({ kind: ReadingKind }),
   share_story: z.strictObject({ kind: ReadingKind, result: EventCode }),
   share_message: z.strictObject({ kind: ReadingKind, result: EventCode }),
   /** Дата пуша из `push_<yyyymmdd>` (не дата рождения). */
@@ -684,6 +722,18 @@ export const Almanac = z.object({
   sun: z.object({ sign: z.string(), text_ru: z.string() }),
   /** Народная примета про кошку на этот день. */
   omen: z.string(),
+  /** Событие неба в этот день (новолуние, полнолуние); null в обычный день. */
+  event: z
+    .object({
+      kind: z.enum(['new_moon', 'full_moon']),
+      /** Знак, в котором Луна в момент события. */
+      sign: z.string(),
+      title_ru: z.string(),
+      text_ru: z.string(),
+    })
+    .nullable(),
+  /** Красный день календаря: воскресенье или событие неба. Число печатается киноварью. */
+  red: z.boolean(),
 });
 export type Almanac = z.infer<typeof Almanac>;
 
@@ -714,6 +764,8 @@ export type Leaf = z.infer<typeof Leaf>;
 export const LeafResponse = z.object({
   today: Leaf,
   yesterday: Leaf.nullable(),
+  /** Сколько листков оторвано подряд, считая сегодняшний (или вчерашний, если сегодня ещё висит). */
+  streak: z.number().int().nonnegative(),
 });
 export type LeafResponse = z.infer<typeof LeafResponse>;
 

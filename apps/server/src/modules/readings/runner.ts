@@ -114,7 +114,14 @@ function withVerdict(row: ReadingRow, text: ReturnType<typeof parseReading>): Re
     const inp = horaryInputSchema.safeParse(row.input);
     if (!inp.success) return text;
     const fields = horaryVerdictFields(inp.data);
-    return { ...text, ...fields, title: fields.verdict_label ?? text.title };
+    // «Небо молчит» за кредит: расклад вернулся в запас ещё при создании (refund_unclear).
+    const refunded = fields.verdict === 'unclear' && row.source === 'credit';
+    return {
+      ...text,
+      ...fields,
+      title: fields.verdict_label ?? text.title,
+      ...(refunded ? { refunded: true } : {}),
+    };
   }
   if (row.kind !== 'yesno') return text;
   const inp = tarotInputSchema.safeParse(row.input);

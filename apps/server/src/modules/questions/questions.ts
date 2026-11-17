@@ -112,20 +112,28 @@ async function optionsFor(
     freeUsageToday(deps.db, user, now),
   ]);
   const limits = freeLimitsView(usage);
-  // Предлагаем только то, что можно создать через POST /readings (хорар появится в куске 17).
+  // Предлагаем только то, что можно создать через POST /readings.
   const creatable = CreatableReadingKind.options as readonly string[];
-  return allowedKindsFor(c)
-    .filter((kind) => creatable.includes(kind))
-    .map((kind) => {
-      const creditKind = READING_CREDIT_KIND[kind];
-      if (!creditKind) throw new Error(`no credit kind for ${kind}`);
-      const sku = CATALOG[DEFAULT_SKU_FOR_CREDIT[creditKind]];
-      return {
-        kind,
-        sku: sku.id,
-        stars: sku.stars,
-        free: kind === 'yesno' && limits.yesno_free,
-        has_credit: (balances[creditKind] ?? 0) > 0,
-      };
+  // Лесенка «Как ответить»: одна карта бесплатно (закрытый вопрос, сегодня ещё не спрашивала),
+  // три карты, «что он думает» (про отношения), по звёздам. Платного «да/нет» нет.
+  const options: QuestionOption[] = [];
+  for (const kind of allowedKindsFor(c)) {
+    if (!creatable.includes(kind)) continue;
+    const creditKind = READING_CREDIT_KIND[kind];
+    if (!creditKind) {
+      if (kind === 'yesno' && limits.yesno_free) {
+        options.push({ kind, sku: null, stars: 0, free: true, has_credit: false });
+      }
+      continue;
+    }
+    const sku = CATALOG[DEFAULT_SKU_FOR_CREDIT[creditKind]];
+    options.push({
+      kind,
+      sku: sku.id,
+      stars: sku.stars,
+      free: false,
+      has_credit: (balances[creditKind] ?? 0) > 0,
     });
+  }
+  return options;
 }

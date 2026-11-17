@@ -1,12 +1,17 @@
 import { planetPosition } from '../astro/planets';
 import { norm360, signOf, type Sign } from '../astro/zodiac';
-import { OMENS, type Omen } from './omens.ru';
+import { SIGN_IN_RU } from '../horary/ru';
+import almanacContent from './almanac.ru.json';
+import eventsContent from './events.ru.json';
 
 /**
  * Листок отрывного календаря: всё, что печатается на дне, кроме карты. Чистые функции от
- * локальной даты `YYYY-MM-DD`: номер листа в году, день недели, фаза Луны, знак Солнца, примета.
- * Небо считаем на полдень UTC этой даты: фаза за сутки меняется на ~12°, для листка этого хватает,
- * а результат не зависит от таймзоны и часа запроса.
+ * местной даты `YYYY-MM-DD` и часового пояса: номер листа в году, день недели, фаза Луны, знак
+ * Солнца, примета, событие неба. Небо считаем на местный полдень: событие (новолуние, полнолуние,
+ * четверть) попадает на ту местную дату, на которую приходится его точный момент.
+ *
+ * Тексты (приметы, подписи фаз, события) лежат рядом в `almanac.ru.json` и `events.ru.json`:
+ * это контент реконцепта «Личный альманах», код их только подставляет.
  */
 
 export const MOON_PHASES = [
@@ -35,8 +40,20 @@ export interface MoonInfo {
   next: { kind: 'full' | 'new'; days: number; text_ru: string };
 }
 
+export type SkyEventKind = 'new_moon' | 'full_moon';
+
+export interface SkyEvent {
+  kind: SkyEventKind;
+  /** Знак, в котором Луна в момент события. */
+  sign: Sign;
+  /** «Полнолуние в Близнецах». */
+  title_ru: string;
+  /** Одна-две фразы на листок. */
+  text_ru: string;
+}
+
 export interface Almanac {
-  /** Локальная дата листка, `YYYY-MM-DD`. */
+  /** Местная дата листка, `YYYY-MM-DD`. */
   date: string;
   year: number;
   /** 1–12. */
@@ -53,6 +70,15 @@ export interface Almanac {
   moon: MoonInfo;
   sun: { sign: Sign; text_ru: string };
   omen: string;
+  /** Событие неба в этот день (новолуние, полнолуние); null в обычный день. */
+  event: SkyEvent | null;
+  /** Красный день календаря: воскресенье или событие неба. */
+  red: boolean;
+}
+
+export interface AlmanacOptions {
+  /** Часовой пояс IANA, в котором живёт листок. По умолчанию UTC. */
+  tz?: string;
 }
 
 export const MONTHS_RU = [
@@ -95,36 +121,6 @@ export const WEEKDAYS_RU = [
   'суббота',
 ] as const;
 
-/** «Солнце в …»: знак в предложном падеже. */
-const SIGN_PREPOSITIONAL_RU: Readonly<Record<Sign, string>> = {
-  aries: 'Овне',
-  taurus: 'Тельце',
-  gemini: 'Близнецах',
-  cancer: 'Раке',
-  leo: 'Льве',
-  virgo: 'Деве',
-  libra: 'Весах',
-  scorpio: 'Скорпионе',
-  sagittarius: 'Стрельце',
-  capricorn: 'Козероге',
-  aquarius: 'Водолее',
-  pisces: 'Рыбах',
-};
-
-const PHASE_TEXT: Readonly<Record<MoonPhase, { label: string; detail: string }>> = {
-  new: { label: 'Новолуние', detail: 'луна прячется' },
-  waxing_crescent: { label: 'Луна растёт', detail: 'молодой серп' },
-  first_quarter: { label: 'Луна растёт', detail: 'первая четверть' },
-  waxing_gibbous: { label: 'Луна растёт', detail: 'почти полная' },
-  full: { label: 'Полнолуние', detail: 'луна в полной силе' },
-  waning_gibbous: { label: 'Луна убывает', detail: 'после полнолуния' },
-  last_quarter: { label: 'Луна убывает', detail: 'последняя четверть' },
-  waning_crescent: { label: 'Луна убывает', detail: 'старый серп' },
-};
-
-/** Половина ширины «точных» фаз (новолуние, четверти, полнолуние): ±12° это примерно сутки. */
-const EXACT_HALF_WIDTH = 12;
-
 export class AlmanacError extends Error {
   constructor(message: string) {
     super(message);
@@ -155,6 +151,40 @@ const DAY_MS = 86_400_000;
 const noonUtc = ({ year, month, day }: Ymd) => Date.UTC(year, month - 1, day, 12);
 const pad = (n: number) => String(n).padStart(2, '0');
 
+/** Смещение пояса от UTC в мс на момент `utcMs`. Незнакомый пояс считаем UTC. */
+function tzOffsetMs(tz: string, utcMs: number): number {
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: tz,
+      hourCycle: 'h23',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    }).formatToParts(new Date(utcMs));
+    const get = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
+    const wall = Date.UTC(
+      get('year'),
+      get('month') - 1,
+      get('day'),
+      get('hour'),
+      get('minute'),
+      get('second'),
+    );
+    return wall - Math.floor(utcMs / 1000) * 1000;
+  } catch {
+    return 0;
+  }
+}
+
+/** Местный полдень даты в мс UTC. */
+function localNoon(ymd: Ymd, tz: string | undefined): number {
+  const guess = noonUtc(ymd);
+  return tz ? guess - tzOffsetMs(tz, guess) : guess;
+}
+
 /** Дата со сдвигом на `days` суток: `shiftIsoDate('2026-03-01', -1) === '2026-02-28'`. */
 export function shiftIsoDate(date: string, days: number): string {
   const t = new Date(noonUtc(parseIsoDate(date)) + days * DAY_MS);
@@ -163,105 +193,225 @@ export function shiftIsoDate(date: string, days: number): string {
 
 const isLeap = (y: number) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
 
-export function moonPhaseOf(elongation: number): MoonPhase {
-  const e = norm360(elongation);
-  const near = (center: number) => Math.abs(((e - center + 540) % 360) - 180) <= EXACT_HALF_WIDTH;
-  if (near(0)) return 'new';
-  if (near(90)) return 'first_quarter';
-  if (near(180)) return 'full';
-  if (near(270)) return 'last_quarter';
-  if (e < 90) return 'waxing_crescent';
-  if (e < 180) return 'waxing_gibbous';
-  if (e < 270) return 'waning_gibbous';
-  return 'waning_crescent';
-}
+// ---------- Луна ----------
 
 function elongationAt(ms: number): number {
   const at = new Date(ms);
   return norm360(planetPosition('moon', at).lon - planetPosition('sun', at).lon);
 }
 
+/** Знаковая разница углов `to - from` в (-180, 180]. */
+const signedDiff = (to: number, from: number) => ((to - from + 540) % 360) - 180;
+
+const EXACT_PHASES = [
+  ['new', 0],
+  ['first_quarter', 90],
+  ['full', 180],
+  ['last_quarter', 270],
+] as const;
+type ExactPhase = (typeof EXACT_PHASES)[number][0];
+
+/**
+ * Точная фаза на сутки вокруг полудня `noon`: полдень этого дня ближе к моменту фазы, чем соседние,
+ * то есть момент попадает на эту дату. Возвращает фазу и её точный момент (линейная интерполяция
+ * по скорости за двое суток: ошибка минуты, для знака Луны хватает).
+ */
+function exactPhaseAt(noon: number, elongation: number): { phase: ExactPhase; at: number } | null {
+  for (const [phase, target] of EXACT_PHASES) {
+    const diff = signedDiff(target, elongation);
+    // За сутки элонгация уходит на 11–14°: дальше 8° этот полдень точно не ближайший.
+    if (Math.abs(diff) > 8) continue;
+    const before = elongationAt(noon - DAY_MS);
+    const after = elongationAt(noon + DAY_MS);
+    const d = Math.abs(diff);
+    if (d > Math.abs(signedDiff(target, before)) || d >= Math.abs(signedDiff(target, after))) {
+      continue;
+    }
+    const ratePerMs = signedDiff(after, before) / (2 * DAY_MS);
+    return { phase, at: noon + diff / ratePerMs };
+  }
+  return null;
+}
+
+function quadrantPhase(elongation: number): MoonPhase {
+  const e = norm360(elongation);
+  if (e < 90) return 'waxing_crescent';
+  if (e < 180) return 'waxing_gibbous';
+  if (e < 270) return 'waning_gibbous';
+  return 'waning_crescent';
+}
+
 /** «7 дней», «1 день», «3 дня». */
 export function daysRu(n: number): string {
+  const forms = eventsContent.sky_line.days_plural;
   const a = Math.abs(n) % 100;
   const b = a % 10;
-  if (a > 10 && a < 20) return `${n} дней`;
-  if (b === 1) return `${n} день`;
-  if (b >= 2 && b <= 4) return `${n} дня`;
-  return `${n} дней`;
+  const form =
+    a > 10 && a < 20 ? forms.many : b === 1 ? forms.one : b >= 2 && b <= 4 ? forms.few : forms.many;
+  return form.replace('{n}', String(n));
 }
 
-function nextMoonEvent(noon: number, elongation: number): MoonInfo['next'] {
-  const phase = moonPhaseOf(elongation);
-  if (phase === 'full') return { kind: 'full', days: 0, text_ru: 'сегодня полнолуние' };
-  if (phase === 'new') return { kind: 'new', days: 0, text_ru: 'сегодня новолуние' };
-  const kind = elongation < 180 ? 'full' : 'new';
-  const target = kind === 'full' ? 180 : 360;
-  // Идём по суткам, пока элонгация не перейдёт цель: синодический месяц 29.5 суток, цикл короткий.
-  let days = 0;
-  let prev = elongation;
-  for (let i = 1; i <= 16; i++) {
-    const e = elongationAt(noon + i * DAY_MS);
-    const cur = kind === 'new' && e < prev ? e + 360 : e;
-    days = i;
-    if (cur >= target) {
-      // Ближе к цели вчерашний полдень или сегодняшний?
-      if (target - prev < cur - target) days = i - 1;
-      break;
-    }
-    prev = cur;
+function nextMoonEvent(noon: number, today: ExactPhase | null): MoonInfo['next'] {
+  const c = eventsContent.sky_line.countdown;
+  if (today === 'full') return { kind: 'full', days: 0, text_ru: c.today_full };
+  if (today === 'new') return { kind: 'new', days: 0, text_ru: c.today_new };
+  // Идём по суткам до ближайшего события: синодический месяц 29.5 суток, цикл короткий.
+  for (let i = 1; i <= 17; i++) {
+    const at = noon + i * DAY_MS;
+    const phase = exactPhaseAt(at, elongationAt(at))?.phase;
+    if (phase !== 'full' && phase !== 'new') continue;
+    const text =
+      i === 1
+        ? phase === 'full'
+          ? c.tomorrow_full
+          : c.tomorrow_new
+        : (phase === 'full' ? c.to_full : c.to_new).replace('{days}', daysRu(i));
+    return { kind: phase, days: i, text_ru: text };
   }
-  days = Math.max(1, days);
+  throw new AlmanacError('не нашла ближайшее событие Луны');
+}
+
+interface MoonDay {
+  info: MoonInfo;
+  exact: { phase: ExactPhase; at: number } | null;
+}
+
+function moonDay(date: string, tz: string | undefined): MoonDay {
+  const noon = localNoon(parseIsoDate(date), tz);
+  const elongation = elongationAt(noon);
+  const exact = exactPhaseAt(noon, elongation);
+  const phase: MoonPhase = exact?.phase ?? quadrantPhase(elongation);
+  const text = eventsContent.sky_line.moon_phases[phase];
+  return {
+    exact,
+    info: {
+      phase,
+      elongation: Math.round(elongation * 10) / 10,
+      illumination: Math.round(((1 - Math.cos((elongation * Math.PI) / 180)) / 2) * 100) / 100,
+      label_ru: text.line1,
+      detail_ru: text.line2,
+      next: nextMoonEvent(noon, exact?.phase ?? null),
+    },
+  };
+}
+
+export function moonInfo(date: string, opts: AlmanacOptions = {}): MoonInfo {
+  return moonDay(date, opts.tz).info;
+}
+
+function eventOf(exact: MoonDay['exact']): SkyEvent | null {
+  if (!exact || (exact.phase !== 'new' && exact.phase !== 'full')) return null;
+  const kind: SkyEventKind = exact.phase === 'new' ? 'new_moon' : 'full_moon';
+  const sign = signOf(planetPosition('moon', new Date(exact.at)).lon);
+  const c = eventsContent.astro[kind];
   return {
     kind,
-    days,
-    text_ru: `до ${kind === 'full' ? 'полнолуния' : 'новолуния'} ${daysRu(days)}`,
+    sign,
+    title_ru: c.title.replace('{sign_in}', SIGN_IN_RU[sign]),
+    text_ru: `${c.banner} ${c.by_sign[sign]}`,
   };
 }
 
-export function moonInfo(date: string): MoonInfo {
-  const noon = noonUtc(parseIsoDate(date));
-  const elongation = elongationAt(noon);
-  const phase = moonPhaseOf(elongation);
-  const text = PHASE_TEXT[phase];
-  return {
-    phase,
-    elongation: Math.round(elongation * 10) / 10,
-    illumination: Math.round(((1 - Math.cos((elongation * Math.PI) / 180)) / 2) * 100) / 100,
-    label_ru: text.label,
-    detail_ru: text.detail,
-    next: nextMoonEvent(noon, elongation),
-  };
-}
-
-const isColdMonth = (month: number) => month >= 11 || month <= 3;
-
-/** Приметы, которые уместны в этом месяце. */
-export function omensFor(month: number): readonly Omen[] {
-  const cold = isColdMonth(month);
-  return OMENS.filter((o) => o.season === 'any' || (o.season === 'cold') === cold);
+/** Событие неба на местную дату: новолуние или полнолуние, ровно один день на событие. */
+export function skyEventOn(date: string, opts: AlmanacOptions = {}): SkyEvent | null {
+  return eventOf(moonDay(date, opts.tz).exact);
 }
 
 /**
- * Примета на дату: одна и та же для всех в этот день, вчерашняя не повторяется (шаг взаимно
- * прост с длиной списка, так что соседние дни берут разные строки).
+ * Точные моменты новолуний и полнолуний в окне `±days` суток вокруг `now`. Нужны там, где местную
+ * дату события считает не этот код (SQL рассылки: `(момент at time zone tz)::date`).
  */
-export function omenFor(date: string): string {
-  const { year, month, day } = parseIsoDate(date);
-  const list = omensFor(month);
-  const dayNumber = Math.floor(Date.UTC(year, month - 1, day) / DAY_MS);
-  const step = list.length % 7 === 0 ? 11 : 7;
-  return list[(((dayNumber * step) % list.length) + list.length) % list.length]!.text;
+export function moonEventMoments(now: Date, days = 2): { kind: SkyEventKind; at: Date }[] {
+  const base = Math.floor(now.getTime() / DAY_MS) * DAY_MS + DAY_MS / 2;
+  const out: { kind: SkyEventKind; at: Date }[] = [];
+  for (let i = -days; i <= days; i++) {
+    const noon = base + i * DAY_MS;
+    const exact = exactPhaseAt(noon, elongationAt(noon));
+    if (exact?.phase === 'new') out.push({ kind: 'new_moon', at: new Date(exact.at) });
+    if (exact?.phase === 'full') out.push({ kind: 'full_moon', at: new Date(exact.at) });
+  }
+  return out;
 }
 
-export function buildAlmanac(date: string): Almanac {
+// ---------- Примета дня ----------
+
+export type OmenSeason = 'winter' | 'spring' | 'summer' | 'autumn';
+
+const FIXED_OMENS: Readonly<Record<string, string>> = almanacContent.fixed;
+const OMEN_POOL: readonly { t: string; s: readonly string[] }[] = almanacContent.pool;
+
+/** Сезон даты, дата его начала и «год сезона» (зима считается по году своего декабря). */
+function seasonOf({ year, month }: Ymd): { season: OmenSeason; start: number; seed: string } {
+  if (month === 12) return { season: 'winter', start: Date.UTC(year, 11, 1), seed: `${year}` };
+  if (month <= 2) {
+    return { season: 'winter', start: Date.UTC(year - 1, 11, 1), seed: `${year - 1}` };
+  }
+  const season: OmenSeason = month <= 5 ? 'spring' : month <= 8 ? 'summer' : 'autumn';
+  const first = month <= 5 ? 2 : month <= 8 ? 5 : 8;
+  return { season, start: Date.UTC(year, first, 1), seed: `${year}` };
+}
+
+function fnv(s: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return h >>> 0;
+}
+
+/** Детерминированная перестановка (mulberry32 + Фишер-Йетс): один порядок на сезон года. */
+function shuffled<T>(list: readonly T[], seed: number): T[] {
+  let a = seed >>> 0;
+  const next = (): number => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const out = [...list];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(next() * (i + 1));
+    const x = out[i] as T;
+    out[i] = out[j] as T;
+    out[j] = x;
+  }
+  return out;
+}
+
+/** Приметы пула, уместные в этом сезоне. */
+export function omensFor(season: OmenSeason): string[] {
+  return OMEN_POOL.filter((o) => o.s.includes(season) || o.s.includes('any')).map((o) => o.t);
+}
+
+/**
+ * Примета на дату: одна на всех в этот день (общий слой листка, им делятся). Именной день
+ * народного календаря берётся из `fixed`, иначе идём по перемешанному пулу сезона по номеру дня:
+ * примета не повторяется, пока список не кончится.
+ */
+export function omenFor(date: string): string {
+  const ymd = parseIsoDate(date);
+  const fixed = FIXED_OMENS[`${pad(ymd.month)}-${pad(ymd.day)}`];
+  if (fixed) return fixed;
+  const { season, start, seed } = seasonOf(ymd);
+  const list = shuffled(omensFor(season), fnv(`${seed}:${season}`));
+  const dayInSeason = Math.round((Date.UTC(ymd.year, ymd.month - 1, ymd.day) - start) / DAY_MS);
+  return list[dayInSeason % list.length] as string;
+}
+
+// ---------- Листок ----------
+
+export function buildAlmanac(date: string, opts: AlmanacOptions = {}): Almanac {
   const ymd = parseIsoDate(date);
   const { year, month, day } = ymd;
   const start = Date.UTC(year, 0, 1);
   const dayOfYear = Math.round((Date.UTC(year, month - 1, day) - start) / DAY_MS) + 1;
   const daysInYear = isLeap(year) ? 366 : 365;
   const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
-  const sign = signOf(planetPosition('sun', new Date(noonUtc(ymd))).lon);
+  const sign = signOf(planetPosition('sun', new Date(localNoon(ymd, opts.tz))).lon);
+  const moon = moonDay(date, opts.tz);
+  const event = eventOf(moon.exact);
   return {
     date,
     year,
@@ -273,10 +423,10 @@ export function buildAlmanac(date: string): Almanac {
     day_of_year: dayOfYear,
     days_in_year: daysInYear,
     days_to_new_year: daysInYear - dayOfYear + 1,
-    moon: moonInfo(date),
-    sun: { sign, text_ru: `Солнце в ${SIGN_PREPOSITIONAL_RU[sign]}` },
+    moon: moon.info,
+    sun: { sign, text_ru: eventsContent.sky_line.sun.replace('{sign_in}', SIGN_IN_RU[sign]) },
     omen: omenFor(date),
+    event,
+    red: weekday === 0 || event !== null,
   };
 }
-
-export { OMENS, type Omen, type OmenSeason } from './omens.ru';

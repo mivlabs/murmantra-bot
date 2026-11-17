@@ -8,9 +8,13 @@ import type {
 import { ReadingOutput } from '@ezokot/contracts';
 import {
   cryptoRng,
+  dailyLeafText,
+  drawDaily,
   FOLLOWUP_PARENT_KINDS,
   FREE_LIMITS,
+  packsFor,
   READING_CREDIT_KIND,
+  shiftIsoDate,
   type DeckKind,
   type Rng,
   type SkuId,
@@ -21,7 +25,8 @@ import { compatPairs, dailyCards, questions, readings } from '../../db/schema';
 import { AppError } from '../../errors';
 import { getCity } from '../cities/cities';
 import { getMemberPair, pairBirthDates } from '../compat/compat';
-import { consume, lockUser } from '../credits/credits';
+import { consume, isWelcomeGiftSpend, lockUser, refundUnclear } from '../credits/credits';
+import { hasPurchased } from '../payments/payments';
 import { track } from '../analytics/events';
 import { allowedKindsFor, type StoredClassification } from '../questions/kinds';
 import type { User } from '../users/users';
@@ -51,8 +56,8 @@ export interface ReadingsDeps {
   rng?: Rng;
   deck?: DeckKind;
   /**
-   * Хук для ссылки на оплату в ответе 402. Срез 10 (оплата) подставит createInvoiceLink,
-   * пока ссылки нет и клиент получает `invoice_url: null`.
+   * Ссылка на оплату в ответе 402 (createInvoiceLink). Без хука клиент получает
+   * `invoice_url: null` и сам зовёт `POST /orders`.
    */
   invoiceUrl?: (userId: number, sku: SkuId) => Promise<string | null>;
   now?: () => Date;
@@ -141,6 +146,8 @@ export async function freeUsageToday(db: DbOrTx, user: User, now: Date): Promise
         ne(readings.status, 'failed'),
         // Хорар без списания (нерадикальная карта) идёт без LLM и бесплатных лимитов не тратит.
         ne(readings.kind, 'horary'),
+        // Карта дня печатается на листке из текстов колоды, без LLM: предохранитель её не считает.
+        ne(readings.kind, 'daily_card'),
         // Тизер пары создаётся и когда ссылку открыла вторая участница: лимиты автора не трогает.
         ne(readings.kind, 'compat_teaser'),
         sql`(${readings.createdAt} at time zone ${user.tz})::date = ${day}::date`,
@@ -292,8 +299,10 @@ interface Prepared {
   input: Record<string, unknown>;
   questionId: string | null;
   parentId: string | null;
-  /** Только хорар: исход расчёта и нормализованный вопрос для дедупа. */
-  horary?: { computed: HoraryComputation; normalized: string; text: string };
+  /** Только хорар: исход расчёта. */
+  horary?: { computed: HoraryComputation };
+  /** Расклад на вопрос (три карты, пять карт, хорар): вопрос для дедупа за сутки. */
+  dedup?: { normalized: string; text: string };
   /** Только compat_full: пара, где она участница. */
   pairId?: string;
 }
@@ -317,19 +326,25 @@ async function loadQuestion(db: DbOrTx, userId: number, id: string) {
   };
 }
 
-/** Дедуп хорара: «один вопрос, одна карта» за сутки (docs/business-processes.md 2.8 п. 4). */
-export const HORARY_DEDUP_MS = 24 * 60 * 60 * 1000;
+/**
+ * Дедуп расклада на вопрос: тот же вопрос тем же способом за сутки повторно не продаём
+ * (docs/business-processes.md 2.8 п. 4, реконцепт: правило распространено с хорара на таро).
+ */
+export const QUESTION_DEDUP_MS = 24 * 60 * 60 * 1000;
+export const DEDUP_KINDS = ['tarot3', 'tarot5', 'horary'] as const;
+type DedupKind = (typeof DEDUP_KINDS)[number];
 
 /**
- * Хорар того же пользователя на тот же вопрос за последние 24 ч: совпадает канон
+ * Расклад того же пользователя того же вида на тот же вопрос за последние 24 ч: совпадает канон
  * (`canonicalQuestion`) нормализованного вопроса или исходного текста. Упавшие не считаются,
- * нерадикальные «пока рано» (`source: 'free'`, без списания) тоже: текст зовёт спросить позже.
- * Идущие (pending, generating) считаются: иначе второй ключ спишет второй кредит.
- * Сравнение в коде, а не в SQL: хораров за сутки у пользователя единицы, а канон один на оба места.
+ * нерадикальные «пока рано» хорара (`source: 'free'`, без списания) тоже: текст зовёт спросить
+ * позже. Идущие (pending, generating) считаются: иначе второй ключ спишет второй кредит.
+ * Сравнение в коде, а не в SQL: раскладов за сутки у пользователя единицы, а канон один на оба места.
  */
-async function findHoraryDuplicate(
+async function findQuestionDuplicate(
   db: DbOrTx,
   userId: number,
+  kind: DedupKind,
   question: { normalized: string; text: string },
   now: Date,
 ): Promise<ReadingRow | null> {
@@ -340,10 +355,10 @@ async function findHoraryDuplicate(
     .where(
       and(
         eq(readings.userId, userId),
-        eq(readings.kind, 'horary'),
+        eq(readings.kind, kind),
         ne(readings.status, 'failed'),
         ne(readings.source, 'free'),
-        gt(readings.createdAt, new Date(now.getTime() - HORARY_DEDUP_MS)),
+        gt(readings.createdAt, new Date(now.getTime() - QUESTION_DEDUP_MS)),
       ),
     )
     .orderBy(desc(readings.createdAt));
@@ -355,6 +370,10 @@ async function findHoraryDuplicate(
       (text !== '' && canonicalQuestion(x.text) === text),
   );
   return hit?.r ?? null;
+}
+
+function isDedupKind(kind: string): kind is DedupKind {
+  return (DEDUP_KINDS as readonly string[]).includes(kind);
 }
 
 /** Проверки доступа и расчёт до транзакции (без блокировок и без списания). */
@@ -376,14 +395,21 @@ async function prepare(
     case 'tarot3':
     case 'tarot5': {
       let questionId: string | null = null;
+      let dedup: Prepared['dedup'];
       if (req.question_id) {
         const q = await loadQuestion(deps.db, user.id, req.question_id);
         if (!allowedKindsFor(q.classification).includes(req.kind)) {
           throw bad('Для этого вопроса такой расклад не подходит');
         }
         questionId = q.id;
+        if (req.kind !== 'yesno') dedup = { normalized: q.normalized, text: q.text };
       }
-      return { input: drawTarot(req.kind, rng, deck), questionId, parentId: null };
+      return {
+        input: drawTarot(req.kind, rng, deck),
+        questionId,
+        parentId: null,
+        ...(dedup ? { dedup } : {}),
+      };
     }
     case 'followup': {
       if (!req.parent_id) throw bad('Для уточнения нужен parent_id');
@@ -447,7 +473,8 @@ async function prepare(
         input: computed.input,
         questionId: q.id,
         parentId: null,
-        horary: { computed, normalized: q.normalized, text: q.text },
+        horary: { computed },
+        dedup: { normalized: q.normalized, text: q.text },
       };
     }
   }
@@ -457,9 +484,13 @@ export interface CreateResult {
   reading: Reading;
   /** true: создан новый reading (201), false: вернули существующий (200). */
   created: boolean;
-  /** Хорар: тот же вопрос за сутки, вернули прошлый ответ. */
+  /** Тот же вопрос тем же способом за сутки: вернули прошлый ответ, кредит не списан. */
   duplicate?: boolean;
 }
+
+const YESNO_LIMIT_MESSAGE =
+  'Карта «да или нет» отвечает раз в день, и сегодня она уже ответила. ' +
+  'Хочешь глубже, спроси на три карты или у звёзд.';
 
 /**
  * Создание reading (docs/business-processes.md 2.4). В одной транзакции под блокировкой строки
@@ -532,10 +563,13 @@ export async function createReading(
         }
       }
 
-      if (prepared.horary) {
-        const dup = await findHoraryDuplicate(tx, user.id, prepared.horary, now);
+      if (prepared.dedup && req.kind !== 'yesno' && isDedupKind(req.kind)) {
+        const dup = await findQuestionDuplicate(tx, user.id, req.kind, prepared.dedup, now);
         // Дедуп отдаёт reading с другим ключом: вид тот же, sameKey ниже пропустит.
         if (dup) return { row: dup, created: false, start: false, duplicate: true };
+      }
+
+      if (prepared.horary) {
         const { computed } = prepared.horary;
         // За полярным кругом и при нерадикальной карте кредит не списываем и LLM не зовём:
         // reading сразу закрыт (failed с понятным текстом или done с ответом «пока рано»).
@@ -587,10 +621,12 @@ export async function createReading(
       }
 
       const usage = await freeUsageToday(tx, user, now);
-      let source: 'free' | 'credit';
-      if (req.kind === 'matrix_portrait') source = 'free';
-      else if (req.kind === 'yesno' && usage.yesno < FREE_LIMITS.yesnoPerDay) source = 'free';
-      else source = 'credit';
+      // «Да или нет» только бесплатное, раз в локальные сутки: повтор не продаём, зовём глубже.
+      if (req.kind === 'yesno' && usage.yesno >= FREE_LIMITS.yesnoPerDay) {
+        throw new AppError('limit_reached', YESNO_LIMIT_MESSAGE, 429);
+      }
+      const source: 'free' | 'credit' =
+        req.kind === 'matrix_portrait' || req.kind === 'yesno' ? 'free' : 'credit';
 
       const [row] = await tx
         .insert(readings)
@@ -614,20 +650,29 @@ export async function createReading(
       if (source === 'credit') {
         if (!creditKind) throw new Error(`no credit kind for ${req.kind}`);
         await consume(tx, user.id, creditKind, row.id);
+        if (req.kind === 'tarot3' && (await isWelcomeGiftSpend(tx, user.id))) {
+          await track(tx, user.id, 'welcome_gift_used');
+        }
+        // Небо не ответило (вердикт движка `unclear`): объяснение она получит, а расклад сразу
+        // возвращается в запас. Купить вопрос всё равно нужно: исход заранее неизвестен.
+        if (prepared.horary?.computed.kind === 'ok') {
+          if (prepared.horary.computed.input.judgement.verdict === 'unclear') {
+            await refundUnclear(tx, row.id);
+            await track(tx, user.id, 'horary_unclear_refund');
+          }
+        }
       }
       await track(tx, user.id, 'reading_created', { kind: req.kind, source });
       return { row, created: true, start: true };
     });
   } catch (err) {
-    if (
-      err instanceof AppError &&
-      err.code === 'payment_required' &&
-      deps.invoiceUrl &&
-      creditKind
-    ) {
-      const sku = err.extra?.sku as SkuId;
-      const url = await deps.invoiceUrl(user.id, sku);
-      throw new AppError(err.code, err.message, err.status, { ...err.extra, invoice_url: url });
+    if (err instanceof AppError && err.code === 'payment_required' && creditKind) {
+      // Талон покупки: первой покупке предлагаем стартовый набор, дальше пакет. Ссылку на инвойс
+      // готовим сразу для предложенного варианта; другой вариант клиент закажет через POST /orders.
+      const firstPurchase = !(await hasPurchased(deps.db, user.id));
+      const sku: SkuId = packsFor(creditKind, { firstPurchase }).preferred;
+      const url = deps.invoiceUrl ? await deps.invoiceUrl(user.id, sku) : null;
+      throw new AppError(err.code, err.message, err.status, { sku, invoice_url: url });
     }
     throw err;
   }
@@ -644,6 +689,10 @@ export async function createReading(
 export interface DailyResult {
   localDate: string;
   reading: Reading;
+  /** true: листок оторван этим вызовом (карты дня за эти сутки ещё не было). */
+  torn: boolean;
+  /** Сколько листков подряд оторвано, считая этот. */
+  streak: number;
 }
 
 async function findDaily(db: DbOrTx, userId: number, day: string): Promise<ReadingRow | null> {
@@ -655,52 +704,98 @@ async function findDaily(db: DbOrTx, userId: number, day: string): Promise<Readi
   return row?.reading ?? null;
 }
 
+/** Дальше этого серию не считаем: год листков подряд и так предел календаря. */
+const STREAK_LOOKBACK = 400;
+
 /**
- * Карта дня (docs/business-processes.md 2.3): одна запись `daily_cards(user_id, local_date)` за
- * локальные сутки. Первый запрос тянет карту и запускает генерацию, повторные отдают ту же запись.
- * Гонку держат блокировка строки users и первичный ключ daily_cards.
+ * Сколько листков подряд оторвано к дате `day`: серия заканчивается в `day`, а если этот листок
+ * ещё висит, то накануне (сегодняшний день серию не рвёт, пока не кончился).
+ */
+export async function leafStreak(db: DbOrTx, userId: number, day: string): Promise<number> {
+  const rows = await db
+    .select({ d: sql<string>`${dailyCards.localDate}::text` })
+    .from(dailyCards)
+    .where(and(eq(dailyCards.userId, userId), sql`${dailyCards.localDate} <= ${day}::date`))
+    .orderBy(desc(dailyCards.localDate))
+    .limit(STREAK_LOOKBACK);
+  const days = new Set(rows.map((r) => r.d));
+  let cursor = days.has(day) ? day : shiftIsoDate(day, -1);
+  let n = 0;
+  while (days.has(cursor)) {
+    n++;
+    cursor = shiftIsoDate(cursor, -1);
+  }
+  return n;
+}
+
+/**
+ * Карта дня на листке (реконцепт «Личный альманах»): одна запись `daily_cards(user_id, local_date)`
+ * за локальные сутки. Без LLM: карту считает `core` из id и даты, текст берётся из колоды, так что
+ * reading сразу `done` и листок показывается мгновенно. Первый вызов за сутки и есть «оторвать
+ * листок»: он пишет `leaf_torn`. Гонку держат блокировка строки users и первичный ключ daily_cards.
+ * Онбординг не нужен: дата рождения карте дня не нужна.
  */
 export async function getOrCreateDaily(deps: ReadingsDeps, user: User): Promise<DailyResult> {
   const now = deps.now?.() ?? new Date();
   const day = localDate(user.tz, now);
   const existing = await findDaily(deps.db, user.id, day);
-  if (existing && existing.status !== 'failed') {
-    return { localDate: day, reading: toReadingView(existing) };
+  if (existing && existing.status === 'done') {
+    return {
+      localDate: day,
+      reading: toReadingView(existing),
+      torn: false,
+      streak: await leafStreak(deps.db, user.id, day),
+    };
   }
 
-  const { row, start } = await deps.db.transaction(async (tx) => {
+  return deps.db.transaction(async (tx) => {
     await lockUser(tx, user.id);
     const again = await findDaily(tx, user.id, day);
-    if (again) {
-      if (again.status !== 'failed') return { row: again, start: false };
-      return { row: await resetForRetry(tx, again, user, now), start: true };
+    if (again && again.status === 'done') {
+      return {
+        localDate: day,
+        reading: toReadingView(again),
+        torn: false,
+        streak: await leafStreak(tx, user.id, day),
+      };
     }
-    const usage = await freeUsageToday(tx, user, now);
-    const input = {
-      ...drawTarot('daily_card', deps.rng ?? cryptoRng, deps.deck ?? 'majors'),
-      local_date: day,
-    };
-    const [inserted] = await tx
-      .insert(readings)
-      .values({
-        userId: user.id,
-        kind: 'daily_card',
-        source: 'free',
-        status: 'pending',
-        // Двоеточие запрещено в клиентском idempotency_key (контракт), так что POST /readings
-        // не может занять ключ карты дня.
-        idempotencyKey: `daily:${day}`,
-        input,
-        isFallback: overFreeCap(usage),
-      })
-      .returning();
-    if (!inserted) throw new Error('insert daily reading returned nothing');
-    await tx.insert(dailyCards).values({ userId: user.id, localDate: day, readingId: inserted.id });
-    await track(tx, user.id, 'reading_created', { kind: 'daily_card', source: 'free' });
-    return { row: inserted, start: true };
+    const drawn = drawDaily(user.id, day, deps.deck ?? 'majors');
+    const values = {
+      status: 'done',
+      input: { spread: 'daily_card', deck: deps.deck ?? 'majors', cards: [drawn], local_date: day },
+      output: dailyLeafText(drawn),
+      isFallback: false,
+      completedAt: now,
+    } as const;
+    let row: ReadingRow | undefined;
+    if (again) {
+      // Запись старого образца (карта дня через LLM), которая не доехала: печатаем из колоды.
+      [row] = await tx.update(readings).set(values).where(eq(readings.id, again.id)).returning();
+    } else {
+      [row] = await tx
+        .insert(readings)
+        .values({
+          userId: user.id,
+          kind: 'daily_card',
+          source: 'free',
+          // Двоеточие запрещено в клиентском idempotency_key (контракт), так что POST /readings
+          // не может занять ключ карты дня.
+          idempotencyKey: `daily:${day}`,
+          ...values,
+        })
+        .returning();
+      if (row) {
+        await tx.insert(dailyCards).values({ userId: user.id, localDate: day, readingId: row.id });
+      }
+    }
+    if (!row) throw new Error('daily reading was not saved');
+    const streak = await leafStreak(tx, user.id, day);
+    if (!again) {
+      await track(tx, user.id, 'reading_created', { kind: 'daily_card', source: 'free' });
+      await track(tx, user.id, 'leaf_torn', { streak });
+    }
+    return { localDate: day, reading: toReadingView(row), torn: !again, streak };
   });
-  if (start) deps.runner.start(row.id);
-  return { localDate: day, reading: toReadingView(row) };
 }
 
 /** Статусы, в которых reading ещё генерируется. */

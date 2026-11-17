@@ -1,10 +1,10 @@
 /**
- * Каталог продуктов MVP (docs/business-processes.md раздел 1). Единый источник цен, видов кредитов
- * и бесплатных лимитов для сервера. Позиции v2 (tarot7_relations, week_unlimited) сюда не входят.
+ * Каталог продуктов (docs/business-processes.md раздел 1, реконцепт «Личный альманах»). Единый
+ * источник цен, видов кредитов и бесплатных лимитов для сервера. Платного «да/нет» нет: после
+ * бесплатного ответа продаём глубину (три карты, звёзды), а не повтор.
  */
 
 export const CREDIT_KINDS = [
-  'yesno',
   'tarot3',
   'tarot5',
   'followup',
@@ -15,8 +15,9 @@ export const CREDIT_KINDS = [
 export type CreditKind = (typeof CREDIT_KINDS)[number];
 
 export const SKU_IDS = [
-  'yesno_extra',
   'tarot3',
+  'tarot3_start',
+  'tarot3_x5',
   'tarot_he_thinks',
   'followup5',
   'matrix_full',
@@ -37,17 +38,11 @@ export interface Sku {
   creditKind: CreditKind;
   /** Сколько кредитов кладёт покупка. */
   credits: number;
+  /** Только первая покупка в жизни аккаунта (стартовый набор). */
+  firstPurchaseOnly?: boolean;
 }
 
 export const CATALOG: Readonly<Record<SkuId, Sku>> = {
-  yesno_extra: {
-    id: 'yesno_extra',
-    title_ru: 'Ещё один «да или нет»',
-    description_ru: 'Ещё один ответ «да или нет» сверх бесплатного на сегодня.',
-    stars: 15,
-    creditKind: 'yesno',
-    credits: 1,
-  },
   tarot3: {
     id: 'tarot3',
     title_ru: 'Расклад «Три карты»',
@@ -55,6 +50,23 @@ export const CATALOG: Readonly<Record<SkuId, Sku>> = {
     stars: 25,
     creditKind: 'tarot3',
     credits: 1,
+  },
+  tarot3_start: {
+    id: 'tarot3_start',
+    title_ru: 'Стартовый набор: 3 расклада',
+    description_ru: 'Три расклада «Три карты» в запас. Набор для первой покупки.',
+    stars: 50,
+    creditKind: 'tarot3',
+    credits: 3,
+    firstPurchaseOnly: true,
+  },
+  tarot3_x5: {
+    id: 'tarot3_x5',
+    title_ru: '5 раскладов «Три карты»',
+    description_ru: 'Пять раскладов «Три карты» в запас: по одному на вопрос, без срока.',
+    stars: 99,
+    creditKind: 'tarot3',
+    credits: 5,
   },
   tarot_he_thinks: {
     id: 'tarot_he_thinks',
@@ -90,16 +102,16 @@ export const CATALOG: Readonly<Record<SkuId, Sku>> = {
   },
   horary1: {
     id: 'horary1',
-    title_ru: 'Хорарный вопрос',
-    description_ru: 'Один вопрос звёздам: хорарная карта на момент вопроса и ответ.',
+    title_ru: 'Вопрос звёздам',
+    description_ru: 'Один вопрос звёздам: карта неба на минуту вопроса. Да, нет и когда.',
     stars: 75,
     creditKind: 'horary',
     credits: 1,
   },
   horary3: {
     id: 'horary3',
-    title_ru: '3 хорарных вопроса',
-    description_ru: 'Три вопроса звёздам: хорарная карта и ответ на каждый.',
+    title_ru: '3 вопроса звёздам',
+    description_ru: 'Три вопроса звёздам в запас: карта неба и ответ на каждый.',
     stars: 179,
     creditKind: 'horary',
     credits: 3,
@@ -116,8 +128,9 @@ export function isSkuId(id: string): id is SkuId {
 
 /** SKU, которые сейчас можно купить: заказ на остальные не создаётся и pre_checkout их не пропускает. */
 export const SKUS_ON_SALE: readonly SkuId[] = [
-  'yesno_extra',
   'tarot3',
+  'tarot3_start',
+  'tarot3_x5',
   'tarot_he_thinks',
   'followup5',
   'matrix_full',
@@ -148,12 +161,11 @@ export type ReadingKind = (typeof READING_KINDS)[number];
 
 /**
  * Какой кредит списывает платный reading. null: продукт только бесплатный
- * (карта дня, портрет, тизер совместимости) или ещё не продаётся (tarot7, v2).
- * У `yesno` есть и бесплатный лимит, и кредит.
+ * (карта дня, да/нет, портрет, тизер совместимости) или ещё не продаётся (tarot7, v2).
  */
 export const READING_CREDIT_KIND: Readonly<Record<ReadingKind, CreditKind | null>> = {
   daily_card: null,
-  yesno: 'yesno',
+  yesno: null,
   tarot3: 'tarot3',
   tarot5: 'tarot5',
   tarot7: null,
@@ -167,7 +179,6 @@ export const READING_CREDIT_KIND: Readonly<Record<ReadingKind, CreditKind | null
 
 /** SKU, который предлагаем купить, когда кредита нет (для пакетов берём самый дешёвый). */
 export const DEFAULT_SKU_FOR_CREDIT: Readonly<Record<CreditKind, SkuId>> = {
-  yesno: 'yesno_extra',
   tarot3: 'tarot3',
   tarot5: 'tarot_he_thinks',
   followup: 'followup5',
@@ -179,7 +190,7 @@ export const DEFAULT_SKU_FOR_CREDIT: Readonly<Record<CreditKind, SkuId>> = {
 export interface FreeLimits {
   /** Карта дня: штук в локальные сутки. */
   dailyCardPerDay: number;
-  /** Бесплатный «да/нет»: штук в локальные сутки, дальше кредит `yesno`. */
+  /** Бесплатный «да/нет»: штук в локальные сутки. Платного повтора нет. */
   yesnoPerDay: number;
   /** Портрет по матрице: штук навсегда. */
   matrixPortraitTotal: number;
@@ -213,6 +224,50 @@ export const REFERRAL_REWARD = {
   inviterLimit: number;
   windowDays: number;
 };
+
+/**
+ * Подарок к первому листку: один расклад «Три карты» в запас после первого онбординга
+ * (`reason = welcome`, один раз на аккаунт, без срока годности).
+ */
+export const WELCOME_GIFT = { creditKind: 'tarot3', amount: 1 } as const satisfies {
+  creditKind: CreditKind;
+  amount: number;
+};
+
+/** Что считается «запасом» на главной: расклады на вопрос. Пилюля показывает их сумму. */
+export const STOCK_KINDS: readonly CreditKind[] = ['tarot3', 'tarot5', 'horary'];
+
+/** Сумма запаса по балансам (`credit_kind → количество`). */
+export function stockTotal(balances: Readonly<Record<string, number>> | undefined): number {
+  if (!balances) return 0;
+  return STOCK_KINDS.reduce((sum, k) => sum + Math.max(0, balances[k] ?? 0), 0);
+}
+
+export interface PackOffer {
+  /** Варианты на талоне покупки, от малого к большому. */
+  skus: SkuId[];
+  /** Какой выбран по умолчанию. */
+  preferred: SkuId;
+}
+
+/**
+ * Что предложить на талоне покупки, когда кредита нет. Первая покупка: по умолчанию стартовый
+ * набор (он равен минимальному пакету Stars). Повторные: по умолчанию пакет.
+ */
+export function packsFor(creditKind: CreditKind, opts: { firstPurchase: boolean }): PackOffer {
+  switch (creditKind) {
+    case 'tarot3':
+      return opts.firstPurchase
+        ? { skus: ['tarot3', 'tarot3_start', 'tarot3_x5'], preferred: 'tarot3_start' }
+        : { skus: ['tarot3', 'tarot3_x5'], preferred: 'tarot3_x5' };
+    case 'horary':
+      return { skus: ['horary1', 'horary3'], preferred: 'horary3' };
+    default: {
+      const sku = DEFAULT_SKU_FOR_CREDIT[creditKind];
+      return { skus: [sku], preferred: sku };
+    }
+  }
+}
 
 /** Расклады, к которым можно задавать уточнения. */
 export const FOLLOWUP_PARENT_KINDS: readonly ReadingKind[] = ['tarot3', 'tarot5'];

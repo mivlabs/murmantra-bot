@@ -29,7 +29,8 @@ describe('POST /api/readings: кредиты', () => {
     const failed = a.status === 402 ? a : b;
     expect(await failed.json()).toEqual({
       error: { code: 'payment_required', message: 'Нужна оплата' },
-      sku: 'tarot3',
+      // Покупок ещё не было: талон предлагает стартовый набор.
+      sku: 'tarot3_start',
       invoice_url: null,
     });
     await services.runner.idle();
@@ -109,7 +110,6 @@ describe('POST /api/readings: кредиты', () => {
   });
 
   it('вопрос не подходит к раскладу: 400', async () => {
-    await grantCredits('yesno', 1);
     const qid = await insertQuestion({ is_yes_no: false });
     const res = await post('/api/readings', {
       kind: 'yesno',

@@ -65,7 +65,7 @@ describe('credits', () => {
 
   it('grant принимает только положительное целое', async () => {
     await expect(
-      grant(t.db, { userId: 1, creditKind: 'yesno', amount: 0, reason: 'admin' }),
+      grant(t.db, { userId: 1, creditKind: 'tarot3', amount: 0, reason: 'admin' }),
     ).rejects.toThrow(RangeError);
   });
 });

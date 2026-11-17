@@ -1,6 +1,7 @@
 import type { OnboardingRequest, OnboardingResponse } from '@ezokot/contracts';
 import type { Db } from '../../db/client';
 import { acceptCompatStart, pairClaimedInvites } from '../compat/compat';
+import { grantWelcomeGift } from '../credits/credits';
 import { track } from '../analytics/events';
 import { sendAll, type UserMessenger } from '../notify/messenger';
 import { OPEN_APP_BUTTON, REFERRAL_INVITEE_GIFT, REFERRAL_INVITER_GIFT } from '../notify/texts';
@@ -15,9 +16,9 @@ export interface OnboardDeps {
 }
 
 /**
- * `POST /me/onboarding` (docs/business-processes.md 2.1 п. 4–5). Первый онбординг пишет событие
- * `onboarding_completed` и в той же транзакции выдаёт реферальную награду (идемпотентно, см.
- * referrals.ts). После коммита: ссылка совместимости из этого запуска (`compat_<code>`) и
+ * `POST /me/onboarding` («Подпиши календарь»). Первый онбординг пишет событие
+ * `onboarding_completed` и в той же транзакции кладёт в запас подарок к первому листку (расклад
+ * на три карты, один раз на аккаунт) и выдаёт подарок подруги (идемпотентно, см. referrals.ts). После коммита: ссылка совместимости из этого запуска (`compat_<code>`) и
  * занятые раньше invite превращаются в пары с тизером; сообщения бота про подарок.
  */
 export async function onboard(
@@ -27,11 +28,13 @@ export async function onboard(
   startParam: string | null,
 ): Promise<OnboardingResponse> {
   const now = deps.now?.() ?? new Date();
-  const { user, reward } = await deps.db.transaction(async (tx) => {
+  const { user, reward, welcome } = await deps.db.transaction(async (tx) => {
     const res = await completeOnboardingTx(tx, current.id, req, now);
-    if (!res.first) return { user: res.user, reward: null };
+    if (!res.first) return { user: res.user, reward: null, welcome: false };
     await track(tx, res.user.id, 'onboarding_completed');
-    return { user: res.user, reward: await rewardReferral(tx, res.user.id, now) };
+    const welcome = await grantWelcomeGift(tx, res.user.id);
+    if (welcome) await track(tx, res.user.id, 'welcome_gift_granted');
+    return { user: res.user, reward: await rewardReferral(tx, res.user.id, now), welcome };
   });
 
   const start = await acceptCompatStart(deps, user, startParam);
@@ -47,5 +50,5 @@ export async function onboard(
         : []),
     ]);
   }
-  return { ...toMe(user), compat_pair_id: pairId };
+  return { ...toMe(user), compat_pair_id: pairId, ...(welcome ? { welcome_gift: true } : {}) };
 }

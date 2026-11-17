@@ -186,8 +186,9 @@ describe('PATCH /api/me', () => {
     });
   });
 
-  it('400 на час вне 6–12, чужой tz и лишние поля', async () => {
-    expect((await patch({ push_hour: 5 })).status).toBe(400);
+  it('400 на час вне 8–12, чужой tz и лишние поля', async () => {
+    // Раньше восьми утра листок не приходит.
+    expect((await patch({ push_hour: 7 })).status).toBe(400);
     expect((await patch({ push_hour: 13 })).status).toBe(400);
     expect((await patch({ tz: 'Mars/Olympus' })).status).toBe(400);
     expect((await patch({ is_admin: true })).status).toBe(400);

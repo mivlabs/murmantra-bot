@@ -284,7 +284,8 @@ describe('GET /api/me', () => {
       daily_card: false,
       yesno_free: false,
       matrix_portrait: true,
-      free_generations_left: 3,
+      // Карта дня печатается без LLM и предохранитель не тратит.
+      free_generations_left: 4,
     });
   });
 });

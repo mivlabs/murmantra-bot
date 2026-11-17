@@ -23,6 +23,24 @@ export const ORDER_TTL_MS = 24 * 60 * 60 * 1000;
 
 const orderId = z.uuid();
 
+// ---------- первая покупка ----------
+
+export const STARTER_TAKEN_MESSAGE =
+  'Стартовый набор бывает только к первой покупке. Возьми пакет: он тоже выгоднее поштучных.';
+
+/**
+ * Покупала ли она что-нибудь. Считается любой принятый платёж, в том числе возвращённый: купить
+ * стартовый набор, вернуть его и купить снова нельзя.
+ */
+export async function hasPurchased(db: DbOrTx, userId: number): Promise<boolean> {
+  const [row] = await db
+    .select({ id: payments.id })
+    .from(payments)
+    .where(eq(payments.userId, userId))
+    .limit(1);
+  return row !== undefined;
+}
+
 // ---------- создание order ----------
 
 export interface CreateOrderDeps {
@@ -53,6 +71,9 @@ export async function createOrder(
     throw new AppError('validation_error', 'Это пока нельзя купить', 400);
   }
   const sku = getSku(skuId);
+  if (sku.firstPurchaseOnly && (await hasPurchased(deps.db, userId))) {
+    throw new AppError('validation_error', STARTER_TAKEN_MESSAGE, 400);
+  }
   const [fresh] = await deps.db
     .select({ id: orders.id })
     .from(orders)
@@ -103,13 +124,16 @@ export const PRE_CHECKOUT_ERRORS = {
   expired: 'Ссылка на оплату устарела. Вернись в приложение и открой оплату заново.',
   wrongUser: 'Этот заказ создан не для тебя. Открой оплату из своего приложения.',
   wrongAmount: 'Цена изменилась. Вернись в приложение и открой оплату заново.',
+  starterTaken:
+    'Стартовый набор бывает только к первой покупке. Вернись в приложение и выбери пакет.',
   notOnSale: 'Это пока нельзя купить. Вернись в приложение.',
   internal: 'Что-то пошло не так с оплатой. Попробуй ещё раз через минуту, звёзды не списались.',
 } as const;
 
 /**
  * Проверка перед списанием звёзд: order есть, `created`, тот же пользователь, SKU в продаже, сумма и валюта
- * совпадают с order и с каталогом, order не старше суток. Только чтение, без блокировок:
+ * совпадают с order и с каталогом, order не старше суток, стартовый набор только первой покупкой.
+ * Только чтение, без блокировок:
  * ответить Telegram нужно за 10 секунд.
  */
 export async function validatePreCheckout(
@@ -135,6 +159,11 @@ export async function validatePreCheckout(
     catalogStars !== order.stars
   ) {
     return { ok: false, message: PRE_CHECKOUT_ERRORS.wrongAmount };
+  }
+  if (isSkuId(order.sku) && getSku(order.sku).firstPurchaseOnly) {
+    if (await hasPurchased(db, q.userId)) {
+      return { ok: false, message: PRE_CHECKOUT_ERRORS.starterTaken };
+    }
   }
   return { ok: true };
 }

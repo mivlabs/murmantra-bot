@@ -1,18 +1,30 @@
 import { PUSH_START_PREFIX } from '@ezokot/contracts';
-import { eq, inArray, sql } from 'drizzle-orm';
+import { buildAlmanac, moonEventMoments, type Almanac } from '@ezokot/core';
+import { eq, sql } from 'drizzle-orm';
 import type { Db, DbOrTx, Tx } from '../../db/client';
 import { events, users } from '../../db/schema';
 import type { Logger } from '../../logger';
-import { serverEventRow } from '../analytics/events';
-import { PUSH_BIG_RUN_THRESHOLD, PUSH_BIG_RUN_WARNING, PUSH_BUTTON, PUSH_TEMPLATES } from './texts';
+import { serverEventRow, track } from '../analytics/events';
+import { PUSH_BIG_RUN_THRESHOLD, PUSH_BIG_RUN_WARNING, PUSH_BUTTON, pushMessage } from './texts';
 
 /**
- * Утренние пуши (docs/business-processes.md 2.10). Прогон раз в 15 минут:
+ * Утренние пуши (docs/business-processes.md 2.10, реконцепт «Личный альманах»). Не больше одного
+ * нетранзакционного в сутки, в час `push_hour` (8–12 по местному времени). Прогон раз в 15 минут:
  * 1) под advisory-lock пачками «забираем» получательниц: одним UPDATE ставим `last_push_on`
  *    на локальную дату ДО отправки (падение посреди рассылки не даст дубля, второй тик и второй
  *    процесс их уже не выберут);
  * 2) шлём очередью не быстрее 25 сообщений/с, на 429 ждём `retry_after`, на 403 выключаем пуши.
+ *
+ * Адаптивная частота (`users.push_mode`): три утренних листка подряд без захода в приложение →
+ * `quiet` (только воскресенья и события неба); четыре пуша тихого режима без захода → `off`.
+ * Любой заход (`markVisit` в `/auth`) возвращает `daily`. Заблокированный бот хуже пропущенного дня.
  */
+
+export const PUSH_MODES = ['daily', 'quiet', 'off'] as const;
+export type PushMode = (typeof PUSH_MODES)[number];
+/** Сколько пушей подряд без захода переводит в следующий режим. */
+export const QUIET_AFTER_MISSED = 3;
+export const OFF_AFTER_MISSED = 4;
 
 /** Сколько строк забирает один UPDATE. */
 export const CLAIM_BATCH = 1000;
@@ -42,15 +54,39 @@ export interface Claimed {
   userId: number;
   /** Локальная дата получательницы `YYYY-MM-DD`, на которую забран пуш. */
   localDate: string;
+  /** Её часовой пояс: событие неба считается в нём. */
+  tz: string;
+}
+
+/**
+ * Моменты событий неба (новолуние, полнолуние) вокруг `now`. Событие принадлежит той местной дате,
+ * на которую приходится его момент, поэтому в SQL сравниваем `(момент at time zone tz)::date` с
+ * местной датой получательницы: во Владивостоке событие может быть уже завтрашним.
+ */
+export function eventMomentsAround(now: Date): Date[] {
+  return moonEventMoments(now, 2).map((e) => e.at);
 }
 
 /**
  * Условие «пора слать»: пуши включены, онбординг пройден, бот не заблокирован, аккаунт не удалён,
  * локальное время в окне `[push_hour:00, push_hour:15)` и сегодня (локально) пуша ещё не было.
+ * Режим: `daily` каждый день, `quiet` только в красные дни (воскресенье, событие неба), `off` никогда.
  */
 function dueWhere(now: Date) {
   const local = sql`(${now.toISOString()}::timestamptz at time zone ${users.tz})`;
+  const events = eventMomentsAround(now);
+  const eventDay =
+    events.length > 0
+      ? sql`(${local})::date in (${sql.join(
+          events.map(
+            (at) => sql`(${at.toISOString()}::timestamptz at time zone ${users.tz})::date`,
+          ),
+          sql`, `,
+        )})`
+      : sql`false`;
   return sql`${users.pushEnabled}
+    and (${users.pushMode} = 'daily'
+      or (${users.pushMode} = 'quiet' and (extract(dow from ${local}) = 0 or ${eventDay})))
     and ${users.onboardedAt} is not null
     and ${users.blockedAt} is null
     and ${users.deletedAt} is null
@@ -73,7 +109,7 @@ export async function countDue(db: DbOrTx, now: Date): Promise<number> {
  * `for update skip locked`: параллельный прогон (второй процесс без блокировки) не заберёт тех же.
  */
 export async function claimDue(db: DbOrTx, now: Date, limit = CLAIM_BATCH): Promise<Claimed[]> {
-  const rows = await db.execute<{ id: string | number; local_date: string }>(sql`
+  const rows = await db.execute<{ id: string | number; local_date: string; tz: string }>(sql`
     with due as (
       select ${users.id} as id from ${users}
       where ${dueWhere(now)}
@@ -83,17 +119,10 @@ export async function claimDue(db: DbOrTx, now: Date, limit = CLAIM_BATCH): Prom
     )
     update ${users} set last_push_on = (${now.toISOString()}::timestamptz at time zone ${users.tz})::date
     from due where ${users.id} = due.id
-    returning ${users.id} as id, ${users.lastPushOn}::text as local_date`);
+    returning ${users.id} as id, ${users.lastPushOn}::text as local_date, ${users.tz} as tz`);
   return rows
-    .map((r) => ({ userId: Number(r.id), localDate: r.local_date }))
+    .map((r) => ({ userId: Number(r.id), localDate: r.local_date, tz: r.tz }))
     .sort((a, b) => a.userId - b.userId);
-}
-
-/** Детерминированный шаблон: по дню и id, у одной получательницы два дня подряд не совпадают. */
-export function pickTemplate(userId: number, localDate: string): number {
-  const day = Math.floor(Date.parse(`${localDate}T00:00:00Z`) / 86_400_000);
-  const n = PUSH_TEMPLATES.length;
-  return (((day + userId) % n) + n) % n;
 }
 
 /** `push_<yyyymmdd>` по локальной дате. */
@@ -163,14 +192,25 @@ export async function runPush(deps: PushDeps, now: Date): Promise<PushRunStats> 
   const interval = 1000 / (deps.ratePerSec ?? PUSH_RATE_PER_SEC);
   let nextAt = clock();
 
+  // Альманах считает небо: один раз на дату и пояс, а не на каждую получательницу.
+  const almanacs = new Map<string, Almanac>();
+  const almanacFor = (date: string, tz: string): Almanac => {
+    const key = `${date}|${tz}`;
+    let a = almanacs.get(key);
+    if (!a) {
+      a = buildAlmanac(date, { tz });
+      almanacs.set(key, a);
+    }
+    return a;
+  };
+
   const SEND_BATCH = 500;
   for (let i = 0; i < list.length; i += SEND_BATCH) {
     const batch = list.slice(i, i + SEND_BATCH);
     const sent: { userId: number; template: number; date: string }[] = [];
     const blocked: number[] = [];
     for (const c of batch) {
-      const template = pickTemplate(c.userId, c.localDate);
-      const text = PUSH_TEMPLATES[template]!;
+      const { template, text } = pushMessage(c.userId, almanacFor(c.localDate, c.tz));
       const button = { text: PUSH_BUTTON, startParam: pushStartParam(c.localDate) };
       let result: PushResult = { ok: false, reason: 'error' };
       for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
@@ -215,14 +255,64 @@ async function recordBatch(
           ),
         );
     }
+    if (sent.length > 0) {
+      // Счётчик пропусков и переход режима одним UPDATE; кто сменил режим, тем событие.
+      const ids = sql.join(
+        sent.map((s) => sql`${s.userId}`),
+        sql`, `,
+      );
+      const changed = await tx.execute<{ id: string | number; mode: string; prev: string }>(sql`
+        with old as (
+          select ${users.id} as id, ${users.pushMode} as mode, ${users.pushMissed} as missed
+          from ${users} where ${users.id} in (${ids}) for update
+        )
+        update ${users} set
+          push_missed = case
+            when (old.mode = 'daily' and old.missed + 1 >= ${QUIET_AFTER_MISSED})
+              or (old.mode = 'quiet' and old.missed + 1 >= ${OFF_AFTER_MISSED}) then 0
+            else old.missed + 1 end,
+          push_mode = case
+            when old.mode = 'daily' and old.missed + 1 >= ${QUIET_AFTER_MISSED} then 'quiet'
+            when old.mode = 'quiet' and old.missed + 1 >= ${OFF_AFTER_MISSED} then 'off'
+            else old.mode end
+        from old where ${users.id} = old.id
+        returning ${users.id} as id, ${users.pushMode} as mode, old.mode as prev`);
+      const moved = [...changed].filter((r) => r.mode !== r.prev);
+      if (moved.length > 0) {
+        await tx.insert(events).values(
+          moved.map((r) =>
+            serverEventRow(Number(r.id), 'push_mode_changed', {
+              mode: r.mode === 'off' ? 'off' : 'quiet',
+            }),
+          ),
+        );
+      }
+    }
     if (blocked.length > 0) {
       // 403: бот заблокирован. Пуши выключаем, пока она сама не вернётся (/start или настройки).
+      const ids = sql.join(
+        blocked.map((id) => sql`${id}`),
+        sql`, `,
+      );
       await tx
         .update(users)
         .set({ pushEnabled: false, blockedAt: sql`now()` })
-        .where(inArray(users.id, [...blocked]));
+        .where(sql`${users.id} in (${ids})`);
     }
   });
+}
+
+/**
+ * Заход в приложение: возвращает ежедневный режим и обнуляет счётчик пропусков. Зовётся из
+ * `/auth` с уже прочитанной строкой, так что обычный заход (режим daily, пропусков нет) в БД не пишет.
+ */
+export async function markVisit(
+  db: Db,
+  user: { id: number; pushMode: string; pushMissed: number },
+): Promise<void> {
+  if (user.pushMode === 'daily' && user.pushMissed === 0) return;
+  await db.update(users).set({ pushMode: 'daily', pushMissed: 0 }).where(eq(users.id, user.id));
+  if (user.pushMode !== 'daily') await track(db, user.id, 'push_mode_changed', { mode: 'daily' });
 }
 
 /** `/stop` и выключатель в настройках. */

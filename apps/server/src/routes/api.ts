@@ -13,6 +13,8 @@ import { startParamProp, track } from '../modules/analytics/events';
 import { nearestCity, searchCities } from '../modules/cities/cities';
 import { acceptCompatStart } from '../modules/compat/compat';
 import type { UserMessenger } from '../modules/notify/messenger';
+import { markVisit } from '../modules/push/push';
+import { pendingGiftFrom } from '../modules/referrals/referrals';
 import { getMeFull } from '../modules/users/me';
 import { onboard } from '../modules/users/onboarding';
 import { patchUser, toMe, upsertUser } from '../modules/users/users';
@@ -37,6 +39,7 @@ export function apiRoutes({ db, auth, runner, messenger, now }: ApiDeps) {
     if (auth.devUserId !== undefined) {
       const user = await upsertUser(db, { id: auth.devUserId, first_name: 'Dev' }, null);
       await track(db, user.id, 'app_opened');
+      await markVisit(db, user);
       return c.json(toMe(user));
     }
     const init = readInitData(c.req.header('authorization'), auth);
@@ -45,9 +48,17 @@ export function apiRoutes({ db, auth, runner, messenger, now }: ApiDeps) {
       throw new AppError('unauthorized', 'Нужно открыть приложение из Telegram', 401);
     // Каждый запуск Mini App (D1/D7 и источники). start_param этого запуска, не первого входа.
     await track(db, user.id, 'app_opened', startParamProp(init.startParam));
+    // Заход возвращает ежедневные листки, если она была в тихом режиме.
+    await markVisit(db, user);
     // Ссылка совместимости из этого запуска: закрепить за ней invite (и сразу пара, если дата есть).
     const start = await acceptCompatStart(flow, user, init.startParam);
-    return c.json({ ...toMe(user), ...(start ? { start } : {}) });
+    // До онбординга: чей подарок её ждёт (строка под первым листком).
+    const giftFrom = user.onboardedAt ? null : await pendingGiftFrom(db, user.id);
+    return c.json({
+      ...toMe(user),
+      ...(start ? { start } : {}),
+      ...(giftFrom ? { gift_from: giftFrom } : {}),
+    });
   });
 
   api.use('/me', authMiddleware(db, auth));

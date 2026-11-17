@@ -98,9 +98,13 @@ async function existing(id: number, birth: string, name: string) {
   await completeOnboarding(t.db, id, { display_name: name, birth_date: birth });
 }
 const tarot3 = (id: number) => getBalance(t.db, id, 'tarot3');
+const ledgerReasons = async (id: number) =>
+  (await t.db.select().from(creditLedger).where(eq(creditLedger.userId, id)))
+    .map((r) => r.reason)
+    .sort();
 
 describe('рефералка', () => {
-  it('новая по ссылке: после онбординга обеим по tarot3 и сообщения; повтор не начисляет', async () => {
+  it('новая по ссылке: после онбординга подарок обеим и сообщения; повтор не начисляет', async () => {
     await existing(A, BIRTH_A, 'Маша');
     const [a] = await t.db.select().from(users).where(eq(users.id, A));
     await auth(B, `ref_${a!.refCode}`);
@@ -112,8 +116,13 @@ describe('рефералка', () => {
     await onboardVia(B, BIRTH_B, 'Катя');
     await onboardVia(B, BIRTH_B, 'Катерина');
     expect(await tarot3(A)).toBe(1);
-    expect(await tarot3(B)).toBe(1);
+    // Подарок подруги и подарок к первому листку.
+    expect(await tarot3(B)).toBe(2);
+    expect(await ledgerReasons(B)).toEqual(['referral', 'welcome']);
     expect(sent.map((m) => m.userId).sort()).toEqual([A, B]);
+    for (const m of sent)
+      expect(m.text).not.toMatch(/бонус|начислен|реферал|\p{Extended_Pictographic}/iu);
+    expect(await t.db.select().from(events).where(eq(events.name, 'gift_opened'))).toHaveLength(1);
     const evs = await t.db.select().from(events).where(eq(events.name, 'referral_rewarded'));
     expect(evs).toHaveLength(1);
     expect(
@@ -131,7 +140,8 @@ describe('рефералка', () => {
       onboardVia(B, BIRTH_B, 'Катя'),
     ]);
     expect(await tarot3(A)).toBe(1);
-    expect(await tarot3(B)).toBe(1);
+    expect(await tarot3(B)).toBe(2);
+    expect(await ledgerReasons(B)).toEqual(['referral', 'welcome']);
   });
 
   it('существующая пользовательница по реф-ссылке награды не даёт', async () => {
@@ -142,7 +152,9 @@ describe('рефералка', () => {
     await onboardVia(B, BIRTH_B, 'Катя');
     expect(await t.db.select().from(referrals)).toHaveLength(0);
     expect(await tarot3(A)).toBe(0);
-    expect(await tarot3(B)).toBe(0);
+    // Только подарок к первому листку, без подарка подруги.
+    expect(await tarot3(B)).toBe(1);
+    expect(await ledgerReasons(B)).toEqual(['welcome']);
     expect(sent).toHaveLength(0);
   });
 
@@ -158,6 +170,8 @@ describe('рефералка', () => {
     await auth(B, `ref_${a!.refCode}`);
     await onboardVia(B, BIRTH_B, 'Катя');
     expect(await tarot3(A)).toBe(1);
+    // Подарок к первому листку тоже один на аккаунт, удаление его не возвращает.
+    expect((await ledgerReasons(B)).filter((r) => r === 'welcome')).toHaveLength(1);
     const rewards = await t.db
       .select()
       .from(creditLedger)
@@ -177,7 +191,7 @@ describe('рефералка', () => {
     await auth(B, `ref_${a!.refCode}`);
     await onboardVia(B, BIRTH_B, 'Катя');
     expect(await tarot3(A)).toBe(0);
-    expect(await tarot3(B)).toBe(1);
+    expect(await tarot3(B)).toBe(2);
     expect(sent.map((m) => m.userId)).toEqual([B]);
 
     const stats = (await (await call(A, 'GET', '/referrals')).json()) as Record<string, unknown>;

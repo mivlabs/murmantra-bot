@@ -39,13 +39,15 @@ function parseId(raw: string): string {
   return r.data;
 }
 
-/** `/questions`, `/readings*`, `/daily`, `/leaf`, `/leaves`. Роуты тонкие: логика в modules/questions и modules/readings. */
+/** `/questions`, `/readings*`, `/daily`, `/leaf*`, `/leaves`. Роуты тонкие: логика в modules. */
 export function readingRoutes(deps: ReadingRoutesDeps) {
   const r = new Hono<AppEnv>();
   const { db } = deps.readings;
-  const guard = [authMiddleware(db, deps.auth), requireOnboarded] as const;
-  for (const path of ['/questions', '/readings', '/readings/*', '/daily', '/leaf', '/leaves'])
-    r.use(path, ...guard);
+  const auth = authMiddleware(db, deps.auth);
+  for (const path of ['/questions', '/readings', '/readings/*', '/daily', '/leaves'])
+    r.use(path, auth, requireOnboarded);
+  // Листок и его отрывание доступны до анкеты: первый экран новой пользовательницы это календарь.
+  for (const path of ['/leaf', '/leaf/*']) r.use(path, auth);
 
   r.post('/questions', async (c) => {
     const req = await parseBody(c.req.raw, QuestionRequest);
@@ -98,6 +100,12 @@ export function readingRoutes(deps: ReadingRoutesDeps) {
 
   // Листок дня: сегодняшний и вчерашний (его отрывают утром).
   r.get('/leaf', async (c) => {
+    return c.json(await getLeaf(db, c.var.user, deps.readings.now?.() ?? new Date()));
+  });
+
+  // Оторвать листок: открыть карту дня (идемпотентно, одна на локальные сутки, без LLM).
+  r.post('/leaf/tear', async (c) => {
+    await getOrCreateDaily(deps.readings, c.var.user);
     return c.json(await getLeaf(db, c.var.user, deps.readings.now?.() ?? new Date()));
   });
 

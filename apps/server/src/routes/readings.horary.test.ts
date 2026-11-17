@@ -1,7 +1,7 @@
 import { buildChart, judge, seededRng } from '@ezokot/core';
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
-import { cities, events, questions, readings, users } from '../db/schema';
+import { cities, creditLedger, events, questions, readings, users } from '../db/schema';
 import { getBalance } from '../modules/credits/credits';
 import { createServices } from '../services';
 import { READING_TEXT } from '../test/llm';
@@ -27,6 +27,8 @@ const MURMANSK = { id: 524305, nameRu: 'Мурманск', nameEn: 'Murmansk', l
 // Моменты подобраны сканированием (Москва, вопрос 7 дома): см. modules/readings/horary.test.ts.
 const AT_NO = new Date('2026-11-10T11:34:00Z');
 const AT_NOT_RADICAL = new Date('2026-11-10T09:00:00Z');
+/** Карта радикальна, но свидетельств в одну сторону нет: вердикт движка `unclear`. */
+const AT_UNCLEAR = new Date('2026-11-10T10:44:00Z');
 
 async function setup(opts: { city?: typeof MOSCOW | null; at?: Date } = {}) {
   let now = opts.at ?? AT_NO;
@@ -76,11 +78,11 @@ describe('POST /api/readings: хорар', () => {
     expect(res.status).toBe(400);
   });
 
-  it('без кредита: 402 со SKU horary1', async () => {
+  it('без кредита: 402, талон предлагает пакет horary3', async () => {
     await setup();
     const res = await horary(await insertQuestion(), 'horary-no-credit');
     expect(res.status).toBe(402);
-    expect(await res.json()).toMatchObject({ sku: 'horary1' });
+    expect(await res.json()).toMatchObject({ sku: 'horary3' });
   });
 
   it('вердикт из движка, а не из текста LLM; карта в input, колесо в SSE', async () => {
@@ -287,6 +289,55 @@ describe('POST /api/readings: хорар', () => {
       limits: { free_generations_left: number };
     };
     expect(me.limits.free_generations_left).toBe(5);
+  });
+
+  it('«небо молчит»: объяснение приходит, расклад возвращается в запас', async () => {
+    await setup({ at: AT_UNCLEAR });
+    await grantCredits('horary', 1);
+    const res = await horary(await insertQuestion(), 'horary-unclear-1');
+    expect(res.status).toBe(201);
+    const created = await readingOf(res);
+    expect(created).toMatchObject({ kind: 'horary', source: 'credit', status: 'pending' });
+    // Вопрос куплен и тут же возвращён: баланс прежний ещё до ответа.
+    expect(await getBalance(t.db, USER, 'horary')).toBe(1);
+    await services.runner.idle();
+    const done = await readingOf(await get(`/api/readings/${created.id}`));
+    expect(done.status).toBe('done');
+    expect(done.output).toMatchObject({ verdict: 'unclear', refunded: true });
+    expect(done.output?.paragraphs.length).toBeGreaterThan(0);
+    const ledger = await t.db
+      .select()
+      .from(creditLedger)
+      .where(eq(creditLedger.readingId, created.id));
+    expect(ledger.map((l) => [l.reason, l.delta]).sort()).toEqual([
+      ['consume', -1],
+      ['refund_unclear', 1],
+    ]);
+    expect(
+      await t.db.select().from(events).where(eq(events.name, 'horary_unclear_refund')),
+    ).toHaveLength(1);
+    // Тот же вопрос за сутки не уходит на новый круг бесплатных ответов.
+    const again = await horary(await insertQuestion(), 'horary-unclear-2');
+    expect(again.status).toBe(200);
+    expect(((await again.json()) as { duplicate?: boolean }).duplicate).toBe(true);
+  });
+
+  it('«небо молчит» и упавшая генерация: возврат один, а не два', async () => {
+    await setup({ at: AT_UNCLEAR });
+    await grantCredits('horary', 1);
+    llm.set({ text: READING_TEXT, failAfterChunks: 1 });
+    const res = await horary(await insertQuestion(), 'horary-unclear-fail');
+    const id = (await readingOf(res)).id;
+    await services.runner.idle();
+    expect((await readingOf(await get(`/api/readings/${id}`))).status).toBe('failed');
+    expect(await getBalance(t.db, USER, 'horary')).toBe(1);
+  });
+
+  it('без кредита «небо молчит» не открывается: сначала 402', async () => {
+    await setup({ at: AT_UNCLEAR });
+    const res = await horary(await insertQuestion(), 'horary-unclear-nocredit');
+    expect(res.status).toBe(402);
+    expect(await t.db.select().from(readings)).toHaveLength(0);
   });
 
   it('за полярным кругом: failed с понятным текстом, кредит не списан', async () => {

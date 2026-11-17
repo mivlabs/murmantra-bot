@@ -78,6 +78,10 @@ export const users = pgTable('users', {
   pushEnabled: boolean('push_enabled').notNull().default(true),
   pushHour: smallint('push_hour').notNull().default(9),
   lastPushOn: date('last_push_on', { mode: 'string' }),
+  // Адаптивная частота: daily (каждое утро) | quiet (только воскресенья и события неба) | off.
+  pushMode: text('push_mode').notNull().default('daily'),
+  // Сколько нетранзакционных пушей подряд ушло без захода в приложение (обнуляет любой заход).
+  pushMissed: smallint('push_missed').notNull().default(0),
   blockedAt: tstz('blocked_at'),
   isAdmin: boolean('is_admin').notNull().default(false),
   createdAt: tstz('created_at').notNull().defaultNow(),
@@ -236,7 +240,7 @@ export const creditLedger = pgTable(
     userId: userRef('user_id').notNull(),
     creditKind: text('credit_kind').notNull(),
     delta: integer('delta').notNull(),
-    reason: text('reason').notNull(), // purchase | consume | refund_failed | referral | admin | payment_refund
+    reason: text('reason').notNull(), // purchase | consume | refund_failed | refund_unclear | referral | welcome | admin | payment_refund
     paymentId: uuid('payment_id').references(() => payments.id),
     readingId: uuid('reading_id').references(() => readings.id),
     createdAt: tstz('created_at').notNull().defaultNow(),

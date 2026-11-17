@@ -9,7 +9,7 @@ import { buildAlmanac, shiftIsoDate } from '@ezokot/core';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import type { DbOrTx } from '../../db/client';
 import { dailyCards, questions, readings } from '../../db/schema';
-import { toReadingView, type ReadingRow } from '../readings/readings';
+import { leafStreak, toReadingView, type ReadingRow } from '../readings/readings';
 import { localDate } from '../readings/time';
 import type { User } from '../users/users';
 
@@ -82,9 +82,10 @@ async function loadLeaves(db: DbOrTx, user: User, dates: readonly string[]): Pro
       }));
     return {
       date,
-      almanac: buildAlmanac(date),
-      // Упавшую карту дня листок не показывает: `GET /daily` перезапустит её.
-      daily: daily && daily.status !== 'failed' ? toReadingView(daily) : null,
+      almanac: buildAlmanac(date, { tz: user.tz }),
+      // Листок оторван, когда карта дня напечатана (`done`): записи старого образца, которые
+      // не доехали, `POST /leaf/tear` допечатает из колоды.
+      daily: daily && daily.status === 'done' ? toReadingView(daily) : null,
       questions: qs,
     };
   });
@@ -100,9 +101,12 @@ export async function getLeaf(
   const yesterday = shiftIsoDate(today, -1);
   const joined = localDate(user.tz, user.createdAt);
   const dates = joined < today ? [today, yesterday] : [today];
-  const [t, y] = await loadLeaves(db, user, dates);
+  const [[t, y], streak] = await Promise.all([
+    loadLeaves(db, user, dates),
+    leafStreak(db, user.id, today),
+  ]);
   if (!t) throw new Error('leaf for today is missing');
-  return { today: t, yesterday: y ?? null };
+  return { today: t, yesterday: y ?? null, streak };
 }
 
 /**

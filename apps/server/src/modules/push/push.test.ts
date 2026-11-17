@@ -1,3 +1,4 @@
+import { buildAlmanac } from '@ezokot/core';
 import { eq } from 'drizzle-orm';
 import pino from 'pino';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
@@ -8,14 +9,26 @@ import { patchUser } from '../users/users';
 import {
   claimDue,
   countDue,
-  pickTemplate,
+  eventMomentsAround,
+  markVisit,
   pushStartParam,
   runPush,
   type PushApi,
   type PushDeps,
   type PushResult,
 } from './push';
-import { PUSH_TEMPLATES } from './texts';
+import {
+  fill,
+  pickTemplate,
+  pushMessage,
+  pushVars,
+  PUSH_BUTTON,
+  PUSH_STOPPED,
+  PUSH_TEMPLATE_FULL_MOON,
+  PUSH_TEMPLATE_NEW_MOON,
+  PUSH_TEMPLATE_SUNDAY,
+  PUSH_TEMPLATES,
+} from './texts';
 
 const logger = pino({ level: 'silent' });
 const t = await setupTestDb();
@@ -152,7 +165,7 @@ describe('выбор по таймзонам', () => {
     await seed({ id: 10, tz: 'Pacific/Apia', pushHour: 9, lastPushOn: '2026-11-10' });
     // Апиа UTC+13: 2026-11-10 20:00 UTC = 2026-11-11 09:00 местного.
     const claimed = await claimDue(t.db, at('2026-11-10T20:00:00Z'));
-    expect(claimed).toEqual([{ userId: 10, localDate: '2026-11-11' }]);
+    expect(claimed).toEqual([{ userId: 10, localDate: '2026-11-11', tz: 'Pacific/Apia' }]);
   });
 
   it('не выбирает: выключены, без онбординга, заблокировали, удалились, сегодня уже был', async () => {
@@ -226,7 +239,10 @@ describe('рассылка', () => {
     expect(calls).toEqual([
       {
         userId: 10,
-        text: PUSH_TEMPLATES[pickTemplate(10, '2026-11-11')],
+        text: fill(
+          PUSH_TEMPLATES[pickTemplate(10, '2026-11-11')]!,
+          pushVars(buildAlmanac('2026-11-11', { tz: 'Pacific/Apia' })),
+        ),
         startParam: 'push_20261111',
       },
     ]);
@@ -325,7 +341,6 @@ describe('рассылка', () => {
 describe('шаблоны и выключение', () => {
   it('шаблон детерминирован и не повторяется два дня подряд', () => {
     expect(PUSH_TEMPLATES.length).toBeGreaterThanOrEqual(8);
-    expect(PUSH_TEMPLATES.length).toBeLessThanOrEqual(10);
     expect(pickTemplate(42, '2026-11-10')).toBe(pickTemplate(42, '2026-11-10'));
     for (const id of [1, 42, 777_000_001]) {
       const days = ['2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02'].map((d) =>
@@ -342,5 +357,121 @@ describe('шаблоны и выключение', () => {
     await patchUser(t.db, 1, { push_enabled: true });
     const [u] = await t.db.select().from(users);
     expect(u).toMatchObject({ pushEnabled: true, blockedAt: null });
+  });
+
+  it('тексты: дата, день недели и луна; без эмодзи, без названия карты, не длиннее 200 знаков', () => {
+    const emoji = /\p{Extended_Pictographic}/u;
+    let date = '2026-11-01';
+    for (let i = 0; i < 60; i++) {
+      const a = buildAlmanac(date);
+      for (const id of [1, 2, 3, 4, 5, 6, 7]) {
+        const { text } = pushMessage(id, a);
+        expect(text).not.toMatch(emoji);
+        expect(text.length).toBeLessThanOrEqual(200);
+        expect(text).not.toContain('!');
+        expect(text).not.toMatch(/\{|\}/);
+        expect(text).not.toMatch(/Шут|Маг|Жрица|Императ|Башня|Звезда|Колесо|реферал|бонус/);
+      }
+      date = nextDay(date);
+    }
+    for (const s of [PUSH_BUTTON, PUSH_STOPPED]) expect(s).not.toMatch(emoji);
+  });
+
+  it('воскресенье и события неба идут своими шаблонами, событие важнее воскресенья', () => {
+    // 22.11.2026 воскресенье, 24.11 полнолуние в Близнецах, 09.12 новолуние в Стрельце.
+    const msk = (d: string) => buildAlmanac(d, { tz: 'Europe/Moscow' });
+    const sunday = pushMessage(1, msk('2026-11-22'));
+    expect(sunday.template).toBeGreaterThanOrEqual(PUSH_TEMPLATE_SUNDAY);
+    expect(sunday.template).toBeLessThan(PUSH_TEMPLATE_NEW_MOON);
+    expect(sunday.text).toMatch(/Воскресенье|Красный день/);
+    const full = pushMessage(1, msk('2026-11-24'));
+    expect(full.template).toBe(PUSH_TEMPLATE_FULL_MOON);
+    expect(full.text).toContain('Сегодня полнолуние в Близнецах');
+    const moon = pushMessage(1, msk('2026-12-09'));
+    expect(moon.template).toBe(PUSH_TEMPLATE_NEW_MOON);
+    expect(moon.text).toContain('новолуние в Стрельце');
+    expect(pushMessage(1, msk('2026-11-17')).template).toBe(pickTemplate(1, '2026-11-17'));
+    expect(() => fill('{nope}', {})).toThrow();
+  });
+});
+
+const nextDay = (date: string) =>
+  new Date(Date.parse(`${date}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+
+describe('адаптивная частота', () => {
+  /** 09:05 по Москве в указанный день. */
+  const morning = (date: string) => at(`${date}T06:05:00Z`);
+  const user = async () => (await t.db.select().from(users).where(eq(users.id, 1)))[0]!;
+
+  it('три листка подряд без захода: тихий режим, дальше только красные дни', async () => {
+    await seed({ id: 1, tz: 'Europe/Moscow', pushHour: 9 });
+    const { api, calls } = fakeApi();
+    // Вторник, среда, четверг: 17–19 ноября 2026.
+    for (const d of ['2026-11-17', '2026-11-18']) await runPush(deps(api), morning(d));
+    expect(await user()).toMatchObject({ pushMode: 'daily', pushMissed: 2 });
+    await runPush(deps(api), morning('2026-11-19'));
+    expect(await user()).toMatchObject({ pushMode: 'quiet', pushMissed: 0 });
+    expect(calls).toHaveLength(3);
+
+    // Пятница и суббота молчим, в воскресенье листок приходит.
+    for (const d of ['2026-11-20', '2026-11-21']) await runPush(deps(api), morning(d));
+    expect(calls).toHaveLength(3);
+    await runPush(deps(api), morning('2026-11-22'));
+    expect(calls).toHaveLength(4);
+    expect(calls.at(-1)?.text).toMatch(/Воскресенье|Красный день/);
+    // Понедельник молчим, во вторник полнолуние: событие неба тоже красный день.
+    await runPush(deps(api), morning('2026-11-23'));
+    expect(calls).toHaveLength(4);
+    expect(
+      eventMomentsAround(morning('2026-11-24')).map((d) => d.toISOString().slice(0, 13)),
+    ).toEqual(['2026-11-24T14']);
+    await runPush(deps(api), morning('2026-11-24'));
+    expect(calls).toHaveLength(5);
+    expect(await user()).toMatchObject({ pushMode: 'quiet', pushMissed: 2 });
+
+    const modes = (
+      await t.db.select().from(events).where(eq(events.name, 'push_mode_changed'))
+    ).map((e) => e.props);
+    expect(modes).toEqual([{ mode: 'quiet' }]);
+  });
+
+  it('четыре пуша тихого режима без захода: нетранзакционные выключаются', async () => {
+    await seed({ id: 1, tz: 'Europe/Moscow', pushHour: 9, pushMode: 'quiet', pushMissed: 3 });
+    const { api, calls } = fakeApi();
+    await runPush(deps(api), morning('2026-11-22'));
+    expect(calls).toHaveLength(1);
+    expect(await user()).toMatchObject({ pushMode: 'off', pushMissed: 0, pushEnabled: true });
+    // Дальше тишина даже в красные дни.
+    await runPush(deps(api), morning('2026-11-24'));
+    await runPush(deps(api), morning('2026-11-29'));
+    expect(calls).toHaveLength(1);
+    expect(await countDue(t.db, morning('2026-11-29'))).toBe(0);
+  });
+
+  it('любой заход возвращает ежедневный режим и обнуляет счётчик', async () => {
+    await seed({ id: 1, tz: 'Europe/Moscow', pushHour: 9, pushMode: 'off', pushMissed: 0 });
+    await markVisit(t.db, await user());
+    expect(await user()).toMatchObject({ pushMode: 'daily', pushMissed: 0 });
+    const changed = await t.db.select().from(events).where(eq(events.name, 'push_mode_changed'));
+    expect(changed.map((e) => e.props)).toEqual([{ mode: 'daily' }]);
+
+    await t.db.update(users).set({ pushMissed: 2 }).where(eq(users.id, 1));
+    await markVisit(t.db, await user());
+    expect(await user()).toMatchObject({ pushMode: 'daily', pushMissed: 0 });
+    // Режим не менялся: второго события нет.
+    expect(
+      await t.db.select().from(events).where(eq(events.name, 'push_mode_changed')),
+    ).toHaveLength(1);
+
+    const { api, calls } = fakeApi();
+    await runPush(deps(api), morning('2026-11-17'));
+    expect(calls).toHaveLength(1);
+  });
+
+  it('заблокировавшая бота не считается пропустившей: пуши выключены, режим прежний', async () => {
+    await seed({ id: 1, tz: 'Europe/Moscow', pushHour: 9, pushMissed: 2 });
+    const { api } = fakeApi(() => ({ ok: false, reason: 'blocked' }));
+    await runPush(deps(api), morning('2026-11-17'));
+    expect(await user()).toMatchObject({ pushEnabled: false, pushMode: 'daily', pushMissed: 2 });
   });
 });

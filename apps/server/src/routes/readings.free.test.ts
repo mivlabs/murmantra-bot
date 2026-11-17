@@ -19,17 +19,28 @@ import {
 } from '../test/readings-harness';
 
 describe('POST /api/readings: бесплатное', () => {
-  it('да/нет: первый за сутки бесплатный, второй требует кредит', async () => {
+  it('да/нет: один бесплатный за сутки, повтор не продаётся (429 с приглашением глубже)', async () => {
     const first = await post('/api/readings', { kind: 'yesno', idempotency_key: 'yesno-free-1' });
     expect(first.status).toBe(201);
     const r = await readingOf(first);
     expect(r.source).toBe('free');
+    // Повтор того же намерения отдаёт тот же reading.
+    const again = await post('/api/readings', { kind: 'yesno', idempotency_key: 'yesno-free-1' });
+    expect(again.status).toBe(200);
     const second = await post('/api/readings', { kind: 'yesno', idempotency_key: 'yesno-free-2' });
-    expect(second.status).toBe(402);
-    expect(((await second.json()) as { sku: string }).sku).toBe('yesno_extra');
-    await grantCredits('yesno', 1);
+    expect(second.status).toBe(429);
+    const body = (await second.json()) as {
+      error: { code: string; message: string };
+      sku?: string;
+    };
+    expect(body.error.code).toBe('limit_reached');
+    expect(body.error.message).toContain('три карты');
+    expect(body.sku).toBeUndefined();
+    // Кредиты других видов «да/нет» не открывают: платного повтора нет.
+    await grantCredits('tarot3', 1);
     const third = await post('/api/readings', { kind: 'yesno', idempotency_key: 'yesno-free-3' });
-    expect((await readingOf(third)).source).toBe('credit');
+    expect(third.status).toBe(429);
+    expect(await getBalance(t.db, USER, 'tarot3')).toBe(1);
     await services.runner.idle();
     const done = await readingOf(await get(`/api/readings/${r.id}`));
     expect(done.status).toBe('done');

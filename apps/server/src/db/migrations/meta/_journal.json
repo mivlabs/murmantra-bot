@@ -43,6 +43,13 @@
       "when": 1794324187359,
       "tag": "0005_compat_pairs_link_unique",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1794883385032,
+      "tag": "0006_push_mode",
+      "breakpoints": true
     }
   ]
 }
