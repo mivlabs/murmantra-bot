@@ -6,3 +6,4 @@ export * from './matrix';
 export * from './catalog';
 export * from './astro';
 export * from './horary';
+export * from './almanac';
