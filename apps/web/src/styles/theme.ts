@@ -9,7 +9,7 @@ export const palette = {
   grey: '#5C554C',
   blue: '#2B43D3',
   red: '#D8432B',
-  redText: '#B5321D',
+  redText: '#C23A24',
   press: '#3A332C',
   off: '#DDD6C9',
   offText: '#8F887C',
