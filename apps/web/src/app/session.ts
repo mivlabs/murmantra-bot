@@ -21,17 +21,20 @@ export function useSession() {
  * `compat_pair_id`, если она пришла по ссылке совместимости).
  */
 export type SessionMe = Me &
-  Partial<Pick<AuthResponse, 'start'>> &
-  Partial<Pick<OnboardingResponse, 'compat_pair_id'>>;
+  Partial<Pick<AuthResponse, 'start' | 'gift_from'>> &
+  Partial<Pick<OnboardingResponse, 'compat_pair_id' | 'welcome_gift'>>;
 
-/** Заменить профиль в кэше (ответ онбординга, PATCH /me). Итог `start` из `/auth` не теряем. */
+/** Заменить профиль в кэше (ответ онбординга, PATCH /me). `start` и `gift_from` из `/auth` не теряем. */
 export function useSetSession() {
   const qc = useQueryClient();
   return useCallback(
     (me: SessionMe) =>
-      qc.setQueryData<SessionMe>(SESSION_KEY, (prev) =>
-        prev?.start && !me.start ? { ...me, start: prev.start } : me,
-      ),
+      qc.setQueryData<SessionMe>(SESSION_KEY, (prev) => ({
+        ...me,
+        ...(prev?.start && !me.start ? { start: prev.start } : {}),
+        // Кто подарил расклад: показываем на главной после подписи календаря.
+        ...(prev?.gift_from && !me.gift_from ? { gift_from: prev.gift_from } : {}),
+      })),
     [qc],
   );
 }

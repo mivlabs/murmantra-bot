@@ -1,12 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { dayLabel, greeting, historyDate, msUntilNextDay, zonedParts } from './day';
+import { dateLabel, dayLabel, greeting, historyDate, msUntilNextDay, zonedParts } from './day';
 
 describe('greeting', () => {
-  it('по времени суток и с именем строчными', () => {
-    expect(greeting(3)).toBe('доброй ночи');
-    expect(greeting(9, 'Маша')).toBe('доброе утро, маша');
-    expect(greeting(12, ' ')).toBe('добрый день');
-    expect(greeting(23, 'Аня')).toBe('добрый вечер, аня');
+  it('по времени суток, с именем и без', () => {
+    expect(greeting(3)).toBe('Доброй ночи');
+    expect(greeting(9, 'Маша')).toBe('Доброе утро, Маша');
+    expect(greeting(12, ' ')).toBe('Добрый день');
+    expect(greeting(23, 'Аня')).toBe('Добрый вечер, Аня');
+  });
+});
+
+describe('dateLabel', () => {
+  it('число и месяц в родительном падеже', () => {
+    expect(dateLabel('2026-11-17')).toBe('17 ноября');
+    expect(dateLabel('2027-01-01')).toBe('1 января');
+    expect(dateLabel('вчера')).toBe('');
   });
 });
 

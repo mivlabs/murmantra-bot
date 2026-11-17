@@ -15,10 +15,9 @@ import {
   swipeBehavior,
   viewport,
 } from '@telegram-apps/sdk-react';
-import { CHROME, type Veil } from '../styles/theme';
+import { CHROME } from '../styles/theme';
 
 let inTelegram = false;
-let currentVeil: Veil | null = null;
 
 /** true, если приложение открыто внутри Telegram и SDK инициализирован. */
 export function isTelegram(): boolean {
@@ -43,7 +42,7 @@ export function initTelegram(): boolean {
   // Вертикальный свайп сворачивает приложение: мешает шторкам и прокрутке.
   swipeBehavior.disableVertical.ifAvailable();
   miniApp.mountSync.ifAvailable();
-  applyChrome('dim');
+  applyChrome();
 
   // expand не требует смонтированного viewport: не ждём ответа клиента на запросы safe area.
   viewport.expand.ifAvailable();
@@ -59,16 +58,14 @@ export function initTelegram(): boolean {
 }
 
 /**
- * Красит шапку, фон и нижнюю панель Telegram в цвет нашего фона. Приложение всегда в своей теме:
+ * Красит шапку, фон и нижнюю панель Telegram в цвет бумаги. Приложение всегда в своей теме:
  * тему Telegram (светлую или тёмную) не читаем и не применяем.
  */
-export function applyChrome(veil: Veil): void {
-  if (!inTelegram || currentVeil === veil) return;
-  currentVeil = veil;
-  const c = CHROME[veil];
-  miniApp.setHeaderColor.ifAvailable(c.header as `#${string}`);
-  miniApp.setBackgroundColor.ifAvailable(c.background as `#${string}`);
-  miniApp.setBottomBarColor.ifAvailable(c.bottomBar as `#${string}`);
+export function applyChrome(): void {
+  if (!inTelegram) return;
+  miniApp.setHeaderColor.ifAvailable(CHROME.header);
+  miniApp.setBackgroundColor.ifAvailable(CHROME.background);
+  miniApp.setBottomBarColor.ifAvailable(CHROME.bottomBar);
 }
 
 /** Сырой initData для заголовка `Authorization: tma …`. Вне Telegram undefined. */

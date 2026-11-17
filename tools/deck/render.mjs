@@ -49,7 +49,16 @@ export const CARD_IDS = {
   'strength-m': 'matrix-11-strength',
   'fool-m': 'matrix-22-fool',
 };
-const STAMPS = { 'ic-yesno': 'yesno', 'ic-pair': 'pair', 'ic-matrix': 'matrix', 'ic-portrait': 'portrait' };
+const STAMPS = {
+  'ic-yesno': 'yesno',
+  'ic-pair': 'pair',
+  'ic-matrix': 'matrix',
+  'ic-portrait': 'portrait',
+  'ic-week': 'week',
+  'ic-year': 'year',
+  'ic-cards': 'cards',
+  'ic-stars': 'stars',
+};
 const PAPER = '#F2EDE3';
 /** Карта в генераторе 400×600, штамп 100×100. */
 const CARD_SCALE = 1.5;

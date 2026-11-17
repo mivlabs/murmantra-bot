@@ -14,20 +14,12 @@ import {
 } from '../lib/horary';
 import { cx } from '../lib/cx';
 
-/** Цвета колеса из концепта v6 (экран хорара): светлые линии и глифы поверх синей вуали. */
-const GOLD = '#E3C27A';
-const CREAM = '#FBF6EC';
-const PLANET_COLORS: Record<PlanetId, string> = {
-  sun: '#F2CF74',
-  moon: '#FBF6EC',
-  mercury: '#B4D493',
-  venus: '#F0B6C4',
-  mars: '#F0B6C4',
-  jupiter: '#A6CDE6',
-  saturn: '#C9BCEB',
-};
-const MAIN_ASPECT = '#B4D493';
-const OTHER_ASPECT = '#F0B6C4';
+/** Колесо печатается чернилами на бумаге; кобальтом отмечены сигнификаторы и главный аспект. */
+const INK = '#17130F';
+const PAPER = '#F2EDE3';
+const FIELD = '#FBF8F1';
+const BLUE = '#2B43D3';
+const HAIR = 'rgba(23,19,15,0.35)';
 
 // Радиусы в единицах viewBox (-112..112).
 const R_OUTER = 106;
@@ -42,6 +34,7 @@ const PLANET_MIN_GAP = 19.5;
 
 const SYMBOL_FONT = '"Noto Sans Symbols 2","Segoe UI Symbol","DejaVu Sans",sans-serif';
 const VS15 = '︎';
+const NUM_FONT = "'Libre Franklin', 'Helvetica Neue', Arial, sans-serif";
 
 export interface ChartWheelProps {
   chart: StreamChart;
@@ -51,7 +44,7 @@ export interface ChartWheelProps {
 }
 
 /**
- * Хорарная карта (концепт v6, `#s-horary`): круг 12 знаков, куспиды домов по Региомонтану,
+ * Карта неба на минуту вопроса: круг 12 знаков, куспиды домов по Региомонтану,
  * планеты септенера по долготам, оси ASC/MC, сходящиеся аспекты сигнификаторов (главный
  * подсвечен). ASC слева, знаки против часовой. Глифы в соединении разводятся по кругу, а
  * засечка на кольце знаков показывает настоящую долготу. Анимация: знаки → дома → планеты
@@ -74,27 +67,18 @@ export function ChartWheel({ chart, instant = false, className }: ChartWheelProp
       aria-label={ariaLabel(chart)}
       className={cx(
         'pointer-events-none mx-auto block aspect-square w-full max-w-[420px] overflow-visible',
-        'drop-shadow-[0_0_6px_#E3C27A88]',
         className,
       )}
       style={{ fontFamily: SYMBOL_FONT }}
     >
-      <defs>
-        <radialGradient id="wheel-bg">
-          <stop offset="0" stopColor={CREAM} stopOpacity=".16" />
-          <stop offset=".6" stopColor="#243246" stopOpacity=".25" />
-          <stop offset="1" stopColor="#243246" stopOpacity=".45" />
-        </radialGradient>
-      </defs>
-
       {/* 1. Знаки */}
       <m.g
         initial={from({ opacity: 0, scale: 0.85, rotate: -20 })}
         animate={{ opacity: 1, scale: 1, rotate: 0 }}
         transition={t(0)}
       >
-        <circle r={R_OUTER} fill="url(#wheel-bg)" stroke={GOLD} strokeWidth={1.8} />
-        <circle r={R_SIGNS_IN} fill="none" stroke={GOLD} strokeWidth={1} strokeDasharray="3 3" />
+        <circle r={R_OUTER} fill="none" stroke={INK} strokeWidth={1.8} />
+        <circle r={R_SIGNS_IN} fill="none" stroke={INK} strokeWidth={0.9} />
         {geo.signs.map((s) => (
           <g key={s.i}>
             <line
@@ -102,9 +86,9 @@ export function ChartWheel({ chart, instant = false, className }: ChartWheelProp
               y1={s.line[0].y}
               x2={s.line[1].x}
               y2={s.line[1].y}
-              stroke={`${GOLD}55`}
+              stroke={HAIR}
             />
-            <text x={s.glyph.x} y={s.glyph.y + 4} textAnchor="middle" fontSize={12} fill={CREAM}>
+            <text x={s.glyph.x} y={s.glyph.y + 4} textAnchor="middle" fontSize={12} fill={INK}>
               {SIGN_GLYPHS[s.i]}
               {VS15}
             </text>
@@ -114,7 +98,7 @@ export function ChartWheel({ chart, instant = false, className }: ChartWheelProp
 
       {/* 2. Дома и оси */}
       <m.g initial={from({ opacity: 0 })} animate={{ opacity: 1 }} transition={t(still ? 0 : 0.7)}>
-        <circle r={R_INNER} fill="#F0B6C4" fillOpacity={0.18} stroke={GOLD} strokeWidth={1} />
+        <circle r={R_INNER} fill={FIELD} stroke={INK} strokeWidth={0.9} />
         {geo.houses.map((h) => (
           <g key={h.n}>
             <line
@@ -122,16 +106,16 @@ export function ChartWheel({ chart, instant = false, className }: ChartWheelProp
               y1={h.line[0].y}
               x2={h.line[1].x}
               y2={h.line[1].y}
-              stroke={h.angular ? GOLD : `${GOLD}66`}
-              strokeWidth={h.angular ? 1.4 : 0.7}
+              stroke={h.angular ? INK : HAIR}
+              strokeWidth={h.angular ? 1.3 : 0.7}
             />
             <text
               x={h.num.x}
               y={h.num.y + 2.6}
               textAnchor="middle"
               fontSize={7.5}
-              fill={h.n === chart.significators.quesited_house ? GOLD : `${CREAM}B0`}
-              fontFamily="IBM Plex Mono, monospace"
+              fill={h.n === chart.significators.quesited_house ? BLUE : INK}
+              fontFamily={NUM_FONT}
               fontWeight={h.n === chart.significators.quesited_house ? 700 : 500}
             >
               {h.n}
@@ -145,8 +129,8 @@ export function ChartWheel({ chart, instant = false, className }: ChartWheelProp
             y={a.at.y + 2.2}
             textAnchor="middle"
             fontSize={6}
-            fill={GOLD}
-            fontFamily="IBM Plex Mono, monospace"
+            fill={INK}
+            fontFamily={NUM_FONT}
             fontWeight={600}
             letterSpacing=".06em"
           >
@@ -164,10 +148,10 @@ export function ChartWheel({ chart, instant = false, className }: ChartWheelProp
             y1={l.from.y}
             x2={l.to.x}
             y2={l.to.y}
-            stroke={l.main ? MAIN_ASPECT : OTHER_ASPECT}
-            strokeWidth={l.main ? 2 : 1.2}
-            strokeDasharray={l.main ? '4 3' : '2 3'}
-            strokeOpacity={l.main ? 1 : 0.75}
+            stroke={l.main ? BLUE : INK}
+            strokeWidth={l.main ? 1.8 : 0.9}
+            strokeDasharray={l.main ? undefined : '2 3'}
+            strokeOpacity={l.main ? 1 : 0.6}
             data-main={l.main || undefined}
           />
         ))}
@@ -180,7 +164,7 @@ export function ChartWheel({ chart, instant = false, className }: ChartWheelProp
             y1={p.tick[0].y}
             x2={p.tick[1].x}
             y2={p.tick[1].y}
-            stroke={PLANET_COLORS[p.id]}
+            stroke={sigs.has(p.id) ? BLUE : INK}
             strokeWidth={1.2}
             initial={from({ opacity: 0 })}
             animate={{ opacity: 1 }}
@@ -200,18 +184,22 @@ export function ChartWheel({ chart, instant = false, className }: ChartWheelProp
               <circle
                 r={PLANET_DOT + 3}
                 fill="none"
-                stroke={GOLD}
-                strokeWidth={0.8}
-                strokeOpacity={0.9}
+                stroke={BLUE}
+                strokeWidth={0.9}
               />
             )}
             <circle
               r={PLANET_DOT}
-              fill="#1E2A3ADD"
-              stroke={PLANET_COLORS[p.id]}
-              strokeWidth={1.6}
+              fill={PAPER}
+              stroke={sigs.has(p.id) ? BLUE : INK}
+              strokeWidth={1.4}
             />
-            <text y={4} textAnchor="middle" fontSize={11.5} fill={PLANET_COLORS[p.id]}>
+            <text
+              y={4}
+              textAnchor="middle"
+              fontSize={11.5}
+              fill={sigs.has(p.id) ? BLUE : INK}
+            >
               {PLANET_GLYPHS[p.id]}
               {VS15}
             </text>
@@ -220,8 +208,8 @@ export function ChartWheel({ chart, instant = false, className }: ChartWheelProp
                 x={8.5}
                 y={-6}
                 fontSize={5.5}
-                fill={CREAM}
-                fontFamily="IBM Plex Mono, monospace"
+                fill={INK}
+                fontFamily={NUM_FONT}
               >
                 R
               </text>

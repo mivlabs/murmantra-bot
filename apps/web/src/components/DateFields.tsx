@@ -1,4 +1,5 @@
-import { useRef, type ClipboardEvent, type FocusEvent, type KeyboardEvent } from 'react';
+import { Fragment, useRef, type ClipboardEvent, type FocusEvent, type KeyboardEvent } from 'react';
+import { cx } from '../lib/cx';
 import { digitsOnly, parsePastedDate, type DateParts } from '../lib/birthDate';
 
 export interface DateFieldsProps {
@@ -16,7 +17,7 @@ export interface DateFieldsProps {
 type Part = keyof DateParts;
 const ORDER: readonly Part[] = ['day', 'month', 'year'];
 const MAX: Record<Part, number> = { day: 2, month: 2, year: 4 };
-const PLACEHOLDER: Record<Part, string> = { day: 'ДД', month: 'ММ', year: 'ГГГГ' };
+const PLACEHOLDER: Record<Part, string> = { day: '14', month: '03', year: '2001' };
 const LABEL: Record<Part, string> = { day: 'День', month: 'Месяц', year: 'Год' };
 const AUTOCOMPLETE: Record<Part, string> = {
   day: 'bday-day',
@@ -88,32 +89,51 @@ export function DateFields({
   };
 
   return (
-    <div role="group" aria-labelledby={labelledBy} className="grid grid-cols-[1fr_1fr_1.6fr] gap-2">
-      {ORDER.map((part, i) => (
-        <input
-          key={part}
-          ref={(el) => {
-            refs.current[part] = el;
-          }}
-          id={i === 0 ? id : `${id}-${part}`}
-          className="field-input text-center tracking-[0.06em]"
-          type="text"
-          inputMode="numeric"
-          pattern="[0-9]*"
-          autoComplete={AUTOCOMPLETE[part]}
-          enterKeyHint={part === 'year' ? 'done' : 'next'}
-          placeholder={PLACEHOLDER[part]}
-          aria-label={LABEL[part]}
-          aria-invalid={invalid || undefined}
-          aria-describedby={describedBy}
-          maxLength={MAX[part]}
-          value={value[part]}
-          onChange={(e) => set(part, e.target.value)}
-          onKeyDown={onKeyDown(part)}
-          onPaste={onPaste}
-          onBlur={onBlur(part)}
-        />
-      ))}
+    <div role="group" aria-labelledby={labelledBy}>
+      <div className="flex items-end gap-2">
+        {ORDER.map((part, i) => (
+          <Fragment key={part}>
+            {i > 0 && (
+              <span aria-hidden className="pb-2 font-serif text-[32px] leading-9 font-bold">
+                .
+              </span>
+            )}
+            <input
+              ref={(el) => {
+                refs.current[part] = el;
+              }}
+              id={i === 0 ? id : `${id}-${part}`}
+              className={cx(
+                'block h-[54px] rounded-none border-0 border-b-[1.5px] bg-transparent p-0 text-center font-serif text-[40px] font-bold text-ink outline-none placeholder:font-normal placeholder:not-italic placeholder:opacity-35',
+                invalid ? 'border-red' : 'border-ink',
+                part === 'year' ? 'w-[104px]' : 'w-14',
+              )}
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              autoComplete={AUTOCOMPLETE[part]}
+              enterKeyHint={part === 'year' ? 'done' : 'next'}
+              placeholder={PLACEHOLDER[part]}
+              aria-label={LABEL[part]}
+              aria-invalid={invalid || undefined}
+              aria-describedby={describedBy}
+              maxLength={MAX[part]}
+              value={value[part]}
+              onChange={(e) => set(part, e.target.value)}
+              onKeyDown={onKeyDown(part)}
+              onPaste={onPaste}
+              onBlur={onBlur(part)}
+            />
+          </Fragment>
+        ))}
+      </div>
+      <div aria-hidden className="note mt-[5px] flex gap-2">
+        <span className="w-14 text-center">день</span>
+        <span className="w-[9px]" />
+        <span className="w-14 text-center">месяц</span>
+        <span className="w-[9px]" />
+        <span className="w-[104px] text-center">год</span>
+      </div>
     </div>
   );
 }

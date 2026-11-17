@@ -1,115 +1,74 @@
 import { getCard, getCardArt } from '@ezokot/core/browser';
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { cx } from '../lib/cx';
 import { toRoman } from '../lib/roman';
 
 export interface CardArtProps {
+  /** id карты колоды (`major-17-star`) или `back` для рубашки. */
   cardId: string;
   reversed?: boolean;
-  /** Подпись под артом: римская цифра и название, как на лицевой стороне в концепте. */
-  caption?: boolean;
-  /** Только для /dev/kit: показать плейсхолдер даже при наличии арта. */
-  forcePlaceholder?: boolean;
+  /** Свой файл арта вместо манифеста (арканы матрицы с другой нумерацией). */
+  src?: string;
+  /** Подпись для скринридера; по умолчанию название карты. Пустая строка: декор. */
+  alt?: string;
   className?: string;
+  style?: CSSProperties;
 }
 
-function cardInfo(cardId: string): { name: string; roman: string } {
+export const CARD_BACK = '/assets/arcana/back.webp';
+
+/** Название и римская цифра карты; незнакомый id → пустые строки. */
+export function cardInfo(cardId: string): { name: string; roman: string; keywords: string[] } {
   try {
     const card = getCard(cardId);
-    return { name: card.name_ru, roman: card.arcana === 'major' ? toRoman(card.rank) : '' };
+    return {
+      name: card.name_ru,
+      roman: card.arcana === 'major' ? toRoman(card.rank) : '',
+      keywords: [...card.keywords_ru],
+    };
   } catch {
-    return { name: '', roman: '' };
+    return { name: '', roman: '', keywords: [] };
   }
 }
 
 /**
- * Арт карты по манифесту `@ezokot/core` (`/assets/arcana/<cardId>.webp`). Файл грузим всегда:
- * появился → картинка, нет или не загрузился → плейсхолдер в стиле бренда. Так новые арты
- * подкладываются в `public/assets/arcana/` без правок кода.
+ * Карта колоды: линогравюра на прозрачном фоне (видна бумага листка), 2:3. Перевёрнутая карта
+ * рисуется вверх ногами. Файл не загрузился: рамка с номером и названием, раскладка не прыгает.
  */
-export function CardArt({
-  cardId,
-  reversed = false,
-  caption = false,
-  forcePlaceholder = false,
-  className,
-}: CardArtProps) {
-  const art = getCardArt(cardId);
-  const { name, roman } = cardInfo(cardId);
-  const [state, setState] = useState<'loading' | 'ok' | 'failed'>('loading');
-  const showImage = !!art && !forcePlaceholder && state !== 'failed';
-  const label = `${name || 'Карта'}${reversed ? ', перевёрнутая' : ''}`;
+export function CardArt({ cardId, reversed = false, src, alt, className, style }: CardArtProps) {
+  const path = src ?? (cardId === 'back' ? CARD_BACK : getCardArt(cardId)?.path);
+  const { name, roman } = cardId === 'back' ? { name: 'Рубашка', roman: '' } : cardInfo(cardId);
+  const [failed, setFailed] = useState(false);
+  const label = alt ?? `Карта «${name}»${reversed ? ', перевёрнутая' : ''}`;
 
-  return (
-    <figure
-      role="img"
-      aria-label={label}
-      className={cx(
-        'relative m-0 flex aspect-[2/3] flex-col [container-type:inline-size] overflow-hidden rounded-[10px] border border-gold bg-paper-2 shadow-card-art',
-        className,
-      )}
-    >
-      <div className="relative min-h-0 flex-1">
-        {(!showImage || state !== 'ok') && (
-          <Placeholder name={caption ? '' : name} roman={caption ? '' : roman} />
+  if (!path || failed) {
+    return (
+      <div
+        role={label ? 'img' : undefined}
+        aria-label={label || undefined}
+        aria-hidden={label ? undefined : true}
+        className={cx(
+          'flex aspect-[2/3] flex-col items-center justify-center gap-1 border border-ink bg-field p-2 text-center',
+          className,
         )}
-        {showImage && (
-          <img
-            src={art.path}
-            alt=""
-            decoding="async"
-            draggable={false}
-            onLoad={() => setState('ok')}
-            onError={() => setState('failed')}
-            className={cx(
-              'absolute inset-0 size-full object-cover transition-opacity duration-500 select-none',
-              state === 'ok' ? 'opacity-100' : 'opacity-0',
-              reversed && 'rotate-180',
-            )}
-          />
-        )}
+        style={style}
+      >
+        <span className="label">{roman}</span>
+        <span className="font-serif text-[15px] leading-[18px]">{name}</span>
       </div>
-      {caption && (
-        <figcaption className="border-t border-line px-1 pt-[5px] pb-1.5 text-center">
-          <div className="font-mono text-[9px] font-semibold tracking-[0.12em] text-ink-soft">
-            {roman}
-          </div>
-          <div className="font-display text-[15px] leading-none font-bold text-ink italic">
-            {name}
-            {reversed && ' ↺'}
-          </div>
-        </figcaption>
-      )}
-    </figure>
-  );
-}
-
-/** Нет арта: бумага с полутоном, тонкая аура, римская цифра и название (если нет подписи снизу). */
-function Placeholder({ name, roman }: { name: string; roman: string }) {
+    );
+  }
   return (
-    <div
-      aria-hidden
-      className="absolute inset-0 flex flex-col items-center justify-between px-2 py-[10%] text-center"
-      style={{
-        backgroundImage:
-          'radial-gradient(#A8823F40 1px, transparent 1.3px), radial-gradient(circle, #FFFFFF, #F3EDE3 75%)',
-        backgroundSize: '9px 9px, 100% 100%',
-      }}
-    >
-      <div className="font-mono text-[11px] font-semibold tracking-[0.14em] text-gold-text">
-        {roman}
-      </div>
-      <div className="relative grid aspect-square w-[62%] place-items-center">
-        <div className="absolute inset-0 rounded-full border border-gold/60" />
-        <div className="absolute inset-[16%] rounded-full border border-gold/40" />
-        <div className="absolute inset-[32%] rounded-full bg-[radial-gradient(circle,#F6D9DF,transparent_70%)]" />
-        <span className="relative font-display text-[28px] font-bold text-gold italic [text-shadow:0_0_14px_#A8823F]">
-          ✦
-        </span>
-      </div>
-      <div className="font-display text-[clamp(14px,9cqw,24px)] leading-none font-bold text-ink italic">
-        {name}
-      </div>
-    </div>
+    <img
+      src={path}
+      alt={label}
+      width={600}
+      height={900}
+      decoding="async"
+      draggable={false}
+      onError={() => setFailed(true)}
+      className={cx('block aspect-[2/3] h-auto select-none', reversed && 'rotate-180', className)}
+      style={style}
+    />
   );
 }

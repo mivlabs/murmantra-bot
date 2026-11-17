@@ -4,6 +4,8 @@
  * и как подписать дату.
  */
 
+import { fill, S } from './text';
+
 const MONTHS = [
   'января',
   'февраля',
@@ -78,18 +80,25 @@ export function msUntilNextDay(now: Date, tz?: string, slackMs = 5_000): number 
   return Math.max(1_000, 86_400_000 - passed) + slackMs;
 }
 
-/** Приветствие по времени суток, как в концепте: «доброе утро, маша». */
+/** Приветствие по времени суток: «Доброе утро, Маша». Без имени просто «Доброе утро». */
 export function greeting(hour: number, name?: string | null): string {
-  const base =
+  const tpl =
     hour < 5
-      ? 'доброй ночи'
+      ? S.home.greeting_night
       : hour < 12
-        ? 'доброе утро'
+        ? S.home.greeting_morning
         : hour < 18
-          ? 'добрый день'
-          : 'добрый вечер';
-  const n = name?.trim().toLowerCase();
-  return n ? `${base}, ${n}` : base;
+          ? S.home.greeting_day
+          : S.home.greeting_evening;
+  const n = name?.trim();
+  return n ? fill(tpl, { name: n }) : tpl.replace(/,\s*\{name\}/, '');
+}
+
+/** «17 ноября» по ISO-дате листка (`YYYY-MM-DD`). Не дата → пустая строка. */
+export function dateLabel(iso: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+  if (!m) return '';
+  return `${Number(m[3])} ${MONTHS[Number(m[2]) - 1] ?? ''}`;
 }
 
 /** «10 ноября · вт». */

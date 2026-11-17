@@ -65,13 +65,13 @@ export function CitySheet({ open, onClose, onSaved, note }: CitySheetProps) {
         if (res.city) {
           haptic.select();
           setNear(res.city);
-        } else toast.show('Рядом не нашли город из справочника, найди свой поиском');
+        } else toast.show('Рядом не нашлось города из справочника. Найди свой поиском.');
       } else if (loc.status === 'denied') {
-        if (!openLocationSettings()) toast.show('Без доступа к геопозиции найди город поиском');
+        if (!openLocationSettings()) toast.show('Без доступа к геопозиции найди город поиском.');
       } else if (loc.status === 'unsupported') {
-        toast.show('Здесь геопозиция недоступна, найди город поиском');
+        toast.show('Здесь геопозиция недоступна. Найди город поиском.');
       } else {
-        toast.show('Не получилось определить, найди город поиском', 'error');
+        toast.show('Не получилось определить. Найди город поиском.', 'error');
       }
     } catch (err) {
       toast.show(toPortraitError(err).message, 'error');
@@ -102,66 +102,97 @@ export function CitySheet({ open, onClose, onSaved, note }: CitySheetProps) {
     <Sheet
       open={open}
       onClose={onClose}
-      caption="карта неба строится на твой город"
+      label="Карта неба строится на твой город"
       title="Где ты сейчас?"
+      sub={note ?? 'Запомним город, чтобы не спрашивать каждый раз. Сменить можно в настройках.'}
     >
-      <p className="m-0 text-center text-[13px] text-ink-soft">
-        {note ?? 'Запомним город, чтобы не спрашивать каждый раз. Сменить можно в настройках.'}
-      </p>
-      <label htmlFor={inputId} className="sr-only">
-        Город
-      </label>
-      <input
-        id={inputId}
-        className="field-input"
-        type="search"
-        inputMode="search"
-        autoComplete="off"
-        enterKeyHint="search"
-        placeholder="Начни писать: Москва, Питер…"
-        maxLength={64}
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-      />
-      <Button variant="secondary" loading={locating} onClick={() => void locate()}>
-        ⌖ Определить по геопозиции
-      </Button>
+      <div className="mt-4 flex h-14 shrink-0 items-center gap-2 rounded-[28px] border-[1.5px] border-ink bg-field py-[5px] pr-[5px] pl-5">
+        <label htmlFor={inputId} className="sr-only">
+          Город
+        </label>
+        <input
+          id={inputId}
+          className="min-w-0 flex-1 border-0 bg-transparent font-serif text-[18px] text-ink outline-none"
+          type="text"
+          inputMode="search"
+          autoComplete="off"
+          enterKeyHint="search"
+          placeholder="Начни писать: Москва, Питер…"
+          maxLength={64}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+        />
+        {text && (
+          <button
+            type="button"
+            aria-label="Очистить"
+            onClick={() => setText('')}
+            className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent"
+          >
+            <svg
+              aria-hidden
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+            >
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </button>
+        )}
+      </div>
       <ul
         aria-label="Найденные города"
         aria-busy={search.isFetching || undefined}
-        className="m-0 flex max-h-[38vh] list-none flex-col gap-1.5 overflow-y-auto p-0"
+        className="no-scrollbar m-0 mt-1 flex max-h-[34vh] list-none flex-col overflow-y-auto p-0"
       >
-        {list.map((c) => (
-          <li key={c.id}>
-            <button
-              type="button"
-              disabled={saving !== null}
-              onClick={() => void pick(c)}
-              className={cx(
-                'flex w-full cursor-pointer items-center justify-between gap-3 rounded-[14px] border border-line bg-[#FFFDF8] px-3.5 py-2.5 text-left text-ink',
-                c.id === near?.id && 'border-gold',
-              )}
-            >
-              <span className="min-w-0">
-                <span className="block truncate font-semibold">{c.name_ru}</span>
-                {citySubtitle(c) && (
-                  <span className="block truncate text-[12.5px] text-ink-soft">
-                    {citySubtitle(c)}
+        {list.map((c) => {
+          const right =
+            saving === c.id ? '···' : c.id === near?.id ? 'рядом с тобой' : citySubtitle(c);
+          return (
+            <li key={c.id}>
+              <button
+                type="button"
+                disabled={saving !== null}
+                onClick={() => void pick(c)}
+                className="flex h-[46px] w-full cursor-pointer items-baseline gap-2 border-0 border-b border-hair bg-transparent px-0 pt-3 pb-0 text-left text-ink"
+              >
+                <span className="font-serif text-[19px] leading-6 whitespace-nowrap">
+                  {c.name_ru}
+                </span>
+                <span aria-hidden className="leader" />
+                {right && (
+                  <span
+                    className={cx(
+                      'max-w-[55%] truncate font-serif text-[15px] leading-5 italic',
+                      c.id === near?.id ? 'text-blue' : 'text-grey',
+                    )}
+                  >
+                    {right}
                   </span>
                 )}
-              </span>
-              <span className="caps shrink-0 text-[10px] text-gold-text">
-                {saving === c.id ? '···' : c.id === near?.id ? 'рядом с тобой' : ''}
-              </span>
-            </button>
-          </li>
-        ))}
+              </button>
+            </li>
+          );
+        })}
         {q.length > 0 && search.isSuccess && list.length === 0 && (
-          <li className="py-2 text-center text-[13px] text-ink-soft">
-            Такого не нашли. Попробуй ближайший крупный город
-          </li>
+          <li className="small py-3">Такого не нашли. Попробуй ближайший крупный город.</li>
         )}
       </ul>
+      <Button
+        variant="secondary"
+        className="mt-[18px]"
+        loading={locating}
+        onClick={() => void locate()}
+      >
+        Определить по геопозиции
+      </Button>
+      <Button variant="text" onClick={onClose}>
+        Не сейчас
+      </Button>
     </Sheet>
   );
 }

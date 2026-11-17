@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { CHROME, GLASS, composite, contrast, hexToRgb, palette } from './theme';
+import { CHROME, SCRIM, composite, contrast, hexToRgb, palette } from './theme';
 
 const css = readFileSync(new URL('./tokens.css', import.meta.url), 'utf8').toLowerCase();
 const rgb = hexToRgb;
@@ -8,29 +8,35 @@ const rgb = hexToRgb;
 describe('tokens', () => {
   it('theme.ts и tokens.css не разъехались', () => {
     for (const hex of Object.values(palette)) expect(css).toContain(hex.toLowerCase());
-    expect(css).toContain(`rgb(${GLASS.rgb.join(' ')} / ${GLASS.alpha})`);
+  });
+  it('шапка Telegram в цвет бумаги', () => {
+    expect(new Set(Object.values(CHROME))).toEqual(new Set([palette.paper]));
   });
 });
 
-describe('контраст текста ≥ 4.5:1 при любой теме Telegram', () => {
-  // Худший случай для карточки: бумага 90 % поверх самой тёмной зоны (вуаль без арта).
-  const card = composite(GLASS.rgb, GLASS.alpha, rgb(palette.veil));
-
+describe('контраст текста ≥ 4.5:1', () => {
   it.each([
-    ['основной текст на карточке', palette.ink],
-    ['вторичный текст на карточке', palette.inkSoftText],
-    ['охристая подпись на карточке', palette.goldText],
-    ['розовая цена на карточке', palette.roseText],
-    ['лиловая цена на карточке', palette.lilacText],
-  ])('%s', (_, color) => expect(contrast(rgb(color), card)).toBeGreaterThanOrEqual(4.5));
+    ['чернила на бумаге', palette.ink, palette.paper],
+    ['серые чернила на бумаге', palette.grey, palette.paper],
+    ['серые чернила на поле', palette.grey, palette.field],
+    ['кобальт на бумаге', palette.blue, palette.paper],
+    ['кобальт на поле', palette.blue, palette.field],
+    ['текст ошибки на бумаге', palette.redText, palette.paper],
+    ['текст ошибки на поле', palette.redText, palette.field],
+    ['текст главной кнопки', palette.paper, palette.ink],
+    ['текст нажатой кнопки', palette.paper, palette.press],
+  ])('%s', (_, fg, bg) => expect(contrast(rgb(fg), rgb(bg))).toBeGreaterThanOrEqual(4.5));
 
-  it('текст главной кнопки', () =>
-    expect(contrast(rgb(palette.paper), rgb(palette.ink))).toBeGreaterThanOrEqual(4.5));
-  it('текст в шторке', () =>
-    expect(contrast(rgb(palette.inkSoftText), rgb(palette.paper2))).toBeGreaterThanOrEqual(4.5));
-  it.each(Object.entries(CHROME))('кремовый заголовок на фоне с вуалью %s', (_, c) =>
-    expect(contrast(rgb(palette.cream), rgb(c.header))).toBeGreaterThanOrEqual(4.5),
-  );
+  it('киноварь только для крупного: число воскресенья держит 3:1', () => {
+    expect(contrast(rgb(palette.red), rgb(palette.paper))).toBeGreaterThanOrEqual(3);
+  });
+  it('выключенная кнопка читается как неактивная, но текст виден', () => {
+    expect(contrast(rgb(palette.offText), rgb(palette.off))).toBeGreaterThanOrEqual(2);
+  });
+  it('талон покупки отделён от затемнённого экрана', () => {
+    const dimmed = composite(SCRIM.rgb, SCRIM.alpha, rgb(palette.paper));
+    expect(contrast(rgb(palette.paper), dimmed)).toBeGreaterThanOrEqual(3);
+  });
 });
 
 describe('helpers', () => {

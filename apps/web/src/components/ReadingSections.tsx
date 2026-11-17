@@ -1,6 +1,7 @@
 import type { ReadingText } from '@ezokot/contracts';
 import { sectionsFromOutput, splitStream, type StreamSections } from '../lib/portrait';
-import { Card } from './Card';
+import { S } from '../lib/text';
+import { Inset, Label, Quote } from './Blocks';
 import { StreamText } from './StreamText';
 
 export interface ReadingSectionsProps {
@@ -9,20 +10,23 @@ export interface ReadingSectionsProps {
   /** Сырой текст стрима с разметкой. */
   text: string;
   streaming: boolean;
-  /** Подпись над основным текстом: «толкование», «энергия дня». */
+  /** Подпись над основным текстом: «Толкование», «О чём этот день». */
   bodyLabel?: string;
+  /** Что написать, пока первых слов нет. */
+  waitingLabel?: string;
   /** Показывать цитату (только когда текст готов). */
   showQuote?: boolean;
   /** Заголовок ответа. Хорар показывает вердикт сам, а `# заголовок` LLM из стрима не нужен. */
   showTitle?: boolean;
 }
 
-/** Текст ответа: заголовок и абзацы стримом, затем совет и цитата. */
+/** Текст ответа: заголовок и абзацы стримом, затем совет во врезке и цитата с искрой. */
 export function ReadingSections({
   output,
   text,
   streaming,
-  bodyLabel = 'толкование',
+  bodyLabel = S.reading.label_interpretation,
+  waitingLabel = S.reading.generating,
   showQuote = true,
   showTitle = true,
 }: ReadingSectionsProps) {
@@ -34,26 +38,25 @@ export function ReadingSections({
   const live = streaming && !output;
   return (
     <>
-      <Card label={bodyLabel} aria-busy={live}>
-        {showTitle && s?.title && (
-          <h2 className="mb-2 text-[24px] leading-[1.05] text-ink">{s.title}</h2>
-        )}
+      <section className="mt-[18px] shrink-0 border-t border-ink pt-3.5" aria-busy={live}>
+        <Label>{bodyLabel}</Label>
+        {showTitle && s?.title && <h2 className="heading mt-1.5">{s.title}</h2>}
         {s?.body ? (
-          <StreamText text={s.body} streaming={live && s.section === 'body'} />
+          <StreamText
+            className={showTitle && s.title ? 'mt-3' : 'mt-2'}
+            text={s.body}
+            streaming={live && s.section === 'body'}
+          />
         ) : (
-          <p className="typing-caret m-0 text-ink-soft">{live ? 'вчитываемся в карту' : ''}</p>
+          <p className="voice typing-caret mt-2 text-grey">{live ? waitingLabel : ''}</p>
         )}
-      </Card>
+      </section>
       {s?.advice && (
-        <Card label="совет">
-          <p className={live && s.section === 'advice' ? 'typing-caret m-0' : 'm-0'}>{s.advice}</p>
-        </Card>
+        <Inset label={S.reading.label_advice} tone="voice" className="mt-5">
+          <p className={live && s.section === 'advice' ? 'typing-caret' : undefined}>{s.advice}</p>
+        </Inset>
       )}
-      {showQuote && output && s?.quote && (
-        <blockquote className="title-on-art m-0 px-2 py-1 text-center font-display text-[24px] leading-[1.1] font-bold italic">
-          «{s.quote}»
-        </blockquote>
-      )}
+      {showQuote && output && s?.quote && <Quote className="mt-[22px]">«{s.quote}»</Quote>}
     </>
   );
 }

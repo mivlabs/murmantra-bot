@@ -519,6 +519,30 @@ function icons() {
 <g filter="url(#ic-portrait-b)" transform="translate(0.8,-0.8)"><g mask="url(#ic-portrait-m)"><ellipse cx="50" cy="50" rx="33" ry="42" fill="${BLUE}"/></g></g>
 <g filter="url(#ic-portrait-k)"><ellipse cx="50" cy="50" rx="39" ry="47" fill="none" stroke="${INK}" stroke-width="4.5"/></g>
 </svg>`;
+  // week: a calendar leaf with a seven
+  h += icon('ic-week', 27,
+    `<path d="M34,46 L67,46 L49,82" fill="none" stroke="${BLUE}" stroke-width="9" stroke-linejoin="miter"/>`,
+    `<path d="M14,10 H86 V92 H14 Z M21,34 V85 H79 V34 Z" fill-rule="evenodd"/>`);
+  // year: twelve months around one card
+  let rays12 = '';
+  for (let i = 0; i < 12; i++) {
+    const a = i * Math.PI / 6;
+    rays12 += `<path d="${wedge(50 + Math.cos(a) * 45, 50 + Math.sin(a) * 45, 50 + Math.cos(a) * 25, 50 + Math.sin(a) * 25, 9, 0.5)}"/>`;
+  }
+  h += icon('ic-year', 33, `<circle cx="50" cy="50" r="15"/>`, rays12);
+  // spread: three cards, the middle one in blue
+  h += icon('ic-cards', 39,
+    `<rect x="37" y="14" width="26" height="62"/>`,
+    `<rect x="6" y="26" width="25" height="60"/><rect x="69" y="26" width="25" height="60"/>`);
+  // the stars: a chart wheel with a sparkle in the middle
+  let ticks4 = '';
+  for (let i = 0; i < 4; i++) {
+    const a = i * Math.PI / 2 + Math.PI / 4;
+    ticks4 += `<path d="${lens(50 + Math.cos(a) * 40, 50 + Math.sin(a) * 40, 50 + Math.cos(a) * 25, 50 + Math.sin(a) * 25, 3.6)}"/>`;
+  }
+  h += icon('ic-stars', 45,
+    `<path d="${sparkle(50, 50, 27, 0)}"/>`,
+    `<circle cx="50" cy="50" r="40" fill="none" stroke="${INK}" stroke-width="6"/>${ticks4}`);
   return h;
 }
 

@@ -13,6 +13,8 @@ import type {
   CreateReadingRequest,
   DailyResponse,
   ErrorCode,
+  LeafResponse,
+  LeavesResponse,
   Me,
   NearestCityRequest,
   NearestCityResponse,
@@ -167,8 +169,20 @@ export function createApiClient(opts: ApiClientOptions = {}) {
     },
     getReading: (id: string, signal?: AbortSignal) =>
       request<ReadingResponse>('GET', `/readings/${encodeURIComponent(id)}`, undefined, signal),
-    /** Карта дня: первый запрос за сутки тянет карту и запускает генерацию. */
+    /** Карта дня: первый запрос за сутки тянет карту (то же, что оторвать листок). */
     daily: (signal?: AbortSignal) => request<DailyResponse>('GET', '/daily', undefined, signal),
+    /** Листок дня: сегодня и вчера, серия оторванных. Работает и до онбординга. */
+    leaf: (signal?: AbortSignal) => request<LeafResponse>('GET', '/leaf', undefined, signal),
+    /** Оторвать листок: сервер тянет карту дня. Повторный вызов возвращает ту же карту. */
+    tearLeaf: () => request<LeafResponse>('POST', '/leaf/tear', {}),
+    /** Прошлые листки (история), новые сверху. */
+    leaves: (q: { before?: string; limit?: number }, signal?: AbortSignal) => {
+      const qs = new URLSearchParams();
+      if (q.before) qs.set('before', q.before);
+      if (q.limit) qs.set('limit', String(q.limit));
+      const tail = qs.toString();
+      return request<LeavesResponse>('GET', `/leaves${tail ? `?${tail}` : ''}`, undefined, signal);
+    },
     /** Заказ на SKU: сервер считает цену по каталогу и отдаёт ссылку на инвойс. */
     createOrder: (sku: SkuId) => request<CreateOrderResponse>('POST', '/orders', { sku }),
     createInvite: () => request<CompatInviteResponse>('POST', '/compat/invites', {}),

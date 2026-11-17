@@ -1,40 +1,32 @@
 /**
- * Палитра для кода (шапка Telegram, проверка контраста). Значения те же, что в tokens.css:
- * тест theme.test.ts сверяет оба файла.
+ * Палитра «Отрывной календарь» для кода (шапка Telegram, проверка контраста). Значения те же,
+ * что в tokens.css: тест theme.test.ts сверяет оба файла.
  */
 export const palette = {
-  paper: '#F3EDE3',
-  paper2: '#EAE2D4',
-  ink: '#3A2F3D',
-  inkSoft: '#7A6D78',
-  inkSoftText: '#6A5D68',
-  gold: '#9C7A3C',
-  goldText: '#7A5E2C',
-  rose: '#C98A9B',
-  roseDeep: '#B46F82',
-  roseText: '#8C4D5E',
-  lilac: '#A99BC0',
-  lilacText: '#5E5480',
-  cream: '#FBF6EC',
-  veil: '#243246',
-  shadowInk: '#1E2A3A',
+  paper: '#F2EDE3',
+  field: '#FBF8F1',
+  ink: '#17130F',
+  grey: '#5C554C',
+  blue: '#2B43D3',
+  red: '#D8432B',
+  redText: '#B5321D',
+  press: '#3A332C',
+  off: '#DDD6C9',
+  offText: '#8F887C',
 } as const;
 
-/** Бумага карточек rgba(250,245,234,.9). */
-export const GLASS = { rgb: [250, 245, 234] as const, alpha: 0.9 };
-
-/** Вуаль поверх арта фона: none на обложках, dim на экранах с текстом (как .phone.dim в концепте). */
-export type Veil = 'none' | 'dim';
+/** Затемнение экрана под талоном покупки: чернила 60 %. */
+export const SCRIM = { rgb: [23, 19, 15] as const, alpha: 0.6 };
 
 /**
- * Цвета системных зон Telegram под каждую вуаль. Посчитаны по верхней и нижней полосе
- * assets/backgrounds/landscape.webp (#555D65 и #696352) с наложенной вуалью #243246:
- * сверху 60 % (dim), снизу 50 %.
+ * Цвета системных зон Telegram. Приложение всегда на бумаге: шапка, фон и нижняя панель
+ * красятся в неё, тему Telegram (светлую или тёмную) не читаем.
  */
-export const CHROME: Record<Veil, { header: string; background: string; bottomBar: string }> = {
-  none: { header: '#555D65', background: '#555D65', bottomBar: '#696352' },
-  dim: { header: '#384352', background: '#384352', bottomBar: '#464A4C' },
-};
+export const CHROME = {
+  header: palette.paper,
+  background: palette.paper,
+  bottomBar: palette.paper,
+} as const;
 
 type Rgb = readonly [number, number, number];
 

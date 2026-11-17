@@ -1,9 +1,8 @@
 import { m, useReducedMotion } from 'framer-motion';
 import { useEffect, useState } from 'react';
 import { cx } from '../lib/cx';
-import { Mascot } from './Mascot';
 
-const LABELS = ['считаем матрицу', 'складываем арканы', 'ищем твои энергии'];
+const LABELS = ['считаем матрицу', 'складываем арканы', 'сверяем с датой'];
 // Вершины восьмиконечной звезды матрицы (два квадрата) в координатах viewBox 0..200.
 const R = 82;
 const VERTICES = Array.from({ length: 8 }, (_, i) => {
@@ -18,8 +17,8 @@ export interface MatrixCountingProps {
 }
 
 /**
- * Ожидание портрета: восьмиконечная звезда матрицы мягко покачивается, в вершинах перебираются
- * номера арканов, в центре кот в ауре. Номера декоративные (aria-hidden): считает сервер.
+ * Ожидание портрета: восьмиконечная звезда матрицы чернилами, в вершинах перебираются номера
+ * арканов. Номера декоративные (aria-hidden): считает сервер.
  */
 export function MatrixCounting({ className }: MatrixCountingProps) {
   const reduce = useReducedMotion();
@@ -42,73 +41,42 @@ export function MatrixCounting({ className }: MatrixCountingProps) {
   }, []);
 
   return (
-    <div role="status" className={cx('flex flex-col items-center gap-3', className)}>
-      <div className="relative size-[220px]">
-        <div
-          aria-hidden
-          className="absolute inset-[18%] rounded-full"
-          style={{
-            background:
-              'radial-gradient(circle, #FFFDF7 0%, #FBF6EC 30%, #F0C9D3 58%, transparent 72%)',
-          }}
+    <div role="status" className={cx('flex flex-col items-center gap-4', className)}>
+      <m.svg
+        aria-hidden
+        viewBox="0 0 200 200"
+        className="size-[220px] text-ink"
+        // Покачивание, а не полный оборот: номера в вершинах не переворачиваются.
+        animate={reduce ? undefined : { rotate: [-6, 6, -6] }}
+        transition={{ duration: 7, repeat: Infinity, ease: 'easeInOut' }}
+      >
+        <g fill="none" stroke="currentColor" strokeWidth="1.3">
+          <rect x="42" y="42" width="116" height="116" />
+          <rect x="42" y="42" width="116" height="116" transform="rotate(45 100 100)" />
+          <circle cx="100" cy="100" r="62" strokeDasharray="1.5 4" strokeLinecap="round" />
+        </g>
+        <path
+          d="M100 78C101.2 92 108 98.8 122 100C108 101.2 101.2 108 100 122C98.8 108 92 101.2 78 100C92 98.8 98.8 92 100 78Z"
+          fill="var(--blue)"
         />
-        <m.svg
-          aria-hidden
-          viewBox="0 0 200 200"
-          className="absolute inset-0 size-full"
-          style={{ filter: 'drop-shadow(0 0 6px #E3C27A88)' }}
-          // Покачивание, а не полный оборот: номера в вершинах не переворачиваются.
-          animate={reduce ? undefined : { rotate: [-9, 9, -9] }}
-          transition={{ duration: 7, repeat: Infinity, ease: 'easeInOut' }}
-        >
-          <rect
-            x="42"
-            y="42"
-            width="116"
-            height="116"
-            fill="none"
-            stroke="#E3C27A"
-            strokeWidth="1.2"
-          />
-          <rect
-            x="42"
-            y="42"
-            width="116"
-            height="116"
-            fill="none"
-            stroke="#E3C27A"
-            strokeWidth="1.2"
-            transform="rotate(45 100 100)"
-          />
-          <circle cx="100" cy="100" r="62" fill="none" stroke="#E3C27A88" strokeDasharray="3 3" />
-          {VERTICES.map((v, i) => (
-            <g key={i}>
-              <circle cx={v.x} cy={v.y} r="13" fill="#FBF6EC" stroke="#9C7A3C" strokeWidth="1" />
-              <text
-                x={v.x}
-                y={v.y + 5}
-                textAnchor="middle"
-                fontSize="14"
-                fontStyle="italic"
-                fontWeight="700"
-                fill="#7A5E2C"
-                fontFamily="Cormorant Garamond, Georgia, serif"
-              >
-                {nums[i]}
-              </text>
-            </g>
-          ))}
-        </m.svg>
-        <m.div
-          aria-hidden
-          className="absolute inset-[31%] overflow-hidden rounded-full border border-gold"
-          animate={reduce ? undefined : { scale: [0.96, 1.03, 0.96] }}
-          transition={{ duration: 2.6, repeat: Infinity, ease: 'easeInOut' }}
-        >
-          <Mascot variant="face" className="size-full" />
-        </m.div>
-      </div>
-      <div className="caps caps-on-art" aria-live="polite">
+        {VERTICES.map((v, i) => (
+          <g key={i}>
+            <circle cx={v.x} cy={v.y} r="13" fill="var(--paper)" stroke="currentColor" strokeWidth="1.3" />
+            <text
+              x={v.x}
+              y={v.y + 5}
+              textAnchor="middle"
+              fontSize="14"
+              fontWeight="700"
+              fill="currentColor"
+              fontFamily="'Old Standard TT', Georgia, serif"
+            >
+              {nums[i]}
+            </text>
+          </g>
+        ))}
+      </m.svg>
+      <div className="label" aria-live="polite">
         {LABELS[label]}
       </div>
     </div>

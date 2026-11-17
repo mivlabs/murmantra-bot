@@ -25,15 +25,13 @@ interface ToastApi {
 
 const ToastContext = createContext<ToastApi | null>(null);
 
-const icons: Record<ToastTone, string> = { info: '✦', success: '☾', error: '!' };
-
-/** Всплывашки сверху экрана, под шапкой Telegram. Одна за раз, новая вытесняет старую. */
+/** Сообщения сверху экрана: полоска бумаги в рамке. Одно за раз, новое вытесняет старое. */
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [item, setItem] = useState<ToastItem | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const seq = useRef(0);
 
-  const show = useCallback((text: string, tone: ToastTone = 'info', ms = 3000) => {
+  const show = useCallback((text: string, tone: ToastTone = 'info', ms = 3200) => {
     if (tone === 'error') haptic.error();
     else if (tone === 'success') haptic.success();
     clearTimeout(timer.current);
@@ -47,8 +45,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastContext.Provider value={api}>
       {children}
       <div
-        className="pointer-events-none fixed inset-x-0 top-0 z-[60] flex justify-center px-4"
-        style={{ paddingTop: 'calc(var(--safe-top) + var(--content-top) + 12px)' }}
+        className="pointer-events-none fixed inset-x-0 top-0 z-[60] flex justify-center px-5"
+        style={{ paddingTop: 'calc(var(--safe-top) + var(--content-top) + 10px)' }}
         aria-live="assertive"
       >
         <AnimatePresence>
@@ -57,25 +55,17 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               key={item.id}
               role={item.tone === 'error' ? 'alert' : 'status'}
               className={cx(
-                'pointer-events-auto flex max-w-[420px] items-center gap-2.5 rounded-full border bg-[#FAF5EAF2] py-2.5 pr-4 pl-3 text-sm font-semibold text-ink shadow-[0_10px_30px_-12px_#1E2A3A99] backdrop-blur-[8px]',
-                item.tone === 'error' ? 'border-rose-deep' : 'border-line',
+                'pointer-events-auto w-full max-w-[440px] border bg-field px-4 py-3 font-serif text-[16px] leading-[21px] text-ink italic shadow-[0_6px_18px_rgb(23_19_15/0.18)]',
+                item.tone === 'error' ? 'border-red' : 'border-ink',
               )}
-              initial={{ opacity: 0, y: -16, scale: 0.96 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -12 }}
+              initial={{ opacity: 0, y: -14 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -10 }}
               onClick={() => setItem(null)}
             >
-              <span
-                aria-hidden
-                className={cx(
-                  'grid size-6 shrink-0 place-items-center rounded-full border font-display text-base italic',
-                  item.tone === 'error'
-                    ? 'border-rose-deep text-rose-text'
-                    : 'border-gold text-gold-text',
-                )}
-              >
-                {icons[item.tone]}
-              </span>
+              {item.tone === 'error' && (
+                <span className="label mb-0.5 block text-red-text!">не получилось</span>
+              )}
               {item.text}
             </m.div>
           )}

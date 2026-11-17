@@ -1,41 +1,41 @@
-import type { ComponentPropsWithoutRef, MouseEvent, ReactNode } from 'react';
+import type { ComponentPropsWithoutRef, MouseEvent } from 'react';
 import { haptic } from '../app/telegram';
 import { cx } from '../lib/cx';
+import { Star } from './marks';
 
-export type ButtonVariant = 'primary' | 'secondary' | 'premium';
+export type ButtonVariant = 'primary' | 'secondary' | 'text';
 
 export interface ButtonProps extends ComponentPropsWithoutRef<'button'> {
+  /** primary: чёрная пилюля 56; secondary: контур 52; text: просто капс 48. */
   variant?: ButtonVariant;
-  size?: 'md' | 'lg';
   /** Идёт запрос: кнопка неактивна, вместо текста точки. */
   loading?: boolean;
-  /** Справа от текста: цена, значок. */
-  trailing?: ReactNode;
+  /**
+   * Что стоит за чертой справа (только primary): число звёзд или подпись («бесплатно»,
+   * «из запаса»). Цена всегда с сервера или из каталога для показа.
+   */
+  price?: number | string;
 }
 
 const base =
-  'relative inline-flex w-full min-w-0 cursor-pointer select-none items-center justify-center gap-2 ' +
-  'rounded-full border font-body font-extrabold leading-tight transition-[transform,box-shadow,opacity] ' +
-  'duration-200 active:scale-[0.98] disabled:cursor-default disabled:opacity-55 disabled:active:scale-100';
+  'relative flex w-full min-w-0 shrink-0 cursor-pointer select-none items-center justify-center ' +
+  'font-sans font-semibold uppercase tracking-[0.12em] transition-[background-color,opacity,transform] ' +
+  'duration-150 disabled:cursor-default';
 
 const variants: Record<ButtonVariant, string> = {
-  // Тёмная сливовая пилюля с розовым свечением.
-  primary: 'border-ink bg-ink text-paper shadow-glow',
-  // Бумажная полупрозрачная с тонкой рамкой.
-  secondary: 'border-line bg-[#FAF5EAE6] text-ink backdrop-blur-[8px]',
-  // Хорар: та же слива, золотая рамка, тёплое свечение и блик.
-  premium:
-    'overflow-hidden border-gold bg-ink text-cream ' +
-    'shadow-[0_0_0_4px_rgb(156_122_60/0.14),0_8px_36px_-6px_rgb(227_194_122/0.55)]',
+  primary:
+    'h-14 rounded-[28px] border-0 bg-ink text-[13px] text-paper active:bg-press ' +
+    'disabled:bg-off disabled:text-off-text',
+  secondary:
+    'h-[52px] rounded-[26px] border-[1.5px] border-ink bg-transparent px-5 text-[13px] text-ink ' +
+    'active:bg-field disabled:border-off-text disabled:text-off-text',
+  text: 'h-12 border-0 bg-transparent text-[12px] text-ink active:opacity-60 disabled:text-off-text',
 };
-
-const sizes = { md: 'px-[18px] py-[15px] text-base', lg: 'p-[18px] text-lg' };
 
 export function Button({
   variant = 'primary',
-  size = 'md',
   loading = false,
-  trailing,
+  price,
   className,
   children,
   disabled,
@@ -47,30 +47,37 @@ export function Button({
     haptic.tap();
     onClick?.(e);
   };
+  const withPrice = variant === 'primary' && price !== undefined && !loading;
   return (
     <button
       type={type}
-      className={cx(base, variants[variant], sizes[size], className)}
+      className={cx(base, variants[variant], className)}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       onClick={handleClick}
       {...rest}
     >
-      {variant === 'premium' && (
-        <span
-          aria-hidden
-          className="pointer-events-none absolute inset-y-0 -left-1/2 w-1/2 animate-[shine_3.6s_ease-in-out_infinite] bg-[linear-gradient(100deg,transparent,rgb(227_194_122/0.35),transparent)]"
-        />
-      )}
       {loading ? (
-        <span className="tracking-[0.3em]" aria-label="Загрузка">
+        <span className="tracking-[0.5em]" aria-label="Загрузка">
           ···
         </span>
-      ) : (
+      ) : withPrice ? (
         <>
-          <span className="truncate">{children}</span>
-          {trailing}
+          <span className="min-w-0 flex-1 truncate pl-5 text-center">{children}</span>
+          <span aria-hidden className="h-6 w-px bg-paper/35" />
+          <span className="inline-flex items-baseline gap-[5px] pr-6 pl-5 text-[15px] tracking-normal whitespace-nowrap normal-case tabular-nums">
+            {typeof price === 'number' ? (
+              <>
+                <span aria-label={`${price} звёзд Telegram`}>{price}</span>
+                <Star size={12} />
+              </>
+            ) : (
+              <span className="text-[11px] tracking-[0.08em] uppercase">{price}</span>
+            )}
+          </span>
         </>
+      ) : (
+        <span className="min-w-0 truncate px-5">{children}</span>
       )}
     </button>
   );

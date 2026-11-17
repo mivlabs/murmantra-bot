@@ -1,4 +1,4 @@
-import { AnimatePresence, m, type PanInfo } from 'framer-motion';
+import { AnimatePresence, m } from 'framer-motion';
 import { useId, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useBackHandler } from '../app/back';
@@ -7,24 +7,23 @@ import { cx } from '../lib/cx';
 export interface SheetProps {
   open: boolean;
   onClose: () => void;
-  /** Заголовок шторки (Cormorant Italic), он же имя диалога для скринридера. */
+  /** Подпись капсом над заголовком: «Покупка в Telegram Stars». */
+  label?: ReactNode;
+  /** Заголовок талона, он же имя диалога для скринридера. */
   title?: ReactNode;
-  /** Подпись капсом над заголовком: «покупка в telegram stars». */
-  caption?: ReactNode;
+  /** Пояснение под заголовком серым. */
+  sub?: ReactNode;
   children?: ReactNode;
   className?: string;
 }
 
 /**
- * Нижняя шторка. Закрывается тапом по фону, свайпом вниз, кнопкой «Назад» Telegram и Escape.
+ * Нижняя шторка: отрывной талон с фестончатым краем поверх затемнённого листка. Закрывается
+ * тапом по фону, кнопкой «Назад» Telegram и Escape.
  */
-export function Sheet({ open, onClose, title, caption, children, className }: SheetProps) {
+export function Sheet({ open, onClose, label, title, sub, children, className }: SheetProps) {
   const titleId = useId();
   useBackHandler(open, onClose);
-
-  const onDragEnd = (_: unknown, info: PanInfo) => {
-    if (info.offset.y > 90 || info.velocity.y > 600) onClose();
-  };
 
   return createPortal(
     <AnimatePresence>
@@ -32,7 +31,7 @@ export function Sheet({ open, onClose, title, caption, children, className }: Sh
         <div className="fixed inset-0 z-50 flex flex-col justify-end">
           <m.div
             aria-hidden
-            className="absolute inset-0 bg-[#3A2F3DCC]"
+            className="absolute inset-0 bg-[rgb(23_19_15/0.6)]"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -42,28 +41,29 @@ export function Sheet({ open, onClose, title, caption, children, className }: Sh
             role="dialog"
             aria-modal="true"
             aria-labelledby={title ? titleId : undefined}
-            className={cx(
-              'relative mx-auto flex w-full max-w-[480px] flex-col gap-3 rounded-t-[26px] border-t border-line bg-paper-2 px-[18px] pt-4 text-ink',
-              className,
-            )}
-            style={{ paddingBottom: 'calc(var(--safe-bottom) + 22px)' }}
+            className="relative mx-auto flex max-h-[92dvh] w-full max-w-[480px] flex-col text-ink"
             initial={{ y: '100%' }}
             animate={{ y: 0 }}
             exit={{ y: '100%' }}
-            transition={{ type: 'spring', damping: 30, stiffness: 320 }}
-            drag="y"
-            dragConstraints={{ top: 0, bottom: 0 }}
-            dragElastic={{ top: 0, bottom: 0.6 }}
-            onDragEnd={onDragEnd}
+            transition={{ type: 'spring', damping: 32, stiffness: 340 }}
           >
-            <div aria-hidden className="mx-auto h-[5px] w-11 rounded-full bg-[#3A2F3D33]" />
-            {caption && <div className="caps text-center text-ink-soft">{caption}</div>}
-            {title && (
-              <h2 id={titleId} className="text-center text-[26px] text-ink">
-                {title}
-              </h2>
-            )}
-            {children}
+            <div aria-hidden className="coupon-edge shrink-0" />
+            <div
+              className={cx(
+                'leaf no-scrollbar flex min-h-0 flex-col overflow-y-auto px-5 pt-[18px]',
+                className,
+              )}
+              style={{ paddingBottom: 'calc(var(--safe-bottom) + 14px)' }}
+            >
+              {label && <div className="label">{label}</div>}
+              {title && (
+                <h2 id={titleId} className="title mt-1">
+                  {title}
+                </h2>
+              )}
+              {sub && <p className="mt-1 text-[14px] leading-5 text-grey">{sub}</p>}
+              {children}
+            </div>
           </m.div>
         </div>
       )}
