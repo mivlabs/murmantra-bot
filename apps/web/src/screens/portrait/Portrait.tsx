@@ -26,6 +26,7 @@ import {
 import { toRoman } from '../../lib/roman';
 import { S } from '../../lib/text';
 import { useFullMatrix } from '../matrix/useFullMatrix';
+import { MATRIX_CALC_PATH } from '../paths';
 import { useShareReading } from '../share/useShareReading';
 import type { PortraitError } from './flow';
 import { usePortrait } from './usePortrait';
@@ -139,6 +140,12 @@ export function Portrait() {
             </Button>
           </section>
           <ListSection title="Дальше по матрице" className="mt-6 pb-2">
+            <PriceRow
+              stamp="matrix"
+              title={S.matrix.calc_row}
+              value={<Tag>{S.matrix.calc_free}</Tag>}
+              onClick={() => void navigate(MATRIX_CALC_PATH)}
+            />
             <PriceRow
               stamp="matrix"
               title={S.matrix.full_title}

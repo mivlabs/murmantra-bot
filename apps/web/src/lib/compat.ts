@@ -1,4 +1,5 @@
 import { PAIR_START_PREFIX, PUSH_START_PARAM, type StartOutcome } from '@ezokot/contracts';
+import { MATRIX_CALC_PATH, MATRIX_START_PARAM } from '../screens/paths';
 
 export const COMPAT_PATH = '/compat';
 export const PAIR_PATH = '/compat/:pairId';
@@ -25,7 +26,8 @@ const TOASTS: Partial<Record<StartOutcome['status'], string>> = {
 /**
  * Куда вести после входа по параметру запуска. `compat_<code>`: решает сервер (`start` из
  * `/auth`), `pair_<id>`: кнопка из сообщения бота, просто открываем пару (доступ проверит сервер),
- * `push_<yyyymmdd>`: утренний пуш, листок дня.
+ * `push_<yyyymmdd>`: утренний пуш, листок дня. `matrix` или `src_<метка>_matrix`: калькулятор
+ * матрицы (ссылка из соцсетей; с `src_` источник ещё и попадает в статистику).
  */
 export function startAction(
   start: StartOutcome | undefined,
@@ -39,6 +41,7 @@ export function startAction(
   // Кнопка утреннего пуша (2.10): `push_<yyyymmdd>` открывает листок, его отрывают на главной.
   const push = startParam ? PUSH_START_PARAM.exec(startParam) : null;
   if (push) return { path: '/', pushDate: push[1]! };
+  if (isMatrixStart(startParam)) return { path: MATRIX_CALC_PATH };
   if (startParam?.startsWith(PAIR_START_PREFIX)) {
     const id = startParam.slice(PAIR_START_PREFIX.length);
     if (UUID.test(id)) return { path: pairPath(id) };
@@ -56,4 +59,13 @@ export function pairTitle(partnerName: string | null | undefined): string {
 export function pairSubtitle(p: { mode: 'link' | 'manual'; full_open: boolean }): string {
   if (p.full_open) return 'разбор открыт';
   return p.mode === 'manual' ? 'по дате' : 'по ссылке';
+}
+
+/** Ссылка ведёт на калькулятор матрицы: `matrix` или `src_tiktok_matrix` (источник в статистике). */
+export function isMatrixStart(startParam: string | null | undefined): boolean {
+  if (!startParam) return false;
+  return (
+    startParam === MATRIX_START_PARAM ||
+    (startParam.startsWith('src_') && startParam.endsWith(`_${MATRIX_START_PARAM}`))
+  );
 }

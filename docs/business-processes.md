@@ -25,7 +25,7 @@
 | `horary1` | ответ звёзд (хорар) | 75 | `horary` ×1 | |
 | `horary3` | три ответа звёзд | 179 | `horary` ×3 | |
 
-Бесплатно: листок дня каждый день, одна карта «да/нет» раз в сутки, портрет по матрице (один раз), тизер пары, первый расклад на три карты в подарок после знакомства (`welcome`).
+Бесплатно: листок дня каждый день, одна карта «да/нет» раз в сутки, портрет по матрице (один раз), калькулятор матрицы (схема и числа по любой дате, без толкования, экран `/matrix`, открыт и до подписи календаря; ссылка `startapp=matrix` или `startapp=src_<метка>_matrix`), тизер пары, первый расклад на три карты в подарок после знакомства (`welcome`).
 Платного повтора «да/нет» нет (`yesno_extra` убран): после бесплатного ответа продаём глубину, а не повтор. Второй «да/нет» за сутки → `429 limit_reached`.
 **Запас** на главной: сумма кредитов `tarot3 + tarot5 + horary`. Кредиты не сгорают.
 «Сутки» считаются в таймзоне пользовательницы (по умолчанию Europe/Moscow).
@@ -163,12 +163,12 @@
 
 ## 4. Аналитика
 События в таблицу `events(user_id, name, props, ts)`:
-`app_opened {start_param}`, `onboarding_started`, `onboarding_completed`, `free_result_viewed {kind}`, `paywall_shown {sku}`, `invoice_opened {sku}`, `payment_succeeded {sku, stars}`, `payment_refunded {sku, stars, credits_debited, admin_id}`, `admin_grant {credit_kind, amount, admin_id}`, `paywall_cancelled {sku}`, `reading_created {kind, source}`, `reading_failed {kind}`, `share_story {kind}`, `share_message {kind}`, `compat_invite_created`, `compat_invite_opened`, `referral_rewarded`, `push_sent {mode}`, `push_opened`, `safety_refusal {topic}`, `safety_crisis`, `llm_fallback`.
+`app_opened {start_param}`, `onboarding_started`, `onboarding_completed`, `free_result_viewed {kind}`, `paywall_shown {sku}`, `invoice_opened {sku}`, `payment_succeeded {sku, stars}`, `payment_refunded {sku, stars, credits_debited, admin_id}`, `admin_grant {credit_kind, amount, admin_id}`, `paywall_cancelled {sku}`, `reading_created {kind, source}`, `reading_failed {kind}`, `share_story {kind}`, `share_message {kind}`, `compat_invite_created`, `compat_invite_opened`, `referral_rewarded`, `push_sent {mode}`, `push_opened`, `matrix_calc_viewed {own}`, `safety_refusal {topic}`, `safety_crisis`, `llm_fallback`.
 Добавлено в 2.0: `leaf_torn`, `ladder_shown {options}`, `ladder_selected`, `dup_question_shown`, `welcome_gift_granted`, `welcome_gift_used`, `gift_sent`, `gift_opened`. Точный список и схемы props: `packages/contracts` (`CLIENT_EVENT_PROPS`) и `apps/server/src/modules/analytics`.
 
 Воронка из ТЗ: `app_opened → onboarding_completed → free_result_viewed → paywall_shown → payment_succeeded`, плюс D1 и доля `share_*`. Дашборд в MVP: несколько SQL-запросов, сохранённых в репо (`docs/analytics.sql`), и админ-команда `/stats` в боте.
 
-Кто пишет (кусок 22): клиент через `POST /events` только `onboarding_started`, `free_result_viewed`, `paywall_shown`, `invoice_opened`, `paywall_cancelled`, `share_story`, `share_message`, `push_opened`, `compat_invite_shared`, `referral_link_shared`; остальное пишет сервер (`app_opened` на каждый `/auth`, `onboarding_completed` в транзакции онбординга, `compat_invite_opened {status}` при открытии чужой ссылки совместимости, `compat_paired`). Props проверяются схемой на каждое событие: только виды, SKU, коды и id.
+Кто пишет (кусок 22): клиент через `POST /events` только `onboarding_started`, `free_result_viewed`, `paywall_shown`, `invoice_opened`, `paywall_cancelled`, `share_story`, `share_message`, `push_opened`, `matrix_calc_viewed`, `compat_invite_shared`, `referral_link_shared`; остальное пишет сервер (`app_opened` на каждый `/auth`, `onboarding_completed` в транзакции онбординга, `compat_invite_opened {status}` при открытии чужой ссылки совместимости, `compat_paired`). Props проверяются схемой на каждое событие: только виды, SKU, коды и id.
 
 Метрики в `/stats` и отчётах: сутки по Москве; активация = готовый бесплатный reading (кроме хорара) или `free_result_viewed`; D1 = `app_opened` на следующий день после первого входа; платящие и шеринг считаются от активированных; шеринг = `share_*` с результатом `opened|fallback|shared|copied`.
 

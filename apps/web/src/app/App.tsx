@@ -13,6 +13,7 @@ import {
   ASK_PATH,
   DAILY_PATH,
   HISTORY_PATH,
+  MATRIX_CALC_PATH,
   READING_PATH,
   SETTINGS_PATH,
   YESNO_PATH,
@@ -41,6 +42,9 @@ const ReadingScreen = lazy(() =>
 
 const Compat = lazy(() => import('../screens/compat/Compat').then((m) => ({ default: m.Compat })));
 const Pair = lazy(() => import('../screens/compat/Pair').then((m) => ({ default: m.Pair })));
+const MatrixCalc = lazy(() =>
+  import('../screens/matrix/MatrixCalc').then((m) => ({ default: m.MatrixCalc })),
+);
 const Invite = lazy(() => import('../screens/invite/Invite').then((m) => ({ default: m.Invite })));
 
 // /dev/kit только в dev: в продовой сборке импорт вырезается вместе с веткой.
@@ -82,6 +86,7 @@ export function App() {
                   <Route path={COMPAT_PATH} element={<Compat />} />
                   <Route path={PAIR_PATH} element={<Pair />} />
                   <Route path={INVITE_PATH} element={<Invite />} />
+                  <Route path={MATRIX_CALC_PATH} element={<MatrixCalc />} />
                 </Route>
                 <Route path="*" element={<NotFound />} />
               </Routes>

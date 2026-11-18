@@ -648,6 +648,8 @@ export const CLIENT_EVENT_PROPS = {
   share_message: z.strictObject({ kind: ReadingKind, result: EventCode }),
   /** Дата пуша из `push_<yyyymmdd>` (не дата рождения). */
   push_opened: z.strictObject({ date: z.string().regex(/^\d{8}$/) }),
+  /** Бесплатный калькулятор матрицы посчитал дату; `own`: свою (дату не шлём). */
+  matrix_calc_viewed: z.strictObject({ own: z.boolean() }),
 } as const;
 
 export type ClientEventName = keyof typeof CLIENT_EVENT_PROPS;

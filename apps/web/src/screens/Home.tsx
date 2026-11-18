@@ -22,7 +22,7 @@ import { greeting, zonedParts } from '../lib/day';
 import { fill, plural, S } from '../lib/text';
 import { setAskDraft } from './ask/draft';
 import { useFullMatrix } from './matrix/useFullMatrix';
-import { ASK_PATH, DAILY_PATH, HISTORY_PATH, SETTINGS_PATH } from './paths';
+import { ASK_PATH, DAILY_PATH, HISTORY_PATH, MATRIX_CALC_PATH, SETTINGS_PATH } from './paths';
 import { StockSheet } from './StockSheet';
 
 // Цены для показа из каталога. Списывает и считает сервер.
@@ -274,6 +274,13 @@ function TodayLeaf({
         <div className="mt-auto shrink-0 pt-5">
           <Button onClick={() => void navigate(ONBOARDING_PATH)}>Подписать календарь</Button>
           <div className="label mt-3 text-center">Бесплатно · займёт минуту</div>
+          <Button
+            variant="secondary"
+            className="mt-4"
+            onClick={() => void navigate(MATRIX_CALC_PATH)}
+          >
+            {S.matrix.calc_title}
+          </Button>
         </div>
       </Screen>
     );
@@ -371,6 +378,12 @@ function TodayLeaf({
           title={S.home.pricelist_compat}
           value={<Price stars={COMPAT_STARS} />}
           onClick={() => void navigate(COMPAT_PATH)}
+        />
+        <PriceRow
+          stamp="matrix"
+          title={S.home.pricelist_matrix_calc}
+          value={<Tag>{S.matrix.calc_free}</Tag>}
+          onClick={() => void navigate(MATRIX_CALC_PATH)}
         />
         <PriceRow
           stamp="matrix"
