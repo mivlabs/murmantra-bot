@@ -15,9 +15,17 @@ export interface CitySheetProps {
   open: boolean;
   onClose: () => void;
   /** Город сохранён в профиль (`PATCH /me`). */
-  onSaved: (me: Me) => void;
+  onSaved?: (me: Me) => void;
+  /**
+   * Режим выбора без сохранения в профиль (город рождения для натала): город просто
+   * возвращается, `PATCH /me` не вызывается.
+   */
+  onPick?: (city: City) => void;
   /** Пояснение под заголовком. */
   note?: string;
+  /** Заголовок и подпись над ним, если город не «где ты сейчас». */
+  title?: string;
+  label?: string;
 }
 
 const DEBOUNCE_MS = 250;
@@ -27,7 +35,7 @@ const DEBOUNCE_MS = 250;
  * или «Определить» через Telegram LocationManager → `POST /cities/nearest`. Координаты уходят
  * только в этот запрос, в профиль пишется город (`PATCH /me {city_id}`, таймзона по городу).
  */
-export function CitySheet({ open, onClose, onSaved, note }: CitySheetProps) {
+export function CitySheet({ open, onClose, onSaved, onPick, note, title, label }: CitySheetProps) {
   const inputId = useId();
   const toast = useToast();
   const qc = useQueryClient();
@@ -82,12 +90,17 @@ export function CitySheet({ open, onClose, onSaved, note }: CitySheetProps) {
 
   const pick = async (c: City) => {
     if (saving !== null) return;
+    if (onPick) {
+      haptic.select();
+      onPick(c);
+      return;
+    }
     setSaving(c.id);
     try {
       const me = await api.patchMe({ city_id: c.id });
       haptic.success();
       await qc.invalidateQueries({ queryKey: ME_KEY });
-      onSaved(me);
+      onSaved?.(me);
     } catch (err) {
       toast.show(toPortraitError(err).message, 'error');
     } finally {
@@ -102,8 +115,8 @@ export function CitySheet({ open, onClose, onSaved, note }: CitySheetProps) {
     <Sheet
       open={open}
       onClose={onClose}
-      label="Карта неба строится на твой город"
-      title="Где ты сейчас?"
+      label={label ?? 'Карта неба строится на твой город'}
+      title={title ?? 'Где ты сейчас?'}
       sub={note ?? 'Запомним город, чтобы не спрашивать каждый раз. Сменить можно в настройках.'}
     >
       <div className="mt-4 flex h-14 shrink-0 items-center gap-2 rounded-[28px] border-[1.5px] border-ink bg-field py-[5px] pr-[5px] pl-5">
@@ -182,14 +195,17 @@ export function CitySheet({ open, onClose, onSaved, note }: CitySheetProps) {
           <li className="small py-3">Такого не нашли. Попробуй ближайший крупный город.</li>
         )}
       </ul>
-      <Button
-        variant="secondary"
-        className="mt-[18px]"
-        loading={locating}
-        onClick={() => void locate()}
-      >
-        Определить по геопозиции
-      </Button>
+      {/* Город рождения по геопозиции не определить: там только поиск. */}
+      {!onPick && (
+        <Button
+          variant="secondary"
+          className="mt-[18px]"
+          loading={locating}
+          onClick={() => void locate()}
+        >
+          Определить по геопозиции
+        </Button>
+      )}
       <Button variant="text" onClick={onClose}>
         Не сейчас
       </Button>

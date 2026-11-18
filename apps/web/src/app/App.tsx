@@ -14,6 +14,7 @@ import {
   DAILY_PATH,
   HISTORY_PATH,
   MATRIX_CALC_PATH,
+  NATAL_CALC_PATH,
   READING_PATH,
   SETTINGS_PATH,
   YESNO_PATH,
@@ -44,6 +45,9 @@ const Compat = lazy(() => import('../screens/compat/Compat').then((m) => ({ defa
 const Pair = lazy(() => import('../screens/compat/Pair').then((m) => ({ default: m.Pair })));
 const MatrixCalc = lazy(() =>
   import('../screens/matrix/MatrixCalc').then((m) => ({ default: m.MatrixCalc })),
+);
+const NatalCalc = lazy(() =>
+  import('../screens/natal/NatalCalc').then((m) => ({ default: m.NatalCalc })),
 );
 const Invite = lazy(() => import('../screens/invite/Invite').then((m) => ({ default: m.Invite })));
 
@@ -87,6 +91,7 @@ export function App() {
                   <Route path={PAIR_PATH} element={<Pair />} />
                   <Route path={INVITE_PATH} element={<Invite />} />
                   <Route path={MATRIX_CALC_PATH} element={<MatrixCalc />} />
+                  <Route path={NATAL_CALC_PATH} element={<NatalCalc />} />
                 </Route>
                 <Route path="*" element={<NotFound />} />
               </Routes>

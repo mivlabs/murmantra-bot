@@ -9,6 +9,8 @@ export const SETTINGS_PATH = '/settings';
 export const MATRIX_CALC_PATH = '/matrix';
 /** Параметр запуска Mini App (`startapp=matrix`): ссылка сразу на калькулятор. */
 export const MATRIX_START_PARAM = 'matrix';
+/** Бесплатный калькулятор натальной карты (только после подписи календаря: нужен сервер). */
+export const NATAL_CALC_PATH = '/natal';
 
 /**
  * Что экран расклада получает из навигации: только что создан (анимация). Текст вопроса сюда
