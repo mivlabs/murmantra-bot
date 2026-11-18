@@ -38,6 +38,7 @@ export const readingKind = pgEnum('reading_kind', [
   'compat_teaser',
   'compat_full',
   'horary',
+  'natal_full',
 ]);
 
 export const cities = pgTable(

@@ -49,6 +49,7 @@ describe('catalog', () => {
       ['compat_full', 75, 'compat', 1],
       ['horary1', 75, 'horary', 1],
       ['horary3', 179, 'horary', 3],
+      ['natal_full', 499, 'natal', 1],
     ]);
   });
 
@@ -152,6 +153,7 @@ describe('catalog', () => {
         'tarot_he_thinks',
         'horary1',
         'horary3',
+        'natal_full',
       ].sort(),
     );
     for (const id of SKUS_ON_SALE) expect(isSkuId(id)).toBe(true);

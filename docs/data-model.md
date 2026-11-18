@@ -55,7 +55,7 @@ create index on cities using gin (search gin_trgm_ops);
 ```sql
 reading_kind: daily_card | yesno | tarot3 | tarot5 | tarot7 | followup
             | matrix_portrait | matrix_full | compat_teaser | compat_full
-            | horary
+            | horary | natal_full
 
 readings (
   id               uuid primary key default gen_random_uuid(),
@@ -148,7 +148,7 @@ payments (
 credit_ledger (                -- единственный источник правды о балансе
   id          bigserial primary key,
   user_id     bigint not null references users(id),
-  credit_kind text not null,   -- tarot3 | tarot5 | followup | matrix_full | compat | horary (кредита yesno больше нет)
+  credit_kind text not null,   -- tarot3 | tarot5 | followup | matrix_full | compat | horary | natal (кредита yesno больше нет)
   delta       int not null,    -- +N покупка/награда, -1 списание, +1 возврат за failed
   reason      text not null,   -- purchase | consume | refund_failed | refund_unclear | referral | welcome | admin | payment_refund
   payment_id  uuid references payments(id),

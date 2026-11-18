@@ -25,6 +25,7 @@ import { compatPairs, dailyCards, questions, readings } from '../../db/schema';
 import { AppError } from '../../errors';
 import { getCity } from '../cities/cities';
 import { getMemberPair, pairBirthDates } from '../compat/compat';
+import { natalChart } from '../natal/natal';
 import { consume, isWelcomeGiftSpend, lockUser, refundUnclear } from '../credits/credits';
 import { hasPurchased } from '../payments/payments';
 import { track } from '../analytics/events';
@@ -35,6 +36,7 @@ import {
   computeMatrix,
   drawTarot,
   followupInputSchema,
+  natalKey,
   tarotInputSchema,
 } from './compute';
 import {
@@ -305,6 +307,8 @@ interface Prepared {
   dedup?: { normalized: string; text: string };
   /** Только compat_full: пара, где она участница. */
   pairId?: string;
+  /** Только natal_full: ключ данных рождения, та же карта второй раз не продаётся. */
+  natalKey?: string;
 }
 
 async function loadQuestion(db: DbOrTx, userId: number, id: string) {
@@ -389,6 +393,7 @@ async function prepare(
 
   if (req.kind !== 'followup' && req.parent_id) throw bad('parent_id нужен только для уточнения');
   if (req.kind !== 'compat_full' && req.pair_id) throw bad('pair_id нужен только совместимости');
+  if (req.kind !== 'natal_full' && req.natal) throw bad('natal нужен только натальной карте');
 
   switch (req.kind) {
     case 'yesno':
@@ -450,6 +455,13 @@ async function prepare(
         parentId: null,
         pairId: pair.id,
       };
+    }
+    case 'natal_full': {
+      if (!req.natal) throw bad('Для натальной карты нужны дата, время и город рождения: natal');
+      if (req.question_id) throw bad('Натальной карте вопрос не нужен');
+      const key = natalKey(req.natal);
+      const chart = await natalChart(deps.db, req.natal, now);
+      return { input: { natal_key: key, chart }, questionId: null, parentId: null, natalKey: key };
     }
     case 'horary': {
       if (!req.question_id) throw bad('Хорару нужен вопрос: сначала /questions');
@@ -559,6 +571,29 @@ export async function createReading(
             idempotencyKey: req.idempotency_key,
           });
           await consume(tx, user.id, 'compat', row.id);
+          return { row, created: false, start: true };
+        }
+      }
+
+      // Та же натальная карта (дата, время, город) второй раз не продаётся: отдаём открытое
+      // толкование. Упавшее перезапускаем со списанием, как полную матрицу.
+      if (req.kind === 'natal_full' && prepared.natalKey) {
+        const [existing] = await tx
+          .select()
+          .from(readings)
+          .where(
+            and(
+              eq(readings.userId, user.id),
+              eq(readings.kind, 'natal_full'),
+              sql`${readings.input}->>'natal_key' = ${prepared.natalKey}`,
+            ),
+          )
+          .orderBy(desc(readings.createdAt))
+          .limit(1);
+        if (existing) {
+          if (existing.status !== 'failed') return { row: existing, created: false, start: false };
+          const row = await resetForRetry(tx, existing, user, now);
+          await consume(tx, user.id, 'natal', row.id);
           return { row, created: false, start: true };
         }
       }

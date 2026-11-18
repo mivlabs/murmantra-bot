@@ -12,6 +12,7 @@ import {
   type Matrix,
   type Rng,
 } from '@ezokot/core';
+import { NatalChartResponse, type NatalRequest } from '@ezokot/contracts';
 import { z } from 'zod';
 import type { LlmKind, ProductInputs } from '../../llm/inputs';
 import { horaryInputSchema, horaryProductInput } from './horary';
@@ -47,6 +48,21 @@ export const matrixInputSchema = z.object({
   matrix: z.record(z.string(), z.number().int().min(1).max(22)),
 });
 export type MatrixStoredInput = { matrix: Matrix };
+
+/**
+ * Толкование натальной карты: карта целиком (её видит и экран, и промпт) и ключ данных рождения,
+ * по которому та же карта второй раз не продаётся.
+ */
+export const natalInputSchema = z.object({
+  natal_key: z.string().min(1),
+  chart: NatalChartResponse,
+});
+export type NatalStoredInput = z.infer<typeof natalInputSchema>;
+
+/** Ключ «та же карта»: дата, время (или его нет) и город. */
+export function natalKey(req: NatalRequest): string {
+  return `${req.birth_date}|${req.birth_time ?? '-'}|${req.city_id}`;
+}
 
 export function drawTarot(
   spread: 'daily_card' | 'yesno' | 'tarot3' | 'tarot5',
@@ -146,6 +162,8 @@ export function toProductInput(
       if (!question) throw new Error('input horary: нет вопроса');
       return horaryProductInput(horaryInputSchema.parse(raw), question);
     }
+    case 'natal_full':
+      return { chart: natalInputSchema.parse(raw).chart };
     default:
       throw new Error(`reading kind ${kind} пока не поддерживается runner`);
   }

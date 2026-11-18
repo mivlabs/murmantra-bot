@@ -1,5 +1,5 @@
 import type { NatalChartResponse, NatalRequest } from '@ezokot/contracts';
-import { AstroError, buildNatalChart, localToUtc } from '@ezokot/core';
+import { AstroError, buildNatalChart, localToUtc, type NatalChart } from '@ezokot/core';
 import type { DbOrTx } from '../../db/client';
 import { AppError } from '../../errors';
 import { getCity } from '../cities/cities';
@@ -38,28 +38,33 @@ export async function natalChart(
       lon: city.lon,
       timeKnown: req.birth_time !== null,
     });
-    return {
-      moment_utc: chart.dateUtc,
-      time_known: chart.timeKnown,
-      city: { id: city.id, name_ru: city.nameRu, tz: city.tz },
-      house_system: chart.houseSystem,
-      asc: chart.asc,
-      mc: chart.mc,
-      cusps: chart.cusps,
-      points: chart.points.map((p) => ({
-        id: p.id,
-        lon: p.lon,
-        sign: p.sign,
-        degree_in_sign: p.degreeInSign,
-        house: p.house,
-        retrograde: p.retrograde,
-      })),
-      aspects: chart.aspects,
-    };
+    return natalView(chart, { id: city.id, name_ru: city.nameRu, tz: city.tz });
   } catch (err) {
     if (err instanceof AstroError) {
       throw new AppError('validation_error', 'Не получилось построить карту для этой даты', 400);
     }
     throw err;
   }
+}
+
+/** Карта из `core/natal` в формат API. */
+export function natalView(chart: NatalChart, city: NatalChartResponse['city']): NatalChartResponse {
+  return {
+    moment_utc: chart.dateUtc,
+    time_known: chart.timeKnown,
+    city,
+    house_system: chart.houseSystem,
+    asc: chart.asc,
+    mc: chart.mc,
+    cusps: chart.cusps,
+    points: chart.points.map((p) => ({
+      id: p.id,
+      lon: p.lon,
+      sign: p.sign,
+      degree_in_sign: p.degreeInSign,
+      house: p.house,
+      retrograde: p.retrograde,
+    })),
+    aspects: chart.aspects,
+  };
 }

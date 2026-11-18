@@ -1,4 +1,5 @@
-import { buildPortrait, calcCompat, calcMatrix, MAJORS_DECK } from '@ezokot/core';
+import { buildNatalChart, buildPortrait, calcCompat, calcMatrix, MAJORS_DECK } from '@ezokot/core';
+import { natalView } from '../modules/natal/natal';
 import type { ProductInputs } from './inputs';
 
 /** Тестовые входные данные на каждый продукт: для тестов и `pnpm -F server llm:try`. Вымышленные. */
@@ -7,6 +8,17 @@ const card = (i: number, reversed = false) => ({ cardId: MAJORS_DECK[i]!.id, rev
 
 const matrixA = calcMatrix({ y: 1990, m: 5, d: 14 });
 const matrixB = calcMatrix({ y: 1988, m: 11, d: 3 });
+
+// Вымышленное рождение: 14.05.1990, 07:30 по Москве (UTC+4 летом 1990).
+const natal = natalView(
+  buildNatalChart({
+    dateUtc: new Date('1990-05-14T03:30:00Z'),
+    lat: 55.7522,
+    lon: 37.6156,
+    timeKnown: true,
+  }),
+  { id: 524901, name_ru: 'Москва', tz: 'Europe/Moscow' },
+);
 
 export const SAMPLES: { readonly [K in keyof ProductInputs]: ProductInputs[K] } = {
   daily_card: { spread: 'daily_card', cards: [card(0)] },
@@ -47,4 +59,5 @@ export const SAMPLES: { readonly [K in keyof ProductInputs]: ProductInputs[K] } 
     ],
     warnings: ['Луна без курса делает исход вялым и нерешённым.'],
   },
+  natal_full: { chart: natal },
 };

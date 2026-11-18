@@ -7,6 +7,7 @@ import { followupPrompt } from './followup';
 import { horaryPrompt } from './horary';
 import { matrixFullPrompt } from './matrix_full';
 import { matrixPortraitPrompt } from './matrix_portrait';
+import { natalFullPrompt } from './natal_full';
 import { tarot3Prompt } from './tarot3';
 import { tarot5Prompt } from './tarot5';
 import { yesNoPrompt } from './yesno';
@@ -24,4 +25,5 @@ export const PROMPTS: { readonly [K in LlmKind]: ProductPrompt<ProductInputs[K]>
   compat_teaser: compatTeaserPrompt,
   compat_full: compatFullPrompt,
   horary: horaryPrompt,
+  natal_full: natalFullPrompt,
 };

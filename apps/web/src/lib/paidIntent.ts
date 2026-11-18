@@ -35,7 +35,11 @@ export const PAID_GRACE_MS = 15 * 60 * 1000;
 export function intentId(i: ReadingIntent): string {
   const base = `${i.kind}:${i.question_id ?? '-'}:${i.parent_id ?? '-'}`;
   // Совместимость: намерение на конкретную пару (у старых видов ключ прежний).
-  return i.pair_id ? `${base}:${i.pair_id}` : base;
+  if (i.pair_id) return `${base}:${i.pair_id}`;
+  // Натальная карта: своё намерение на каждую карту, иначе ключ первой карты вернул бы её же.
+  if (i.natal)
+    return `${base}:${i.natal.birth_date}|${i.natal.birth_time ?? '-'}|${i.natal.city_id}`;
+  return base;
 }
 
 function parse(raw: string | null): Stored | null {

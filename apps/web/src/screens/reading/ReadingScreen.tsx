@@ -1,4 +1,4 @@
-import type { Reading } from '@ezokot/contracts';
+import { NatalChartResponse, type Reading } from '@ezokot/contracts';
 import { FOLLOWUP_PARENT_KINDS, getSku } from '@ezokot/core/browser';
 import { useQuery } from '@tanstack/react-query';
 import { m } from 'framer-motion';
@@ -13,6 +13,7 @@ import { Button } from '../../components/Button';
 import { cardInfo } from '../../components/CardArt';
 import { LoadingFill } from '../../components/Loading';
 import { MatrixChart } from '../../components/MatrixChart';
+import { NatalWheel } from '../../components/NatalWheel';
 import { Price } from '../../components/marks';
 import { PaywallSheet } from '../../components/PaywallSheet';
 import { ReadingSections } from '../../components/ReadingSections';
@@ -39,6 +40,7 @@ import {
   ASK_PATH,
   HISTORY_PATH,
   MATRIX_CALC_PATH,
+  NATAL_CALC_PATH,
   parseReadingNavState,
   readingNavState,
 } from '../paths';
@@ -206,6 +208,8 @@ function ReadingBody({
   };
 
   const chartMatrix = r.kind === 'matrix_full' ? matrixFromInput(r.input) : null;
+  const natal = r.kind === 'natal_full' ? NatalChartResponse.safeParse(r.input.chart) : null;
+  const natalChart = natal?.success ? natal.data : null;
 
   const onLast = (i: number) => (i === cards.length - 1 ? () => setRevealed(true) : undefined);
   const delayOf = (i: number) => FIRST_FLIP_S + i * FLIP_STEP_S;
@@ -225,6 +229,17 @@ function ReadingBody({
             animate={fresh}
             className="mx-auto mt-1 max-w-[400px]"
           />
+        </figure>
+      )}
+      {natalChart && (
+        <figure className="m-0 mt-[18px] shrink-0 border border-ink bg-field px-3 pt-3 pb-2">
+          <figcaption className="flex items-baseline justify-between">
+            <span className="label">{S.natal.chart_label}</span>
+            <Link to={NATAL_CALC_PATH} className="label text-blue no-underline">
+              {S.natal.calc_link}
+            </Link>
+          </figcaption>
+          <NatalWheel chart={natalChart} instant={!fresh} className="mt-2" />
         </figure>
       )}
       {r.kind === 'yesno' && cards[0] ? (
@@ -308,7 +323,8 @@ function ReadingBody({
           {done && r.output?.quote && <Quote className="mt-[22px]">«{r.output.quote}»</Quote>}
           <NavBottom
             items={[
-              ...(done
+              // Карточки для сторис у натальной карты пока нет: сервер ответил бы 409.
+              ...(done && r.kind !== 'natal_full'
                 ? [{ label: S.reading.share, onClick: () => share.open(r.id, r.kind) }]
                 : []),
               ...(r.kind === 'yesno' ? [] : [{ label: S.reading.new_question, to: ASK_PATH }]),

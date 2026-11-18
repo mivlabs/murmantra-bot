@@ -84,6 +84,7 @@ const KIND_TITLE: Record<string, string> = {
   followup: 'Пять уточнений',
   matrix_full: S.matrix.full_title,
   compat: 'Полный разбор пары',
+  natal: S.natal.full_title,
 };
 
 /**
