@@ -143,6 +143,65 @@ export type City = z.infer<typeof City>;
 export const CitiesResponse = z.object({ items: z.array(City) });
 export type CitiesResponse = z.infer<typeof CitiesResponse>;
 
+// ---------- Натальная карта (бесплатный калькулятор) ----------
+
+/**
+ * `POST /natal`: карта по дате, времени и городу рождения. Ничего не сохраняется: это
+ * калькулятор. `birth_time: null` — время неизвестно, карта на полдень без домов.
+ */
+export const NatalRequest = z.object({
+  birth_date: isoDate,
+  birth_time: z
+    .string()
+    .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Время в формате ЧЧ:ММ')
+    .nullable(),
+  city_id: z.number().int().positive(),
+});
+export type NatalRequest = z.infer<typeof NatalRequest>;
+
+export const NatalPointView = z.object({
+  id: z.enum([
+    'sun',
+    'moon',
+    'mercury',
+    'venus',
+    'mars',
+    'jupiter',
+    'saturn',
+    'uranus',
+    'neptune',
+    'pluto',
+    'node',
+  ]),
+  lon: z.number(),
+  sign: z.string(),
+  degree_in_sign: z.number(),
+  house: z.number().int().min(1).max(12).nullable(),
+  retrograde: z.boolean(),
+});
+export type NatalPointView = z.infer<typeof NatalPointView>;
+
+export const NatalChartResponse = z.object({
+  moment_utc: z.string(),
+  time_known: z.boolean(),
+  city: z.object({ id: z.number().int(), name_ru: z.string(), tz: z.string() }),
+  /** null без времени рождения. Порфирий выше 66° широты, где Плацид не строится. */
+  house_system: z.enum(['placidus', 'porphyry']).nullable(),
+  asc: z.number().nullable(),
+  mc: z.number().nullable(),
+  cusps: z.array(z.number()).length(12).nullable(),
+  points: z.array(NatalPointView),
+  aspects: z.array(
+    z.object({
+      a: z.string(),
+      b: z.string(),
+      kind: z.enum(['conjunction', 'sextile', 'square', 'trine', 'opposition']),
+      orb: z.number(),
+    }),
+  ),
+});
+export type NatalChartResponse = z.infer<typeof NatalChartResponse>;
+
 /**
  * `POST /cities/nearest {lat, lon}`: ближайший город справочника к точке из Telegram
  * LocationManager. Координаты в теле, не в URL (URL попадает в логи прокси и историю). Нужны только
@@ -650,6 +709,8 @@ export const CLIENT_EVENT_PROPS = {
   push_opened: z.strictObject({ date: z.string().regex(/^\d{8}$/) }),
   /** Бесплатный калькулятор матрицы посчитал дату; `own`: свою (дату не шлём). */
   matrix_calc_viewed: z.strictObject({ own: z.boolean() }),
+  /** Бесплатный калькулятор натала построил карту; `time_known`: со временем рождения. */
+  natal_calc_viewed: z.strictObject({ time_known: z.boolean() }),
 } as const;
 
 export type ClientEventName = keyof typeof CLIENT_EVENT_PROPS;
