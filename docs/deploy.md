@@ -9,8 +9,21 @@
 2. Первый деплой упадёт или будет без БД: это нормально, переменных ещё нет.
 3. В проекте: **+ New** → **Database** → **Add PostgreSQL**.
 
+### Монорепо: один сервис, а не два
+Railway видит pnpm-workspace и сам создаёт по сервису на пакет (`server` и `@ezokot/web-app`). Нужен только один:
+1. Сервис `@ezokot/web-app` удали (Settings → Delete Service). Фронт собирает и раздаёт сервис приложения.
+2. В оставшемся сервисе → **Settings**:
+   - **Root Directory**: `/` (корень репо, не `apps/server`);
+   - **Watch Paths**: удали автоматическое `/apps/server/**`, иначе правки фронта и `packages/` не вызовут редеплой.
+3. Railway может не подхватить `railway.json` и оставить свои команды (`pnpm --filter server build/start`, без pre-deploy и healthcheck). Проверь в Settings и при необходимости впиши руками:
+   - **Custom Build Command**: `pnpm install --frozen-lockfile && pnpm -F @ezokot/web-app build && pnpm -F server build`
+   - **Custom Start Command**: `node apps/server/dist/index.js`
+   - **Pre-deploy step**: `node apps/server/dist/db/migrate.js`
+   - **Healthcheck Path**: `/health`
+   - **Serverless**: выключен (бот на вебхуке должен быть всегда доступен).
+
 ## 2. Volume
-В сервисе приложения: **Settings → Volumes → Add Volume**, mount path `/data`. Под него переменная `STORAGE_DIR=/data` (ниже).
+На канвасе проекта: правый клик по сервису приложения → **Attach volume** (или Cmd+K → `volume`), mount path `/data`. В Settings пункта Volumes в новом интерфейсе нет. Под него переменная `STORAGE_DIR=/data` (ниже).
 
 ## 3. Переменные окружения
 Сервис приложения → **Variables**. Секреты задаются только здесь, в репо их нет.
@@ -19,19 +32,23 @@
 |---|---|
 | `NODE_ENV` | `production` |
 | `DATABASE_URL` | Add Reference → Postgres → `DATABASE_URL` (вида `${{Postgres.DATABASE_URL}}`) |
-| `BOT_TOKEN` | токен @ezokot_bot из BotFather |
+| `BOT_TOKEN` | токен @murmantra_bot из BotFather |
 | `BOT_WEBHOOK_SECRET` | случайная строка: `node -e "console.log(require('crypto').randomBytes(24).toString('hex'))"` |
-| `PUBLIC_URL` | https-домен сервиса, см. шаг 4. В production только https, без него сервер не стартует |
+| `PUBLIC_URL` | https-домен сервиса, см. шаг 4. Обязательно со схемой `https://` и без слеша в конце: голый домен роняет миграции с `Invalid URL`. Без него сервер не стартует |
 | `STORAGE_DIR` | `/data` |
 | `ADMIN_TELEGRAM_IDS` | твой Telegram id (несколько через запятую) |
 | `ANTHROPIC_API_KEY` | ключ Anthropic API. Обязателен: без него вопросы отвечают 503, а платные расклады возвращают кредит |
 | `LLM_FREE_DAILY_CAP_USD`, `LLM_TOTAL_DAILY_ALERT_USD` | по умолчанию 2 и 10, можно не задавать |
+| `MINI_APP_LINK` | `https://t.me/murmantra_bot/app`. Обязательно: дефолт в коде ведёт на старое имя `ezokot_bot`, и без переменной приглашения и подарки уйдут не туда |
 | `PUSH_CRON` | можно не задавать (в production пуши включены); `off` остановит утренние пуши без деплоя кода |
 
 `PORT` Railway задаёт сам. `DEV_AUTH_USER_ID` в production задавать нельзя: сервер не стартует.
 
 ## 4. Домен
-Сервис → **Settings → Networking → Generate Domain**. Скопируй `https://….up.railway.app` в `PUBLIC_URL` (без слеша в конце) и дождись редеплоя.
+Сервис → **Settings → Networking → Generate Domain**. Домен делаем **до** первого деплоя: без `PUBLIC_URL` сервер в production не стартует.
+
+- **Порт домена** должен совпадать с портом, который слушает сервер. Railway задаёт `PORT` сам (обычно `8080`, видно в логе `server started … port: 8080`). Если домен смотрит на другой порт, `/health` внутри проходит, а снаружи 502, и Telegram пишет в `getWebhookInfo` `Wrong response from the webhook: 502 Bad Gateway`. Чинится карандашом у домена в Networking, редеплой не нужен.
+- Railway копирует домен без схемы. В `PUBLIC_URL` клади `https://….up.railway.app` (с `https://`, без слеша в конце).
 
 ## 5. Проверка деплоя
 ```
@@ -49,13 +66,18 @@ railway run pnpm -F server bot:setup
 ```
 `railway run` подставляет переменные сервиса, поэтому токен руками не вводим. Ждём `Бот настроен: вебхук https://…/bot/webhook`. Скрипт ставит вебхук, список команд и кнопку меню «Открыть».
 
-Без CLI: в локальном терминале выставь `BOT_TOKEN`, `BOT_WEBHOOK_SECRET`, `PUBLIC_URL`, `DATABASE_URL=x` и запусти `pnpm -F server bot:setup`.
+Без CLI: сложи продовые `BOT_TOKEN` и `BOT_WEBHOOK_SECRET` в локальный файл вне git (например, `.env.railway`, добавь его в `.git/info/exclude`) и запусти:
+```
+env $(xargs < .env.railway) PUBLIC_URL=https://<твой-домен> pnpm -F server bot:setup
+```
+Переменные из окружения перекрывают локальный `.env`, так что вебхук встанет на боевого бота, а не на dev-бота.
+Если бот не отвечает: `curl -s "https://api.telegram.org/bot<BOT_TOKEN>/getWebhookInfo"`, причина в `last_error_message`.
 Проверь: напиши боту `/start`, придёт приветствие с кнопкой.
 
 ## 7. Mini App в BotFather
-В @BotFather: `/newapp` → выбери @ezokot_bot → название «Мурмантра», описание, картинка 640×360 (можно временную), GIF пропусти (`/empty`) → **Web App URL**: `PUBLIC_URL` из шага 4 → **short name**: `app`.
+В @BotFather: `/newapp` → выбери @murmantra_bot → название «Мурмантра», описание, картинка 640×360 (можно временную), GIF пропусти (`/empty`) → **Web App URL**: `PUBLIC_URL` из шага 4 → **short name**: `app`.
 
-Ссылка: `https://t.me/ezokot_bot/app`. Платежи включать не нужно, Stars работают без провайдера.
+Ссылка: `https://t.me/murmantra_bot/app`. Платежи включать не нужно, Stars работают без провайдера.
 
 Приёмка на телефоне: открой ссылку, должна открыться обложка календаря «Мурмантра». Оторви листок, подпиши календарь, задай вопрос одной картой, купи расклад за звёзды и верни их себе командой `/refund`, отправь карточку в сторис. Если вместо обложки ошибка входа, проверь `BOT_TOKEN`: подпись initData считается по нему.
 
