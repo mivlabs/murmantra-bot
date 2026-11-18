@@ -32,13 +32,14 @@ Railway видит pnpm-workspace и сам создаёт по сервису �
 |---|---|
 | `NODE_ENV` | `production` |
 | `DATABASE_URL` | Add Reference → Postgres → `DATABASE_URL` (вида `${{Postgres.DATABASE_URL}}`) |
-| `BOT_TOKEN` | токен @ezokot_bot из BotFather |
+| `BOT_TOKEN` | токен @murmantra_bot из BotFather |
 | `BOT_WEBHOOK_SECRET` | случайная строка: `node -e "console.log(require('crypto').randomBytes(24).toString('hex'))"` |
 | `PUBLIC_URL` | https-домен сервиса, см. шаг 4. Обязательно со схемой `https://` и без слеша в конце: голый домен роняет миграции с `Invalid URL`. Без него сервер не стартует |
 | `STORAGE_DIR` | `/data` |
 | `ADMIN_TELEGRAM_IDS` | твой Telegram id (несколько через запятую) |
 | `ANTHROPIC_API_KEY` | ключ Anthropic API. Обязателен: без него вопросы отвечают 503, а платные расклады возвращают кредит |
 | `LLM_FREE_DAILY_CAP_USD`, `LLM_TOTAL_DAILY_ALERT_USD` | по умолчанию 2 и 10, можно не задавать |
+| `MINI_APP_LINK` | `https://t.me/murmantra_bot/app`. Обязательно: дефолт в коде ведёт на старое имя `ezokot_bot`, и без переменной приглашения и подарки уйдут не туда |
 | `PUSH_CRON` | можно не задавать (в production пуши включены); `off` остановит утренние пуши без деплоя кода |
 
 `PORT` Railway задаёт сам. `DEV_AUTH_USER_ID` в production задавать нельзя: сервер не стартует.
@@ -74,9 +75,9 @@ env $(xargs < .env.railway) PUBLIC_URL=https://<твой-домен> pnpm -F ser
 Проверь: напиши боту `/start`, придёт приветствие с кнопкой.
 
 ## 7. Mini App в BotFather
-В @BotFather: `/newapp` → выбери @ezokot_bot → название «Мурмантра», описание, картинка 640×360 (можно временную), GIF пропусти (`/empty`) → **Web App URL**: `PUBLIC_URL` из шага 4 → **short name**: `app`.
+В @BotFather: `/newapp` → выбери @murmantra_bot → название «Мурмантра», описание, картинка 640×360 (можно временную), GIF пропусти (`/empty`) → **Web App URL**: `PUBLIC_URL` из шага 4 → **short name**: `app`.
 
-Ссылка: `https://t.me/ezokot_bot/app`. Платежи включать не нужно, Stars работают без провайдера.
+Ссылка: `https://t.me/murmantra_bot/app`. Платежи включать не нужно, Stars работают без провайдера.
 
 Приёмка на телефоне: открой ссылку, должна открыться обложка календаря «Мурмантра». Оторви листок, подпиши календарь, задай вопрос одной картой, купи расклад за звёзды и верни их себе командой `/refund`, отправь карточку в сторис. Если вместо обложки ошибка входа, проверь `BOT_TOKEN`: подпись initData считается по нему.
 
