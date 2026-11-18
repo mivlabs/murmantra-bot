@@ -47,6 +47,7 @@ const envSchema = z
     LLM_MODEL_COMPAT_TEASER: optional(z.string().min(1)),
     LLM_MODEL_COMPAT_FULL: optional(z.string().min(1)),
     LLM_MODEL_HORARY: optional(z.string().min(1)),
+    LLM_MODEL_NATAL_FULL: optional(z.string().min(1)),
     // Активная колода таро (docs/architecture.md 7а): в MVP только старшие арканы.
     DECK: z.preprocess(emptyToUndefined, z.enum(['majors', 'full']).default('majors')),
     STORAGE_DIR: z.string().min(1).default('./.data'),

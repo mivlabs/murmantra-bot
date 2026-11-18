@@ -1,14 +1,17 @@
 import type { City, NatalChartResponse, NatalRequest } from '@ezokot/contracts';
+import { getSku } from '@ezokot/core/browser';
 import { useMutation } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState } from 'react';
 import { api } from '../../api/client';
 import { useMe } from '../../app/me';
 import { useSession } from '../../app/session';
-import { Label, ListSection } from '../../components/Blocks';
+import { Label, ListSection, PriceRow } from '../../components/Blocks';
 import { Button } from '../../components/Button';
 import { CitySheet } from '../../components/CitySheet';
 import { DateFields } from '../../components/DateFields';
+import { Price, Tag } from '../../components/marks';
 import { NatalWheel } from '../../components/NatalWheel';
+import { PaywallSheet } from '../../components/PaywallSheet';
 import { Screen } from '../../components/Screen';
 import { useToast } from '../../components/Toast';
 import { track } from '../../lib/analytics';
@@ -19,6 +22,9 @@ import { checkCalcDate } from '../../lib/matrixChart';
 import { bigThree, NATAL_GLYPHS, natalRows, parseTime, signOfLon } from '../../lib/natal';
 import { S } from '../../lib/text';
 import { toPortraitError } from '../portrait/flow';
+import { useNatalReading } from './useNatalReading';
+
+const NATAL_STARS = getSku('natal_full').stars;
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -43,6 +49,8 @@ export function NatalCalc() {
   const [cityOpen, setCityOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const resultRef = useRef<HTMLDivElement>(null);
+  const reading = useNatalReading();
+  const inStock = (me.data?.balances?.natal ?? 0) > 0;
 
   const dateLabelId = useId();
   const dateId = useId();
@@ -84,6 +92,7 @@ export function NatalCalc() {
   };
 
   const chart = build.data;
+  const chartReq = build.variables;
 
   return (
     <Screen where={S.natal.title}>
@@ -166,8 +175,24 @@ export function NatalCalc() {
       {chart && (
         <div ref={resultRef} className="scroll-mt-4">
           <NatalResult chart={chart} />
+          {chartReq && (
+            <ListSection title={S.natal.interpretation} className="mt-6 pb-2">
+              <PriceRow
+                stamp="stars"
+                title={S.natal.full_row}
+                value={inStock ? <Tag>{S.ladder.from_stock}</Tag> : <Price stars={NATAL_STARS} />}
+                busy={reading.busy}
+                onClick={() => void reading.start(chartReq)}
+              />
+              <p className="note">
+                {chart.time_known ? S.natal.full_text : S.natal.full_no_time_text}
+              </p>
+            </ListSection>
+          )}
         </div>
       )}
+
+      <PaywallSheet {...reading.sheet} note={S.natal.full_text} />
 
       <CitySheet
         open={cityOpen}
@@ -256,7 +281,7 @@ function NatalResult({ chart }: { chart: NatalChartResponse }) {
         </ul>
       </ListSection>
 
-      <p className="note mt-3 pb-2">
+      <p className="note mt-3">
         {chart.house_system === null
           ? S.natal.no_time_note
           : chart.house_system === 'placidus'

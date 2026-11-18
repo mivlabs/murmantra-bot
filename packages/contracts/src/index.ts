@@ -266,6 +266,7 @@ export const ReadingKind = z.enum([
   'compat_teaser',
   'compat_full',
   'horary',
+  'natal_full',
 ]);
 export type ReadingKind = z.infer<typeof ReadingKind>;
 
@@ -330,6 +331,11 @@ export const CreatableReadingKind = z.enum([
    * если он уже открыт, ответ 200 с ним же и без списания.
    */
   'compat_full',
+  /**
+   * Толкование натальной карты, нужен `natal` (дата, время, город). Карту считает сервер. Та же
+   * карта второй раз не списывает: ответ 200 с уже открытым толкованием.
+   */
+  'natal_full',
 ]);
 export type CreatableReadingKind = z.infer<typeof CreatableReadingKind>;
 
@@ -340,6 +346,8 @@ export const CreateReadingRequest = z
     parent_id: z.uuid().optional(),
     /** Только `compat_full`: пара из `/compat`. */
     pair_id: z.uuid().optional(),
+    /** Только `natal_full`: данные рождения, как для `POST /natal`. */
+    natal: NatalRequest.optional(),
     /** Ключ на одно намерение пользователя: повтор с ним не спишет второй кредит. */
     idempotency_key: z
       .string()
@@ -446,6 +454,7 @@ export const SkuId = z.enum([
   'compat_full',
   'horary1',
   'horary3',
+  'natal_full',
 ]);
 export type SkuId = z.infer<typeof SkuId>;
 

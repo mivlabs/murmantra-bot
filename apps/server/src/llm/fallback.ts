@@ -2,8 +2,11 @@ import {
   getCard,
   getMatrixArcana,
   getSpread,
+  NATAL_POINT_RU,
   portraitFallbackText,
+  SIGN_RU,
   type DrawnCard,
+  type NatalPointId,
   type PointId,
   type SpreadId,
 } from '@ezokot/core';
@@ -58,6 +61,23 @@ const HORARY_TITLE = {
   no: 'Карта говорит нет',
   unclear: 'Карта не даёт ответа',
 } as const;
+
+/** О чём говорит планета: подпись к позиции в шаблонном толковании. */
+const NATAL_FALLBACK_TOPIC: Partial<Record<NatalPointId, string>> = {
+  sun: 'Солнце показывает ядро характера: чем ты светишься и что даёт тебе силы.',
+  moon: 'Луна говорит о чувствах и о том, что нужно тебе для покоя и опоры.',
+  mercury: 'Меркурий описывает, как ты думаешь, учишься и разговариваешь.',
+  venus: 'Венера показывает, что тебя притягивает и как ты выражаешь любовь.',
+  mars: 'Марс говорит о том, как ты действуешь и добиваешься своего.',
+  jupiter: 'Юпитер подсказывает, где тебе легче расти и где встречается удача.',
+  saturn: 'Сатурн показывает, где нужна дисциплина и где ждёт проверка на прочность.',
+  node: 'Северный узел указывает направление роста.',
+};
+
+const signRu = (sign: string): string =>
+  Object.prototype.hasOwnProperty.call(SIGN_RU, sign)
+    ? SIGN_RU[sign as keyof typeof SIGN_RU]
+    : sign;
 
 type Builders = { [K in LlmKind]: (input: ProductInputs[K]) => ParsedReading };
 
@@ -180,6 +200,28 @@ const BUILDERS: Builders = {
       paragraphs,
       'Выберите одну тему из разбора и обсудите её в ближайшие дни.',
       paragraphs[0] ?? '',
+    );
+  },
+
+  natal_full: ({ chart }) => {
+    const paragraphs = chart.points
+      .filter((pt) => NATAL_FALLBACK_TOPIC[pt.id])
+      .map((pt) => {
+        const sign = signRu(pt.sign);
+        const house = pt.house !== null ? `, ${pt.house} дом` : '';
+        return `${NATAL_POINT_RU[pt.id]} в знаке ${sign}${house}. ${NATAL_FALLBACK_TOPIC[pt.id]}`;
+      });
+    if (!chart.time_known) {
+      paragraphs.push('Время рождения неизвестно, поэтому Асцендента и домов в карте нет.');
+    }
+    return make(
+      'Твоя натальная карта',
+      [
+        'Сейчас не получилось написать подробное толкование, поэтому вот главное из твоей карты.',
+        ...paragraphs,
+      ],
+      'Начни с Солнца и Луны: сравни, как они проявляются в твоей жизни.',
+      'Твоя карта описывает силы, а выбор, как ими пользоваться, за тобой.',
     );
   },
 

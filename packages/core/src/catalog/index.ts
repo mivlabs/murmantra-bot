@@ -11,6 +11,7 @@ export const CREDIT_KINDS = [
   'matrix_full',
   'compat',
   'horary',
+  'natal',
 ] as const;
 export type CreditKind = (typeof CREDIT_KINDS)[number];
 
@@ -24,6 +25,7 @@ export const SKU_IDS = [
   'compat_full',
   'horary1',
   'horary3',
+  'natal_full',
 ] as const;
 export type SkuId = (typeof SKU_IDS)[number];
 
@@ -116,6 +118,15 @@ export const CATALOG: Readonly<Record<SkuId, Sku>> = {
     creditKind: 'horary',
     credits: 3,
   },
+  natal_full: {
+    id: 'natal_full',
+    title_ru: 'Толкование натальной карты',
+    description_ru:
+      'Толкование натальной карты по дате, времени и городу рождения: Солнце, Луна, Асцендент, планеты в домах и главные аспекты.',
+    stars: 499,
+    creditKind: 'natal',
+    credits: 1,
+  },
 };
 
 export function getSku(id: SkuId): Sku {
@@ -137,6 +148,7 @@ export const SKUS_ON_SALE: readonly SkuId[] = [
   'compat_full',
   'horary1',
   'horary3',
+  'natal_full',
 ];
 
 export function isOnSale(id: string): id is SkuId {
@@ -156,6 +168,7 @@ export const READING_KINDS = [
   'compat_teaser',
   'compat_full',
   'horary',
+  'natal_full',
 ] as const;
 export type ReadingKind = (typeof READING_KINDS)[number];
 
@@ -175,6 +188,7 @@ export const READING_CREDIT_KIND: Readonly<Record<ReadingKind, CreditKind | null
   compat_teaser: null,
   compat_full: 'compat',
   horary: 'horary',
+  natal_full: 'natal',
 };
 
 /** SKU, который предлагаем купить, когда кредита нет (для пакетов берём самый дешёвый). */
@@ -185,6 +199,7 @@ export const DEFAULT_SKU_FOR_CREDIT: Readonly<Record<CreditKind, SkuId>> = {
   matrix_full: 'matrix_full',
   compat: 'compat_full',
   horary: 'horary1',
+  natal: 'natal_full',
 };
 
 export interface FreeLimits {

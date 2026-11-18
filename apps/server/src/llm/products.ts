@@ -16,7 +16,7 @@ export interface ProductConfig {
 
 /**
  * Модель по умолчанию, effort и max_tokens на продукт (docs/business-processes.md раздел 3).
- * Haiku для бесплатного и дешёвых раскладов, Sonnet для полной матрицы, совместимости и хорара.
+ * Haiku для бесплатного и дешёвых раскладов, Sonnet для полной матрицы, совместимости, хорара и натальной карты.
  * Effort подобран по принципу «минимум, при котором текст держит качество»: перепроверяется через llm:try.
  */
 export const PRODUCT_DEFAULTS: Readonly<Record<LlmKind, ProductConfig>> = {
@@ -30,6 +30,7 @@ export const PRODUCT_DEFAULTS: Readonly<Record<LlmKind, ProductConfig>> = {
   compat_teaser: { model: HAIKU, effort: 'low', maxTokens: 2500 },
   compat_full: { model: SONNET, effort: 'medium', maxTokens: 9000 },
   horary: { model: SONNET, effort: 'medium', maxTokens: 6000 },
+  natal_full: { model: SONNET, effort: 'medium', maxTokens: 12000 },
 };
 
 export const CLASSIFIER_DEFAULTS: ProductConfig = { model: HAIKU, effort: 'low', maxTokens: 1500 };

@@ -14,6 +14,7 @@ export const KIND_LABELS: Record<ReadingKind, string> = {
   compat_teaser: 'Совместимость',
   compat_full: 'Совместимость',
   horary: 'По звёздам',
+  natal_full: 'Натальная карта',
 };
 
 export interface DrawnCardView {

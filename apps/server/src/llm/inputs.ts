@@ -1,3 +1,4 @@
+import type { NatalChartResponse } from '@ezokot/contracts';
 import type { CompatMatrix, DrawnCard, Matrix, Portrait, SpreadId, YesNo } from '@ezokot/core';
 
 /** Входные данные продуктов. Все расчёты (карты, числа, вердикты) уже сделаны кодом. */
@@ -31,6 +32,11 @@ export interface PortraitInput {
 
 export interface MatrixFullInput {
   matrix: Matrix;
+}
+
+/** Натальная карта целиком из `core/natal` (через `modules/natal`): позиции, дома, аспекты. */
+export interface NatalFullInput {
+  chart: NatalChartResponse;
 }
 
 export interface CompatInput {
@@ -67,6 +73,7 @@ export interface ProductInputs {
   compat_teaser: CompatInput;
   compat_full: CompatInput;
   horary: HoraryInput;
+  natal_full: NatalFullInput;
 }
 
 /** Продукты с LLM: все `reading_kind`, кроме будущего `tarot7`. */
@@ -83,4 +90,5 @@ export const LLM_KINDS = [
   'compat_teaser',
   'compat_full',
   'horary',
+  'natal_full',
 ] as const satisfies readonly LlmKind[];
