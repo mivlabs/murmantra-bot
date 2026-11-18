@@ -1,6 +1,7 @@
 import {
   CitiesQuery,
   NEAREST_CITY_MAX_KM,
+  NatalRequest,
   NearestCityRequest,
   OnboardingRequest,
   PatchMeRequest,
@@ -13,6 +14,7 @@ import { startParamProp, track } from '../modules/analytics/events';
 import { nearestCity, searchCities } from '../modules/cities/cities';
 import { acceptCompatStart } from '../modules/compat/compat';
 import type { UserMessenger } from '../modules/notify/messenger';
+import { natalChart } from '../modules/natal/natal';
 import { markVisit } from '../modules/push/push';
 import { pendingGiftFrom } from '../modules/referrals/referrals';
 import { getMeFull } from '../modules/users/me';
@@ -98,6 +100,13 @@ export function apiRoutes({ db, auth, runner, messenger, now }: ApiDeps) {
       throw new AppError('validation_error', 'Нужны координаты lat и lon', 400);
     }
     return c.json({ city: await nearestCity(db, q.data.lat, q.data.lon, NEAREST_CITY_MAX_KM) });
+  });
+
+  // Бесплатный калькулятор натала: только расчёт, ничего не сохраняем. Дата и город в теле POST.
+  api.use('/natal', authMiddleware(db, auth));
+  api.post('/natal', async (c) => {
+    const req = await parseBody(c.req.raw, NatalRequest);
+    return c.json(await natalChart(db, req, now?.()));
   });
 
   return api;

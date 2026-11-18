@@ -17,6 +17,8 @@ import type {
   LeavesResponse,
   Me,
   NearestCityRequest,
+  NatalChartResponse,
+  NatalRequest,
   NearestCityResponse,
   OnboardingRequest,
   PatchMeRequest,
@@ -214,6 +216,8 @@ export function createApiClient(opts: ApiClientOptions = {}) {
         lat: Math.round(lat * 100) / 100,
         lon: Math.round(lon * 100) / 100,
       } satisfies NearestCityRequest),
+    /** Бесплатный калькулятор натала: только расчёт, сервер ничего не сохраняет. */
+    natal: (body: NatalRequest) => request<NatalChartResponse>('POST', '/natal', body),
   };
 }
 

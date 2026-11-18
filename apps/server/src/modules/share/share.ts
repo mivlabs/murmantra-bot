@@ -74,6 +74,15 @@ async function renderAndStore(
   row: ReadingRow,
   model: ShareCardModel,
 ): Promise<string> {
+  // Параллельный запрос мог дорисовать, пока этот читал reading: его ключ уже в БД, а в
+  // `inflight` его промиса уже нет. Перечитываем ключ, чтобы не рисовать второй раз.
+  const [fresh] = await deps.db
+    .select({ key: readings.shareImageKey })
+    .from(readings)
+    .where(eq(readings.id, row.id));
+  if (fresh?.key && fresh.key !== row.shareImageKey && (await deps.storage.has(fresh.key))) {
+    return fresh.key;
+  }
   const render = deps.render ?? renderShareCard;
   const { png, ms } = await (deps.renderSlots ?? defaultRenderSlots).run(() => render(model));
   deps.logger?.info(

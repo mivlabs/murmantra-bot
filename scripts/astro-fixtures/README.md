@@ -23,3 +23,7 @@ py -3.12 -m venv ../astro-venv
 Запускать из корня репозитория. На Linux/macOS путь к python `../astro-venv/bin/python`, подойдёт и `pip install pyswisseph`.
 
 После перегенерации прогони `pnpm -F @ezokot/core exec vitest run src/astro`: в выводе будет таблица максимальных отклонений.
+
+## Натал
+
+`generate_natal.py` пишет `packages/core/src/natal/__fixtures__/natal.json`: 15 моментов, десять планет, средний узел, дома Плацида (`'P'`) и Порфирия (`'O'`) для Мурманска. Запуск так же, из каталога `scripts/astro-fixtures` (импортирует общие функции из `generate.py`).

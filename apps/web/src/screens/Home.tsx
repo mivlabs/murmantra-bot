@@ -22,7 +22,14 @@ import { greeting, zonedParts } from '../lib/day';
 import { fill, plural, S } from '../lib/text';
 import { setAskDraft } from './ask/draft';
 import { useFullMatrix } from './matrix/useFullMatrix';
-import { ASK_PATH, DAILY_PATH, HISTORY_PATH, MATRIX_CALC_PATH, SETTINGS_PATH } from './paths';
+import {
+  ASK_PATH,
+  DAILY_PATH,
+  HISTORY_PATH,
+  MATRIX_CALC_PATH,
+  NATAL_CALC_PATH,
+  SETTINGS_PATH,
+} from './paths';
 import { StockSheet } from './StockSheet';
 
 // Цены для показа из каталога. Списывает и считает сервер.
@@ -384,6 +391,12 @@ function TodayLeaf({
           title={S.home.pricelist_matrix_calc}
           value={<Tag>{S.matrix.calc_free}</Tag>}
           onClick={() => void navigate(MATRIX_CALC_PATH)}
+        />
+        <PriceRow
+          stamp="stars"
+          title={S.home.pricelist_natal}
+          value={<Tag>{S.natal.free}</Tag>}
+          onClick={() => void navigate(NATAL_CALC_PATH)}
         />
         <PriceRow
           stamp="matrix"

@@ -10,3 +10,4 @@ export * from './tarot/spreads';
 export * from './tarot/yesno';
 export * from './matrix';
 export * from './catalog';
+export * from './natal/ru';
