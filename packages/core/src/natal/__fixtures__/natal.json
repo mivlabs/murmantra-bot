@@ -1,0 +1,1070 @@
+{
+  "source": "Swiss Ephemeris 2.10.03 (pysweph, Moshier), houses 'P' (Placidus), 'O' (Porphyry) above 66°, mean node",
+  "charts": [
+    {
+      "id": "msk-1985-06",
+      "city": "moscow",
+      "dateUtc": "1985-06-12T06:40:00Z",
+      "lat": 55.7558,
+      "lon": 37.6173,
+      "houseSystem": "placidus",
+      "asc": 145.664475,
+      "mc": 40.573891,
+      "cusps": [
+        145.664475, 163.32449, 187.32669, 220.573891, 261.87678, 298.271407, 325.664475, 343.32449,
+        7.32669, 40.573891, 81.87678, 118.271407
+      ],
+      "planets": {
+        "sun": {
+          "lon": 81.241845,
+          "speed": 0.955702,
+          "retrograde": false
+        },
+        "moon": {
+          "lon": 12.532354,
+          "speed": 11.840328,
+          "retrograde": false
+        },
+        "mercury": {
+          "lon": 87.010775,
+          "speed": 2.15549,
+          "retrograde": false
+        },
+        "venus": {
+          "lon": 35.495604,
+          "speed": 0.952681,
+          "retrograde": false
+        },
+        "mars": {
+          "lon": 91.888011,
+          "speed": 0.665684,
+          "retrograde": false
+        },
+        "jupiter": {
+          "lon": 316.877758,
+          "speed": -0.023458,
+          "retrograde": true
+        },
+        "saturn": {
+          "lon": 232.899343,
+          "speed": -0.061046,
+          "retrograde": true
+        },
+        "uranus": {
+          "lon": 255.764451,
+          "speed": -0.040944,
+          "retrograde": true
+        },
+        "neptune": {
+          "lon": 272.548532,
+          "speed": -0.026328,
+          "retrograde": true
+        },
+        "pluto": {
+          "lon": 212.16981,
+          "speed": -0.015842,
+          "retrograde": true
+        },
+        "node": {
+          "lon": 46.555044,
+          "speed": -0.052971,
+          "retrograde": true
+        }
+      }
+    },
+    {
+      "id": "spb-1991-07",
+      "city": "spb",
+      "dateUtc": "1991-07-02T21:10:00Z",
+      "lat": 59.9343,
+      "lon": 30.3351,
+      "houseSystem": "placidus",
+      "asc": 352.394404,
+      "mc": 268.386402,
+      "cusps": [
+        352.394404, 54.927744, 74.840202, 88.386402, 101.574557, 119.754518, 172.394404, 234.927744,
+        254.840202, 268.386402, 281.574557, 299.754518
+      ],
+      "planets": {
+        "sun": {
+          "lon": 100.482352,
+          "speed": 0.953279,
+          "retrograde": false
+        },
+        "moon": {
+          "lon": 344.007169,
+          "speed": 12.444374,
+          "retrograde": false
+        },
+        "mercury": {
+          "lon": 117.558059,
+          "speed": 1.804175,
+          "retrograde": false
+        },
+        "venus": {
+          "lon": 144.226374,
+          "speed": 0.759143,
+          "retrograde": false
+        },
+        "mars": {
+          "lon": 142.278827,
+          "speed": 0.606925,
+          "retrograde": false
+        },
+        "jupiter": {
+          "lon": 134.740586,
+          "speed": 0.198459,
+          "retrograde": false
+        },
+        "saturn": {
+          "lon": 305.21517,
+          "speed": -0.063634,
+          "retrograde": true
+        },
+        "uranus": {
+          "lon": 281.886125,
+          "speed": -0.040469,
+          "retrograde": true
+        },
+        "neptune": {
+          "lon": 285.519152,
+          "speed": -0.026922,
+          "retrograde": true
+        },
+        "pluto": {
+          "lon": 227.748646,
+          "speed": -0.013868,
+          "retrograde": true
+        },
+        "node": {
+          "lon": 289.450351,
+          "speed": -0.052971,
+          "retrograde": true
+        }
+      }
+    },
+    {
+      "id": "nsk-1993-11",
+      "city": "novosibirsk",
+      "dateUtc": "1993-11-20T03:45:00Z",
+      "lat": 55.0084,
+      "lon": 82.9357,
+      "houseSystem": "placidus",
+      "asc": 253.604764,
+      "mc": 199.887188,
+      "cusps": [
+        253.604764, 293.878118, 344.105409, 19.887188, 42.911048, 59.59197, 73.604764, 113.878118,
+        164.105409, 199.887188, 222.911048, 239.59197
+      ],
+      "planets": {
+        "sun": {
+          "lon": 237.838557,
+          "speed": 1.009592,
+          "retrograde": false
+        },
+        "moon": {
+          "lon": 317.294813,
+          "speed": 12.490894,
+          "retrograde": false
+        },
+        "mercury": {
+          "lon": 218.530188,
+          "speed": 0.755119,
+          "retrograde": false
+        },
+        "venus": {
+          "lon": 223.874165,
+          "speed": 1.254844,
+          "retrograde": false
+        },
+        "mars": {
+          "lon": 247.889565,
+          "speed": 0.727041,
+          "retrograde": false
+        },
+        "jupiter": {
+          "lon": 212.05717,
+          "speed": 0.20647,
+          "retrograde": false
+        },
+        "saturn": {
+          "lon": 324.087483,
+          "speed": 0.039169,
+          "retrograde": false
+        },
+        "uranus": {
+          "lon": 289.40969,
+          "speed": 0.041968,
+          "retrograde": false
+        },
+        "neptune": {
+          "lon": 289.077271,
+          "speed": 0.026364,
+          "retrograde": false
+        },
+        "pluto": {
+          "lon": 235.523422,
+          "speed": 0.040094,
+          "retrograde": false
+        },
+        "node": {
+          "lon": 243.312517,
+          "speed": -0.052958,
+          "retrograde": true
+        }
+      }
+    },
+    {
+      "id": "ala-1995-01",
+      "city": "almaty",
+      "dateUtc": "1995-01-08T14:00:00Z",
+      "lat": 43.2389,
+      "lon": 76.8897,
+      "houseSystem": "placidus",
+      "asc": 137.352102,
+      "mc": 36.880634,
+      "cusps": [
+        137.352102, 158.265233, 184.358249, 216.880634, 253.54355, 288.091682, 317.352102,
+        338.265233, 4.358249, 36.880634, 73.54355, 108.091682
+      ],
+      "planets": {
+        "sun": {
+          "lon": 287.821603,
+          "speed": 1.019204,
+          "retrograde": false
+        },
+        "moon": {
+          "lon": 17.000619,
+          "speed": 12.135451,
+          "retrograde": false
+        },
+        "mercury": {
+          "lon": 302.630102,
+          "speed": 1.5781,
+          "retrograde": false
+        },
+        "venus": {
+          "lon": 241.054291,
+          "speed": 0.98177,
+          "retrograde": false
+        },
+        "mars": {
+          "lon": 152.457421,
+          "speed": -0.074799,
+          "retrograde": true
+        },
+        "jupiter": {
+          "lon": 246.22219,
+          "speed": 0.192125,
+          "retrograde": false
+        },
+        "saturn": {
+          "lon": 338.655057,
+          "speed": 0.09191,
+          "retrograde": false
+        },
+        "uranus": {
+          "lon": 295.913441,
+          "speed": 0.058648,
+          "retrograde": false
+        },
+        "neptune": {
+          "lon": 292.853041,
+          "speed": 0.03783,
+          "retrograde": false
+        },
+        "pluto": {
+          "lon": 239.757635,
+          "speed": 0.02942,
+          "retrograde": false
+        },
+        "node": {
+          "lon": 221.366427,
+          "speed": -0.052965,
+          "retrograde": true
+        }
+      }
+    },
+    {
+      "id": "min-1997-06",
+      "city": "minsk",
+      "dateUtc": "1997-06-21T00:00:00Z",
+      "lat": 53.9006,
+      "lon": 27.559,
+      "houseSystem": "placidus",
+      "asc": 58.740946,
+      "mc": 294.854712,
+      "cusps": [
+        58.740946, 81.491423, 98.067429, 114.854712, 136.709642, 174.207724, 238.740946, 261.491423,
+        278.067429, 294.854712, 316.709642, 354.207724
+      ],
+      "planets": {
+        "sun": {
+          "lon": 89.668864,
+          "speed": 0.953849,
+          "retrograde": false
+        },
+        "moon": {
+          "lon": 272.329942,
+          "speed": 14.141472,
+          "retrograde": false
+        },
+        "mercury": {
+          "lon": 83.771748,
+          "speed": 2.158049,
+          "retrograde": false
+        },
+        "venus": {
+          "lon": 110.537377,
+          "speed": 1.218133,
+          "retrograde": false
+        },
+        "mars": {
+          "lon": 180.721249,
+          "speed": 0.442021,
+          "retrograde": false
+        },
+        "jupiter": {
+          "lon": 321.748848,
+          "speed": -0.034724,
+          "retrograde": true
+        },
+        "saturn": {
+          "lon": 18.916737,
+          "speed": 0.066789,
+          "retrograde": false
+        },
+        "uranus": {
+          "lon": 308.092721,
+          "speed": -0.028224,
+          "retrograde": true
+        },
+        "neptune": {
+          "lon": 299.341591,
+          "speed": -0.022453,
+          "retrograde": true
+        },
+        "pluto": {
+          "lon": 243.533475,
+          "speed": -0.023786,
+          "retrograde": true
+        },
+        "node": {
+          "lon": 173.99976,
+          "speed": -0.052918,
+          "retrograde": true
+        }
+      }
+    },
+    {
+      "id": "sgp-1999-08",
+      "city": "singapore",
+      "dateUtc": "1999-08-11T11:03:00Z",
+      "lat": 1.3521,
+      "lon": 103.8198,
+      "houseSystem": "placidus",
+      "asc": 316.196369,
+      "mc": 231.465653,
+      "cusps": [
+        316.196369, 348.001514, 20.682766, 51.465653, 79.74885, 107.225038, 136.196369, 168.001514,
+        200.682766, 231.465653, 259.74885, 287.225038
+      ],
+      "planets": {
+        "sun": {
+          "lon": 138.349671,
+          "speed": 0.959717,
+          "retrograde": false
+        },
+        "moon": {
+          "lon": 138.300008,
+          "speed": 13.949792,
+          "retrograde": false
+        },
+        "mercury": {
+          "lon": 120.161036,
+          "speed": 0.598115,
+          "retrograde": false
+        },
+        "venus": {
+          "lon": 152.156023,
+          "speed": -0.465107,
+          "retrograde": true
+        },
+        "mars": {
+          "lon": 226.845868,
+          "speed": 0.547639,
+          "retrograde": false
+        },
+        "jupiter": {
+          "lon": 34.681002,
+          "speed": 0.044534,
+          "retrograde": false
+        },
+        "saturn": {
+          "lon": 46.876566,
+          "speed": 0.0325,
+          "retrograde": false
+        },
+        "uranus": {
+          "lon": 314.669211,
+          "speed": -0.039823,
+          "retrograde": true
+        },
+        "neptune": {
+          "lon": 302.54696,
+          "speed": -0.025851,
+          "retrograde": true
+        },
+        "pluto": {
+          "lon": 247.753624,
+          "speed": -0.004157,
+          "retrograde": true
+        },
+        "node": {
+          "lon": 132.615833,
+          "speed": -0.052956,
+          "retrograde": true
+        }
+      }
+    },
+    {
+      "id": "msk-2001-09",
+      "city": "moscow",
+      "dateUtc": "2001-09-30T17:20:00Z",
+      "lat": 55.7558,
+      "lon": 37.6173,
+      "houseSystem": "placidus",
+      "asc": 76.307075,
+      "mc": 304.790815,
+      "cusps": [
+        76.307075, 93.16774, 107.94232, 124.790815, 149.043355, 193.43134, 256.307075, 273.16774,
+        287.94232, 304.790815, 329.043355, 13.43134
+      ],
+      "planets": {
+        "sun": {
+          "lon": 187.610826,
+          "speed": 0.982599,
+          "retrograde": false
+        },
+        "moon": {
+          "lon": 347.096116,
+          "speed": 11.951016,
+          "retrograde": false
+        },
+        "mercury": {
+          "lon": 209.61942,
+          "speed": 0.121387,
+          "retrograde": false
+        },
+        "venus": {
+          "lon": 161.781371,
+          "speed": 1.227504,
+          "retrograde": false
+        },
+        "mars": {
+          "lon": 282.414289,
+          "speed": 0.611683,
+          "retrograde": false
+        },
+        "jupiter": {
+          "lon": 103.971014,
+          "speed": 0.100556,
+          "retrograde": false
+        },
+        "saturn": {
+          "lon": 74.956749,
+          "speed": -0.006817,
+          "retrograde": true
+        },
+        "uranus": {
+          "lon": 321.278392,
+          "speed": -0.023498,
+          "retrograde": true
+        },
+        "neptune": {
+          "lon": 306.074786,
+          "speed": -0.00938,
+          "retrograde": true
+        },
+        "pluto": {
+          "lon": 252.933009,
+          "speed": 0.02026,
+          "retrograde": false
+        },
+        "node": {
+          "lon": 91.243352,
+          "speed": -0.052991,
+          "retrograde": true
+        }
+      }
+    },
+    {
+      "id": "spb-2004-05",
+      "city": "spb",
+      "dateUtc": "2004-05-05T05:05:00Z",
+      "lat": 59.9343,
+      "lon": 30.3351,
+      "houseSystem": "placidus",
+      "asc": 104.774062,
+      "mc": 327.813459,
+      "cusps": [
+        104.774062, 115.711653, 128.959329, 147.813459, 179.992997, 237.624891, 284.774062,
+        295.711653, 308.959329, 327.813459, 359.992997, 57.624891
+      ],
+      "planets": {
+        "sun": {
+          "lon": 45.042043,
+          "speed": 0.968239,
+          "retrograde": false
+        },
+        "moon": {
+          "lon": 229.990808,
+          "speed": 14.928106,
+          "retrograde": false
+        },
+        "mercury": {
+          "lon": 21.979164,
+          "speed": 0.363974,
+          "retrograde": false
+        },
+        "venus": {
+          "lon": 83.250965,
+          "speed": 0.429162,
+          "retrograde": false
+        },
+        "mars": {
+          "lon": 88.634388,
+          "speed": 0.634397,
+          "retrograde": false
+        },
+        "jupiter": {
+          "lon": 158.914665,
+          "speed": 0.000251,
+          "retrograde": false
+        },
+        "saturn": {
+          "lon": 99.237836,
+          "speed": 0.09334,
+          "retrograde": false
+        },
+        "uranus": {
+          "lon": 336.263475,
+          "speed": 0.028633,
+          "retrograde": false
+        },
+        "neptune": {
+          "lon": 315.351893,
+          "speed": 0.00675,
+          "retrograde": false
+        },
+        "pluto": {
+          "lon": 261.807883,
+          "speed": -0.019683,
+          "retrograde": true
+        },
+        "node": {
+          "lon": 41.071612,
+          "speed": -0.052941,
+          "retrograde": true
+        }
+      }
+    },
+    {
+      "id": "nsk-2006-12",
+      "city": "novosibirsk",
+      "dateUtc": "2006-12-31T23:59:00Z",
+      "lat": 55.0084,
+      "lon": 82.9357,
+      "houseSystem": "placidus",
+      "asc": 242.448667,
+      "mc": 183.219153,
+      "cusps": [
+        242.448667, 277.080618, 323.927847, 3.219153, 29.494743, 47.94341, 62.448667, 97.080618,
+        143.927847, 183.219153, 209.494743, 227.94341
+      ],
+      "planets": {
+        "sun": {
+          "lon": 280.173346,
+          "speed": 1.018957,
+          "retrograde": false
+        },
+        "moon": {
+          "lon": 67.412031,
+          "speed": 13.954285,
+          "retrograde": false
+        },
+        "mercury": {
+          "lon": 276.508974,
+          "speed": 1.586849,
+          "retrograde": false
+        },
+        "venus": {
+          "lon": 296.056313,
+          "speed": 1.253303,
+          "retrograde": false
+        },
+        "mars": {
+          "lon": 258.428397,
+          "speed": 0.723519,
+          "retrograde": false
+        },
+        "jupiter": {
+          "lon": 248.194093,
+          "speed": 0.205401,
+          "retrograde": false
+        },
+        "saturn": {
+          "lon": 144.460786,
+          "speed": -0.045862,
+          "retrograde": true
+        },
+        "uranus": {
+          "lon": 341.538407,
+          "speed": 0.033868,
+          "retrograde": false
+        },
+        "neptune": {
+          "lon": 318.114137,
+          "speed": 0.031518,
+          "retrograde": false
+        },
+        "pluto": {
+          "lon": 267.027042,
+          "speed": 0.036446,
+          "retrograde": false
+        },
+        "node": {
+          "lon": 349.669184,
+          "speed": -0.052907,
+          "retrograde": true
+        }
+      }
+    },
+    {
+      "id": "msk-2015-07",
+      "city": "moscow",
+      "dateUtc": "2015-07-25T13:00:00Z",
+      "lat": 55.7558,
+      "lon": 37.6173,
+      "houseSystem": "placidus",
+      "asc": 236.671674,
+      "mc": 175.139972,
+      "cusps": [
+        236.671674, 269.243623, 314.486582, 355.139972, 22.828953, 42.020494, 56.671674, 89.243623,
+        134.486582, 175.139972, 202.828953, 222.020494
+      ],
+      "planets": {
+        "sun": {
+          "lon": 122.287592,
+          "speed": 0.955068,
+          "retrograde": false
+        },
+        "moon": {
+          "lon": 227.730905,
+          "speed": 12.408965,
+          "retrograde": false
+        },
+        "mercury": {
+          "lon": 124.284615,
+          "speed": 2.093564,
+          "retrograde": false
+        },
+        "venus": {
+          "lon": 150.772693,
+          "speed": -0.005696,
+          "retrograde": true
+        },
+        "mars": {
+          "lon": 110.592144,
+          "speed": 0.655461,
+          "retrograde": false
+        },
+        "jupiter": {
+          "lon": 146.414755,
+          "speed": 0.207476,
+          "retrograde": false
+        },
+        "saturn": {
+          "lon": 238.32991,
+          "speed": -0.01233,
+          "retrograde": true
+        },
+        "uranus": {
+          "lon": 20.502374,
+          "speed": 0.000722,
+          "retrograde": false
+        },
+        "neptune": {
+          "lon": 339.347803,
+          "speed": -0.02041,
+          "retrograde": true
+        },
+        "pluto": {
+          "lon": 283.80206,
+          "speed": -0.02328,
+          "retrograde": true
+        },
+        "node": {
+          "lon": 184.053743,
+          "speed": -0.052953,
+          "retrograde": true
+        }
+      }
+    },
+    {
+      "id": "bue-2016-01",
+      "city": "buenos_aires",
+      "dateUtc": "2016-01-15T23:00:00Z",
+      "lat": -34.6037,
+      "lon": -58.3816,
+      "houseSystem": "placidus",
+      "asc": 113.955722,
+      "mc": 43.910252,
+      "cusps": [
+        113.955722, 155.146084, 193.811144, 223.910252, 247.931524, 269.864303, 293.955722,
+        335.146084, 13.811144, 43.910252, 67.931524, 89.864303
+      ],
+      "planets": {
+        "sun": {
+          "lon": 295.229645,
+          "speed": 1.018616,
+          "retrograde": false
+        },
+        "moon": {
+          "lon": 11.89867,
+          "speed": 14.129446,
+          "retrograde": false
+        },
+        "mercury": {
+          "lon": 292.024646,
+          "speed": -1.30052,
+          "retrograde": true
+        },
+        "venus": {
+          "lon": 260.30873,
+          "speed": 1.22518,
+          "retrograde": false
+        },
+        "mars": {
+          "lon": 216.698549,
+          "speed": 0.531473,
+          "retrograde": false
+        },
+        "jupiter": {
+          "lon": 173.140177,
+          "speed": -0.02511,
+          "retrograde": true
+        },
+        "saturn": {
+          "lon": 252.691528,
+          "speed": 0.097459,
+          "retrograde": false
+        },
+        "uranus": {
+          "lon": 16.744649,
+          "speed": 0.017838,
+          "retrograde": false
+        },
+        "neptune": {
+          "lon": 337.946276,
+          "speed": 0.029756,
+          "retrograde": false
+        },
+        "pluto": {
+          "lon": 285.565135,
+          "speed": 0.034227,
+          "retrograde": false
+        },
+        "node": {
+          "lon": 174.816969,
+          "speed": -0.052972,
+          "retrograde": true
+        }
+      }
+    },
+    {
+      "id": "syd-2022-10",
+      "city": "sydney",
+      "dateUtc": "2022-10-02T07:30:00Z",
+      "lat": -33.8688,
+      "lon": 151.2093,
+      "houseSystem": "placidus",
+      "asc": 3.97733,
+      "mc": 274.324313,
+      "cusps": [
+        3.97733, 31.410412, 61.94946, 94.324313, 126.673833, 157.027924, 183.97733, 211.410412,
+        241.94946, 274.324313, 306.673833, 337.027924
+      ],
+      "planets": {
+        "sun": {
+          "lon": 189.094653,
+          "speed": 0.983661,
+          "retrograde": false
+        },
+        "moon": {
+          "lon": 269.925307,
+          "speed": 14.097282,
+          "retrograde": false
+        },
+        "mercury": {
+          "lon": 174.19971,
+          "speed": -0.011774,
+          "retrograde": true
+        },
+        "venus": {
+          "lon": 183.72539,
+          "speed": 1.24774,
+          "retrograde": false
+        },
+        "mars": {
+          "lon": 80.524561,
+          "speed": 0.332406,
+          "retrograde": false
+        },
+        "jupiter": {
+          "lon": 2.960284,
+          "speed": -0.132337,
+          "retrograde": true
+        },
+        "saturn": {
+          "lon": 318.949202,
+          "speed": -0.033889,
+          "retrograde": true
+        },
+        "uranus": {
+          "lon": 48.326034,
+          "speed": -0.029161,
+          "retrograde": true
+        },
+        "neptune": {
+          "lon": 353.609471,
+          "speed": -0.026321,
+          "retrograde": true
+        },
+        "pluto": {
+          "lon": 296.126283,
+          "speed": -0.003093,
+          "retrograde": true
+        },
+        "node": {
+          "lon": 45.005254,
+          "speed": -0.052922,
+          "retrograde": true
+        }
+      }
+    },
+    {
+      "id": "msk-1962-02",
+      "city": "moscow",
+      "dateUtc": "1962-02-05T01:15:00Z",
+      "lat": 55.7558,
+      "lon": 37.6173,
+      "houseSystem": "placidus",
+      "asc": 247.421489,
+      "mc": 192.050797,
+      "cusps": [
+        247.421489, 284.641826, 334.214716, 12.050797, 36.432244, 53.61467, 67.421489, 104.641826,
+        154.214716, 192.050797, 216.432244, 233.61467
+      ],
+      "planets": {
+        "sun": {
+          "lon": 315.7591,
+          "speed": 1.014191,
+          "retrograde": false
+        },
+        "moon": {
+          "lon": 316.394197,
+          "speed": 15.058808,
+          "retrograde": false
+        },
+        "mercury": {
+          "lon": 316.872171,
+          "speed": -1.19393,
+          "retrograde": true
+        },
+        "venus": {
+          "lon": 317.831937,
+          "speed": 1.255073,
+          "retrograde": false
+        },
+        "mars": {
+          "lon": 302.400073,
+          "speed": 0.777508,
+          "retrograde": false
+        },
+        "jupiter": {
+          "lon": 318.625786,
+          "speed": 0.239295,
+          "retrograde": false
+        },
+        "saturn": {
+          "lon": 303.811195,
+          "speed": 0.117425,
+          "retrograde": false
+        },
+        "uranus": {
+          "lon": 149.045306,
+          "speed": -0.04231,
+          "retrograde": true
+        },
+        "neptune": {
+          "lon": 223.469897,
+          "speed": 0.005011,
+          "retrograde": false
+        },
+        "pluto": {
+          "lon": 159.42345,
+          "speed": -0.023213,
+          "retrograde": true
+        },
+        "node": {
+          "lon": 138.1577,
+          "speed": -0.052949,
+          "retrograde": true
+        }
+      }
+    },
+    {
+      "id": "mur-2000-01",
+      "city": "murmansk",
+      "dateUtc": "2000-01-01T12:00:00Z",
+      "lat": 68.9585,
+      "lon": 33.0827,
+      "houseSystem": "porphyry",
+      "asc": 118.166954,
+      "mc": 311.084517,
+      "cusps": [
+        118.166954, 122.472808, 126.778662, 131.084517, 186.778662, 242.472808, 298.166954,
+        302.472808, 306.778662, 311.084517, 6.778662, 62.472808
+      ],
+      "planets": {
+        "sun": {
+          "lon": 280.36892,
+          "speed": 1.019432,
+          "retrograde": false
+        },
+        "moon": {
+          "lon": 223.323775,
+          "speed": 12.021183,
+          "retrograde": false
+        },
+        "mercury": {
+          "lon": 271.889275,
+          "speed": 1.556254,
+          "retrograde": false
+        },
+        "venus": {
+          "lon": 241.565798,
+          "speed": 1.20904,
+          "retrograde": false
+        },
+        "mars": {
+          "lon": 327.963313,
+          "speed": 0.775673,
+          "retrograde": false
+        },
+        "jupiter": {
+          "lon": 25.25303,
+          "speed": 0.040761,
+          "retrograde": false
+        },
+        "saturn": {
+          "lon": 40.395639,
+          "speed": -0.019945,
+          "retrograde": true
+        },
+        "uranus": {
+          "lon": 314.809223,
+          "speed": 0.050344,
+          "retrograde": false
+        },
+        "neptune": {
+          "lon": 303.192981,
+          "speed": 0.03557,
+          "retrograde": false
+        },
+        "pluto": {
+          "lon": 251.454709,
+          "speed": 0.035153,
+          "retrograde": false
+        },
+        "node": {
+          "lon": 125.040646,
+          "speed": -0.052952,
+          "retrograde": true
+        }
+      }
+    },
+    {
+      "id": "mur-1978-08",
+      "city": "murmansk",
+      "dateUtc": "1978-08-14T19:30:00Z",
+      "lat": 68.9585,
+      "lon": 33.0827,
+      "houseSystem": "porphyry",
+      "asc": 297.351608,
+      "mc": 287.014993,
+      "cusps": [
+        297.351608, 353.90607, 50.460531, 107.014993, 110.460531, 113.90607, 117.351608, 173.90607,
+        230.460531, 287.014993, 290.460531, 293.90607
+      ],
+      "planets": {
+        "sun": {
+          "lon": 141.645331,
+          "speed": 0.960465,
+          "retrograde": false
+        },
+        "moon": {
+          "lon": 270.888634,
+          "speed": 14.708685,
+          "retrograde": false
+        },
+        "mercury": {
+          "lon": 148.881037,
+          "speed": -0.777853,
+          "retrograde": true
+        },
+        "venus": {
+          "lon": 187.071872,
+          "speed": 1.044707,
+          "retrograde": false
+        },
+        "mars": {
+          "lon": 186.51884,
+          "speed": 0.630832,
+          "retrograde": false
+        },
+        "jupiter": {
+          "lon": 115.629982,
+          "speed": 0.212267,
+          "retrograde": false
+        },
+        "saturn": {
+          "lon": 152.359123,
+          "speed": 0.125391,
+          "retrograde": false
+        },
+        "uranus": {
+          "lon": 222.573273,
+          "speed": 0.021032,
+          "retrograde": false
+        },
+        "neptune": {
+          "lon": 255.592723,
+          "speed": -0.006957,
+          "retrograde": true
+        },
+        "pluto": {
+          "lon": 194.616486,
+          "speed": 0.026736,
+          "retrograde": false
+        },
+        "node": {
+          "lon": 178.597187,
+          "speed": -0.052929,
+          "retrograde": true
+        }
+      }
+    }
+  ]
+}

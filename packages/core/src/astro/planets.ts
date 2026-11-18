@@ -50,8 +50,12 @@ export function lonDelta(a: number, b: number): number {
 }
 
 export function planetPosition(planet: PlanetId, dateUtc: Date): PlanetPosition {
+  return bodyPosition(BODY[planet], dateUtc);
+}
+
+/** Положение любого тела astronomy-engine (натал берёт отсюда Уран, Нептун, Плутон). */
+export function bodyPosition(body: Body, dateUtc: Date): PlanetPosition {
   assertValidDate(dateUtc);
-  const body = BODY[planet];
   const t = dateUtc.getTime();
   const now = eclipticOfDate(body, dateUtc);
   const before = eclipticOfDate(body, new Date(t - SPEED_STEP_DAYS * DAY_MS));
