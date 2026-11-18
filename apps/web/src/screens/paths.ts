@@ -5,6 +5,10 @@ export const READING_PATH = '/readings/:id';
 export const ASK_PATH = '/ask';
 export const YESNO_PATH = '/yesno';
 export const SETTINGS_PATH = '/settings';
+/** Бесплатный калькулятор матрицы. Открыт и до подписи календаря: сюда приходят из TikTok. */
+export const MATRIX_CALC_PATH = '/matrix';
+/** Параметр запуска Mini App (`startapp=matrix`): ссылка сразу на калькулятор. */
+export const MATRIX_START_PARAM = 'matrix';
 
 /**
  * Что экран расклада получает из навигации: только что создан (анимация). Текст вопроса сюда

@@ -6,7 +6,8 @@ import { LoadingFill } from '../components/Loading';
 import { Screen } from '../components/Screen';
 import { useToast } from '../components/Toast';
 import { track } from '../lib/analytics';
-import { pairPath, startAction } from '../lib/compat';
+import { isMatrixStart, pairPath, startAction } from '../lib/compat';
+import { MATRIX_CALC_PATH } from '../screens/paths';
 import { getStartParam } from './launch';
 import { needsOnboarding, useSession } from './session';
 
@@ -36,7 +37,15 @@ export function Gate() {
   // Вход по ссылке: пара по `compat_<code>` (решил сервер в /auth) или `pair_<id>` из сообщения
   // бота. До подписи календаря ждём: пару по ссылке увидят сразу после неё.
   useEffect(() => {
-    if (!ready || startHandled || !session.data) return;
+    if (startHandled || !session.data) return;
+    // Калькулятор матрицы открыт и до подписи: по ссылке из соцсетей ведём сразу туда.
+    if (!ready) {
+      if (isMatrixStart(getStartParam())) {
+        startHandled = true;
+        if (location.pathname !== MATRIX_CALC_PATH) void navigate(MATRIX_CALC_PATH);
+      }
+      return;
+    }
     startHandled = true;
     if (location.pathname === ONBOARDING_PATH) return;
     const action = startAction(session.data.start, getStartParam());
@@ -74,7 +83,8 @@ export function Gate() {
 
   const onOnboarding = location.pathname === ONBOARDING_PATH;
   if (needsOnboarding(session.data)) {
-    if (!onOnboarding && location.pathname !== '/') return <Navigate to="/" replace />;
+    const open = location.pathname === '/' || location.pathname === MATRIX_CALC_PATH;
+    if (!onOnboarding && !open) return <Navigate to="/" replace />;
   } else if (onOnboarding) {
     // Пришли по ссылке совместимости: сразу на пару (2.6), портрет подождёт на листке.
     const pairId = session.data.compat_pair_id;

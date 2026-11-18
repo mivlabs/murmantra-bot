@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pairPath, pairTitle, startAction } from './compat';
+import { isMatrixStart, pairPath, pairTitle, startAction } from './compat';
 
 const ID = '0b9e3f7a-1c2d-4e5f-8a9b-0c1d2e3f4a5b';
 
@@ -47,5 +47,18 @@ describe('тексты', () => {
     expect(pairTitle('Катя')).toBe('Ты и Катя');
     expect(pairTitle(null)).toBe('Вы двое');
     expect(pairTitle('  ')).toBe('Вы двое');
+  });
+});
+
+describe('ссылка на калькулятор матрицы', () => {
+  it('matrix и src_<метка>_matrix ведут на калькулятор', () => {
+    expect(startAction(undefined, 'matrix')).toEqual({ path: '/matrix' });
+    expect(startAction(undefined, 'src_tiktok_matrix')).toEqual({ path: '/matrix' });
+  });
+  it('похожие, но чужие параметры не ведут', () => {
+    expect(isMatrixStart('matrix_x')).toBe(false);
+    expect(isMatrixStart('src_tiktok')).toBe(false);
+    expect(isMatrixStart('ref_matrix')).toBe(false);
+    expect(isMatrixStart(null)).toBe(false);
   });
 });

@@ -3,7 +3,7 @@ import { FOLLOWUP_PARENT_KINDS, getSku } from '@ezokot/core/browser';
 import { useQuery } from '@tanstack/react-query';
 import { m } from 'framer-motion';
 import { useEffect, useState } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { api, ApiRequestError } from '../../api/client';
 import { useLiveReading } from '../../api/live';
 import { useMe } from '../../app/me';
@@ -12,6 +12,7 @@ import { Inset, Label, Notice, Quote } from '../../components/Blocks';
 import { Button } from '../../components/Button';
 import { cardInfo } from '../../components/CardArt';
 import { LoadingFill } from '../../components/Loading';
+import { MatrixChart } from '../../components/MatrixChart';
 import { Price } from '../../components/marks';
 import { PaywallSheet } from '../../components/PaywallSheet';
 import { ReadingSections } from '../../components/ReadingSections';
@@ -21,6 +22,7 @@ import { useToast } from '../../components/Toast';
 import { track } from '../../lib/analytics';
 import { cx } from '../../lib/cx';
 import { dateOfInstant } from '../../lib/day';
+import { matrixFromInput } from '../../lib/matrixChart';
 import {
   cardsFromInput,
   KIND_LABELS,
@@ -33,7 +35,13 @@ import {
 import { fill, S } from '../../lib/text';
 import { HoraryResult } from '../horary/HoraryResult';
 import { useHoraryAsk } from '../horary/useHoraryAsk';
-import { ASK_PATH, HISTORY_PATH, parseReadingNavState, readingNavState } from '../paths';
+import {
+  ASK_PATH,
+  HISTORY_PATH,
+  MATRIX_CALC_PATH,
+  parseReadingNavState,
+  readingNavState,
+} from '../paths';
 import { toPortraitError } from '../portrait/flow';
 import { useShareReading } from '../share/useShareReading';
 import { Followups } from './Followups';
@@ -197,11 +205,28 @@ function ReadingBody({
     void horary.ask(questionId);
   };
 
+  const chartMatrix = r.kind === 'matrix_full' ? matrixFromInput(r.input) : null;
+
   const onLast = (i: number) => (i === cards.length - 1 ? () => setRevealed(true) : undefined);
   const delayOf = (i: number) => FIRST_FLIP_S + i * FLIP_STEP_S;
 
   return (
     <>
+      {chartMatrix && (
+        <figure className="m-0 mt-[18px] shrink-0 border border-ink bg-field px-3 pt-3 pb-2">
+          <figcaption className="flex items-baseline justify-between">
+            <span className="label">{S.matrix.chart_label}</span>
+            <Link to={MATRIX_CALC_PATH} className="label text-blue no-underline">
+              {S.matrix.calc_title}
+            </Link>
+          </figcaption>
+          <MatrixChart
+            matrix={chartMatrix}
+            animate={fresh}
+            className="mx-auto mt-1 max-w-[400px]"
+          />
+        </figure>
+      )}
       {r.kind === 'yesno' && cards[0] ? (
         <YesNoHead
           card={cards[0]}
